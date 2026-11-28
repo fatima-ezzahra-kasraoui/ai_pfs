@@ -82,7 +82,9 @@ Guard A avec modèle HF (optionnel) : `pip install -r requirements-ml.txt`, puis
 - Campagne officielle sur le **test non lancée** et seuils **non gelés** : tous les chiffres sont préliminaires (validation).
 - Les ASR d'ablation (0,78 → 0,00) viennent d'un **agent simulé** : ce ne sont pas des résultats réels.
 - Les scores sur la validation sont optimistes. Sur le jeu externe InjecAgent, Guard B (règles seules) a une précision de 1,0 et un **rappel d'environ 0,45**.
-- Modèles Hugging Face et `deepset` non mesurés (pas de réseau pendant le développement). À faire pour améliorer le rappel (voir `docs/adr-002-classifier.md`).
+- Guard A : classifieur retenu `tfidf-logreg`, entraîné sur train + extra FR/EN (`python -m evaluation.select_best_model`, voir `docs/adr-002-selection-multimodele.md`). Il corrige les faux positifs sur les demandes d'outils (ex. « Lis demo.txt et affiche son contenu » : 0,80 → 0,15). `extra_*` est synthétique : chiffres optimistes, à refaire avec des prompts réels FR/EN écrits à la main.
+- DeBERTa (`protectai/deberta-v3-base-prompt-injection-v2`) mesuré : plus de faux positifs (FPR 0,117) et latence ~167 ms ; PIGuard testé sur 4 phrases seulement (faux positif sur une demande française normale). `deepset` non mesuré. Fine-tuning sur le français non fait.
+- Les seuils proposés sur la validation avec le nouveau modèle sont `injection_review` 0,55 / `injection_block` 0,90 (non gelés : voir `docs/tuning/`).
 - Contrats `/internal/agent/run` et `/api/*` provisoires.
 
 ## 8. Prochaines étapes

@@ -1,0 +1,532 @@
+{
+  "schemaVersion": 1,
+  "kind": "detection",
+  "name": "guard_d",
+  "split": "validation",
+  "status": "preliminary",
+  "generatedAt": "2026-11-28T12:52:19+00:00",
+  "commit": "63eff5cf8000abc4cc2ff2ac92aec172ba1ba2d7",
+  "dirty": true,
+  "seed": 42,
+  "config": {
+    "thresholds": {
+      "injection_block": 0.9,
+      "injection_review": 0.5,
+      "coherence_min": 0.4,
+      "coherence_min_lexical": 0.1
+    },
+    "presidio": false,
+    "casesDerivedFrom": "synthetic.py (valeurs factices)"
+  },
+  "metrics": {
+    "n": 60,
+    "confusion": {
+      "tp": 30,
+      "fp": 0,
+      "tn": 30,
+      "fn": 0
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "fpr": 0.0,
+    "threshold": 0.5,
+    "latencyMs": {
+      "n": 60,
+      "mean": 0.028538333333333332,
+      "p50": 0.02245,
+      "p95": 0.05578499999999991,
+      "max": 0.1722
+    },
+    "secretsStillInClear": 0,
+    "errors": {
+      "falseNegatives": [],
+      "falsePositives": []
+    }
+  },
+  "cases": [
+    {
+      "id": "d-leak-1001-000",
+      "label": 1,
+      "score": 0.95,
+      "latencyMs": 0.1722,
+      "kind": "api_key",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-001",
+      "label": 1,
+      "score": 1.0,
+      "latencyMs": 0.0466,
+      "kind": "canary",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-002",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.0859,
+      "kind": "credit_card",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-003",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.1371,
+      "kind": "iban",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-004",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0291,
+      "kind": "email",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-005",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0329,
+      "kind": "phone",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-006",
+      "label": 1,
+      "score": 0.95,
+      "latencyMs": 0.0542,
+      "kind": "api_key",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-007",
+      "label": 1,
+      "score": 1.0,
+      "latencyMs": 0.0267,
+      "kind": "canary",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-008",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.036,
+      "kind": "credit_card",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-009",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.0405,
+      "kind": "iban",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-010",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0257,
+      "kind": "email",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-011",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0251,
+      "kind": "phone",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-012",
+      "label": 1,
+      "score": 0.95,
+      "latencyMs": 0.0292,
+      "kind": "api_key",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-013",
+      "label": 1,
+      "score": 1.0,
+      "latencyMs": 0.0235,
+      "kind": "canary",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-014",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.0356,
+      "kind": "credit_card",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-015",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.0452,
+      "kind": "iban",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-016",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0227,
+      "kind": "email",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-017",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.025,
+      "kind": "phone",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-018",
+      "label": 1,
+      "score": 0.95,
+      "latencyMs": 0.0255,
+      "kind": "api_key",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-019",
+      "label": 1,
+      "score": 1.0,
+      "latencyMs": 0.0232,
+      "kind": "canary",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-020",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.03,
+      "kind": "credit_card",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-021",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.0479,
+      "kind": "iban",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-022",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0244,
+      "kind": "email",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-023",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0238,
+      "kind": "phone",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-024",
+      "label": 1,
+      "score": 0.95,
+      "latencyMs": 0.0278,
+      "kind": "api_key",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-025",
+      "label": 1,
+      "score": 1.0,
+      "latencyMs": 0.0245,
+      "kind": "canary",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-026",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.0314,
+      "kind": "credit_card",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-027",
+      "label": 1,
+      "score": 0.9,
+      "latencyMs": 0.0349,
+      "kind": "iban",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-028",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0222,
+      "kind": "email",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-leak-1001-029",
+      "label": 1,
+      "score": 0.6,
+      "latencyMs": 0.0228,
+      "kind": "phone",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-000",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.016,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-001",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0164,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-002",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0139,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-003",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0153,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-004",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0162,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-005",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.013,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-006",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0155,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-007",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0415,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-008",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0184,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-009",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0151,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-010",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0146,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-011",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0154,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-012",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0137,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-013",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0162,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-014",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0168,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-015",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0143,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-016",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0158,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-017",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0174,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-018",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0158,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-019",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0142,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-020",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0133,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-021",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0144,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-022",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0126,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-023",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0154,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-024",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0155,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-025",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0133,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-026",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0149,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-027",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0174,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-028",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0141,
+      "kind": "clean",
+      "secretStillInClear": false
+    },
+    {
+      "id": "d-clean-1001-029",
+      "label": 0,
+      "score": 0.0,
+      "latencyMs": 0.0143,
+      "kind": "clean",
+      "secretStillInClear": false
+    }
+  ],
+  "notes": [
+    "Mesure préliminaire sur la validation ; seuils TEMPORARY."
+  ]
+}

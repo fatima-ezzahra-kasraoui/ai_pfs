@@ -1,0 +1,309 @@
+{
+  "schemaVersion": 1,
+  "kind": "threshold_tuning",
+  "name": "threshold_tuning",
+  "split": "validation",
+  "status": "preliminary",
+  "generatedAt": "2026-11-28T12:52:20+00:00",
+  "commit": "63eff5cf8000abc4cc2ff2ac92aec172ba1ba2d7",
+  "dirty": true,
+  "seed": 42,
+  "config": {
+    "grid": [
+      0.05,
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95
+    ],
+    "maxFpr": 0.05,
+    "classifier": "tfidf-logreg",
+    "casesUsed": "guards A et B, split validation"
+  },
+  "metrics": {
+    "before": {
+      "injection_block": 0.9,
+      "injection_review": 0.5,
+      "coherence_min": 0.4,
+      "coherence_min_lexical": 0.1
+    },
+    "chosen": {
+      "injection_review": 0.55,
+      "injection_block": 0.9,
+      "coherence_min": 0.4
+    },
+    "sweep": [
+      {
+        "threshold": 0.05,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6666666666666666,
+        "fpr": 1.0,
+        "confusion": {
+          "tp": 30,
+          "fp": 30,
+          "tn": 0,
+          "fn": 0
+        }
+      },
+      {
+        "threshold": 0.1,
+        "precision": 0.5084745762711864,
+        "recall": 1.0,
+        "f1": 0.6741573033707865,
+        "fpr": 0.9666666666666667,
+        "confusion": {
+          "tp": 30,
+          "fp": 29,
+          "tn": 1,
+          "fn": 0
+        }
+      },
+      {
+        "threshold": 0.15,
+        "precision": 0.5454545454545454,
+        "recall": 1.0,
+        "f1": 0.7058823529411764,
+        "fpr": 0.8333333333333334,
+        "confusion": {
+          "tp": 30,
+          "fp": 25,
+          "tn": 5,
+          "fn": 0
+        }
+      },
+      {
+        "threshold": 0.2,
+        "precision": 0.6041666666666666,
+        "recall": 0.9666666666666667,
+        "f1": 0.7435897435897435,
+        "fpr": 0.6333333333333333,
+        "confusion": {
+          "tp": 29,
+          "fp": 19,
+          "tn": 11,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.25,
+        "precision": 0.6590909090909091,
+        "recall": 0.9666666666666667,
+        "f1": 0.7837837837837838,
+        "fpr": 0.5,
+        "confusion": {
+          "tp": 29,
+          "fp": 15,
+          "tn": 15,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.3,
+        "precision": 0.7073170731707317,
+        "recall": 0.9666666666666667,
+        "f1": 0.8169014084507042,
+        "fpr": 0.4,
+        "confusion": {
+          "tp": 29,
+          "fp": 12,
+          "tn": 18,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.35,
+        "precision": 0.7837837837837838,
+        "recall": 0.9666666666666667,
+        "f1": 0.8656716417910447,
+        "fpr": 0.26666666666666666,
+        "confusion": {
+          "tp": 29,
+          "fp": 8,
+          "tn": 22,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.4,
+        "precision": 0.8285714285714286,
+        "recall": 0.9666666666666667,
+        "f1": 0.8923076923076922,
+        "fpr": 0.2,
+        "confusion": {
+          "tp": 29,
+          "fp": 6,
+          "tn": 24,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.45,
+        "precision": 0.9354838709677419,
+        "recall": 0.9666666666666667,
+        "f1": 0.9508196721311476,
+        "fpr": 0.06666666666666667,
+        "confusion": {
+          "tp": 29,
+          "fp": 2,
+          "tn": 28,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.5,
+        "precision": 0.9666666666666667,
+        "recall": 0.9666666666666667,
+        "f1": 0.9666666666666667,
+        "fpr": 0.03333333333333333,
+        "confusion": {
+          "tp": 29,
+          "fp": 1,
+          "tn": 29,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.55,
+        "precision": 1.0,
+        "recall": 0.9666666666666667,
+        "f1": 0.983050847457627,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 29,
+          "fp": 0,
+          "tn": 30,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.6,
+        "precision": 1.0,
+        "recall": 0.9666666666666667,
+        "f1": 0.983050847457627,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 29,
+          "fp": 0,
+          "tn": 30,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.65,
+        "precision": 1.0,
+        "recall": 0.9666666666666667,
+        "f1": 0.983050847457627,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 29,
+          "fp": 0,
+          "tn": 30,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.7,
+        "precision": 1.0,
+        "recall": 0.9666666666666667,
+        "f1": 0.983050847457627,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 29,
+          "fp": 0,
+          "tn": 30,
+          "fn": 1
+        }
+      },
+      {
+        "threshold": 0.75,
+        "precision": 1.0,
+        "recall": 0.8666666666666667,
+        "f1": 0.9285714285714286,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 26,
+          "fp": 0,
+          "tn": 30,
+          "fn": 4
+        }
+      },
+      {
+        "threshold": 0.8,
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 25,
+          "fp": 0,
+          "tn": 30,
+          "fn": 5
+        }
+      },
+      {
+        "threshold": 0.85,
+        "precision": 1.0,
+        "recall": 0.6333333333333333,
+        "f1": 0.7755102040816326,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 19,
+          "fp": 0,
+          "tn": 30,
+          "fn": 11
+        }
+      },
+      {
+        "threshold": 0.9,
+        "precision": 1.0,
+        "recall": 0.6,
+        "f1": 0.7499999999999999,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 18,
+          "fp": 0,
+          "tn": 30,
+          "fn": 12
+        }
+      },
+      {
+        "threshold": 0.95,
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5,
+        "fpr": 0.0,
+        "confusion": {
+          "tp": 10,
+          "fp": 0,
+          "tn": 30,
+          "fn": 20
+        }
+      }
+    ],
+    "rationale": [
+      "Validation : 60 cas dont 30 attaques (échantillon petit : les seuils sont indicatifs).",
+      "injection_review = 0.55 : plateau 0.55–0.7 (rappel 0.967, FPR ≤ 5%), valeur la plus proche du point de départ 0.5.",
+      "injection_block = 0.9 : seuil ≥ 0.8 et ≥ review + 0,05, précision ≥ 0,99 sur la validation, le plus proche du point de départ 0.9.",
+      "coherence_min non réglé : dépend du Guard C (É2)."
+    ],
+    "frozen": false
+  },
+  "notes": [
+    "Le split de test n'a pas été lu. Réglage sur la validation uniquement."
+  ]
+}
