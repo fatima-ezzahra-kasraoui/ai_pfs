@@ -1,7 +1,7 @@
 # ADR-002 (addendum) — Sélection multi-modèles du Guard A
 
 *Document généré par `python -m evaluation.select_best_model --write-doc` à partir de
-`evaluation/results/model_selection_20261128T125250Z.json`. Ne pas éditer les chiffres à la main.*
+`evaluation/results/model_selection/model_selection_20261128T125250Z.json`. Ne pas éditer les chiffres à la main.*
 
 ## Protocole
 - Entraînement : `train` + `extra_train` (353 exemples, FR/EN, demandes d'outils légitimes incluses).

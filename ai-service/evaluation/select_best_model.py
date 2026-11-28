@@ -105,7 +105,7 @@ def render_doc(rows: dict, best: str | None, max_fpr: float, n_train: int, n_hel
     return f"""# ADR-002 (addendum) — Sélection multi-modèles du Guard A
 
 *Document généré par `python -m evaluation.select_best_model --write-doc` à partir de
-`evaluation/results/{result_file}`. Ne pas éditer les chiffres à la main.*
+`evaluation/results/model_selection/{result_file}`. Ne pas éditer les chiffres à la main.*
 
 ## Protocole
 - Entraînement : `train` + `extra_train` + `hand_train` ({n_train} exemples, FR/EN, demandes d'outils légitimes incluses).
@@ -153,9 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     print("\nMeilleur modèle :", best or "aucun (FPR trop élevé partout)")
     if best:
         print(f"Seuil de revue recommandé pour {best} : {rows[best]['threshold']:.2f} (policy.yaml: injection_review, actuellement {load_thresholds()['injection_review']})")
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (RESULTS_DIR / "model_selection").mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    path = RESULTS_DIR / f"model_selection_{stamp}.json"
+    path = RESULTS_DIR / "model_selection" / f"model_selection_{stamp}.json"
     path.write_text(json.dumps({"best": best, "maxFpr": args.max_fpr, "seed": args.seed, "nTrain": out["nTrain"], "nHeldOut": out["nHeldOut"], "candidates": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
     print("résultats :", path)
     if args.write_doc:
