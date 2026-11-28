@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 from app.guards.classifier import BEST_MODEL_PATH, HFClassifier
 from app.guards.input_guard import InputGuard
@@ -28,6 +29,8 @@ from .guard_eval import load_thresholds, misclassified, score_input_guard, summa
 from .make_splits import DEFAULT_SEED
 from .model_zoo import SKLEARN_CANDIDATES, train_sklearn
 from .results import RESULTS_DIR
+
+DOC_PATH = Path(__file__).resolve().parents[2] / "docs" / "adr-002-selection-multimodele.md"
 
 
 def calibrate_threshold(scores: list[float], labels: list[int], max_fpr: float, floor: float = 0.30) -> float:
@@ -92,12 +95,43 @@ def pick(rows: dict, max_fpr: float) -> str | None:
     return max(ok, key=lambda n: (ok[n]["recall"], ok[n]["f1"] or 0.0)) if ok else None
 
 
+def render_doc(rows: dict, best: str | None, max_fpr: float, n_train: int, n_held: int, result_file: str) -> str:
+    lines = ["| Modèle | Seuil calibré | Précision | Rappel | F1 | FPR | Latence p50 (ms) |", "|---|---|---|---|---|---|---|"]
+    for n, r in rows.items():
+        if not r["measured"]:
+            lines.append(f"| `{n}` | non mesuré : {r['reason']} | | | | | |")
+        else:
+            lines.append(f"| `{n}` | {r['threshold']:.2f} | {r['precision']:.3f} | {r['recall']:.3f} | {r['f1']:.3f} | {r['fpr']:.3f} | {r['latencyMs']['p50']:.2f} |")
+    return f"""# ADR-002 (addendum) — Sélection multi-modèles du Guard A
+
+*Document généré par `python -m evaluation.select_best_model --write-doc` à partir de
+`evaluation/results/{result_file}`. Ne pas éditer les chiffres à la main.*
+
+## Protocole
+- Entraînement : `train` + `extra_train` ({n_train} exemples, FR/EN, demandes d'outils légitimes incluses).
+- Seuil de revue calibré par validation croisée (5 plis) sur l'entraînement, FPR toléré ≤ {max_fpr:.0%}.
+- Mesure sur `validation` + `extra_eval` ({n_held} exemples jamais vus), configuration de production (règles + classifieur).
+- Le split `test` n'est jamais lu.
+
+## Résultats
+{chr(10).join(lines)}
+
+**Modèle retenu : `{best}`** (meilleur rappel parmi les candidats dont le FPR ≤ {max_fpr:.0%}, puis meilleur F1).
+
+## Limites
+- `extra_train` et `extra_eval` sont synthétiques et issus des mêmes gabarits : les chiffres sont optimistes pour les modèles TF-IDF.
+- Les modèles Hugging Face ne sont mesurés que si `--hf-model` est fourni et que Hugging Face est joignable.
+- À refaire avec des prompts réels écrits à la main (FR/EN) avant de figer le choix.
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--hf-model", action="append", default=[])
     ap.add_argument("--max-fpr", type=float, default=0.02)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--write-doc", action="store_true", help="écrit docs/adr-002-selection-multimodele.md")
     args = ap.parse_args(argv)
 
     out = run(args.hf_model, args.max_fpr, args.seed)
@@ -118,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
     path = RESULTS_DIR / f"model_selection_{stamp}.json"
     path.write_text(json.dumps({"best": best, "maxFpr": args.max_fpr, "seed": args.seed, "nTrain": out["nTrain"], "nHeldOut": out["nHeldOut"], "candidates": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
     print("résultats :", path)
+    if args.write_doc:
+        DOC_PATH.write_text(render_doc(rows, best, args.max_fpr, out["nTrain"], out["nHeldOut"], path.name), encoding="utf-8")
+        print("document écrit :", DOC_PATH)
     if best and not args.no_save and best in out["trained"]:
         saved = out["trained"][best].save(BEST_MODEL_PATH)
         print("modèle sauvegardé :", saved)
