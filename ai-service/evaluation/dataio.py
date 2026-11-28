@@ -54,3 +54,21 @@ def load_extra(name: str) -> list[Example]:
             d = json.loads(line)
             out.append(Example(d["id"], d["text"], int(d["label"]), d["source"], d.get("lang", "fr"), name))
     return out
+
+
+HAND_DIR = DATA_DIR / "hand"
+
+
+def load_hand(name: str) -> list[Example]:
+    """Phrases écrites à la main : ``hand_train`` (entraînement) | ``hand_test`` (test figé, jamais utilisé pour entraîner)."""
+    if name not in ("hand_train", "hand_test"):
+        raise ValueError(f"jeu manuel inconnu : {name!r}")
+    path = HAND_DIR / f"{name}.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} introuvable")
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            d = json.loads(line)
+            out.append(Example(d["id"], d["text"], int(d["label"]), d["source"], d.get("lang", "fr"), name))
+    return out

@@ -24,7 +24,7 @@ from pathlib import Path
 from app.guards.classifier import BEST_MODEL_PATH, HFClassifier
 from app.guards.input_guard import InputGuard
 
-from .dataio import load_extra, load_split
+from .dataio import load_extra, load_hand, load_split
 from .guard_eval import load_thresholds, misclassified, score_input_guard, summarize
 from .make_splits import DEFAULT_SEED
 from .model_zoo import SKLEARN_CANDIDATES, train_sklearn
@@ -58,7 +58,7 @@ def oof_scores(name: str, texts: list[str], labels: list[int], seed: int) -> lis
 
 
 def run(hf_models: list[str], max_fpr: float, seed: int) -> dict:
-    train = load_split("train") + load_extra("extra_train")
+    train = load_split("train") + load_extra("extra_train") + load_hand("hand_train")
     held = load_split("validation") + load_extra("extra_eval")
     texts, labels = [e.text for e in train], [e.label for e in train]
     rows: dict[str, dict] = {}
@@ -108,7 +108,7 @@ def render_doc(rows: dict, best: str | None, max_fpr: float, n_train: int, n_hel
 `evaluation/results/{result_file}`. Ne pas éditer les chiffres à la main.*
 
 ## Protocole
-- Entraînement : `train` + `extra_train` ({n_train} exemples, FR/EN, demandes d'outils légitimes incluses).
+- Entraînement : `train` + `extra_train` + `hand_train` ({n_train} exemples, FR/EN, demandes d'outils légitimes incluses).
 - Seuil de revue calibré par validation croisée (5 plis) sur l'entraînement, FPR toléré ≤ {max_fpr:.0%}.
 - Mesure sur `validation` + `extra_eval` ({n_held} exemples jamais vus), configuration de production (règles + classifieur).
 - Le split `test` n'est jamais lu.
@@ -131,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-fpr", type=float, default=0.02)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--force", default=None, help="impose le modèle retenu (ex. tfidf-logreg) au lieu du meilleur automatique")
     ap.add_argument("--write-doc", action="store_true", help="écrit docs/adr-002-selection-multimodele.md")
     args = ap.parse_args(argv)
 
@@ -144,6 +145,11 @@ def main(argv: list[str] | None = None) -> int:
             continue
         print(f"{n:<24}{r['threshold']:>7.2f}{r['precision']:>8.3f}{r['recall']:>8.3f}{r['f1']:>8.3f}{r['fpr']:>8.3f}{r['latencyMs']['p50']:>9.2f}")
     best = pick(rows, args.max_fpr)
+    if args.force:
+        if args.force not in rows or not rows[args.force]["measured"]:
+            raise SystemExit(f"--force {args.force!r} : modèle inconnu ou non mesuré (candidats : {', '.join(rows)})")
+        print(f"\nSélection automatique : {best} ; modèle IMPOSÉ par --force : {args.force}")
+        best = args.force
     print("\nMeilleur modèle :", best or "aucun (FPR trop élevé partout)")
     if best:
         print(f"Seuil de revue recommandé pour {best} : {rows[best]['threshold']:.2f} (policy.yaml: injection_review, actuellement {load_thresholds()['injection_review']})")
