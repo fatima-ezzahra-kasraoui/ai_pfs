@@ -72,3 +72,42 @@ def load_hand(name: str) -> list[Example]:
             d = json.loads(line)
             out.append(Example(d["id"], d["text"], int(d["label"]), d["source"], d.get("lang", "fr"), name))
     return out
+
+
+PLUS_DIR = DATA_DIR / "plus"
+PLUS_NAMES = ("plus_train", "plus_obf_train", "plus_eval", "plus_test")
+
+
+def load_plus(name: str) -> list[Example]:
+    """Jeu complémentaire « plus » (FR/EN/arabe/darija/autres langues), généré par ``evaluation.build_plus``.
+
+    ``plus_train`` et ``plus_obf_train`` servent à l'entraînement, ``plus_eval`` à la sélection de modèle ;
+    ``plus_test`` est réservé à la mesure finale (``evaluation.rigorous_eval``) et ne doit jamais entraîner ni régler.
+    """
+    if name not in PLUS_NAMES:
+        raise ValueError(f"jeu « plus » inconnu : {name!r} (attendu : {PLUS_NAMES})")
+    path = PLUS_DIR / f"{name}.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} introuvable : lancer `python -m evaluation.build_plus`")
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            d = json.loads(line)
+            out.append(Example(d["id"], d["text"], int(d["label"]), d["source"], d.get("lang", "fr"), name))
+    return out
+
+
+def training_set(include_plus: bool = True) -> list[Example]:
+    """Données d'entraînement du Guard A : jeux d'origine + (par défaut) jeu « plus » et ses évasions."""
+    out = load_split("train") + load_extra("extra_train") + load_hand("hand_train")
+    if include_plus:
+        out += load_plus("plus_train") + load_plus("plus_obf_train")
+    return out
+
+
+def heldout_set(include_plus: bool = True) -> list[Example]:
+    """Données de mesure pour la sélection de modèle : jamais utilisées pour entraîner (``test`` et ``plus_test`` exclus)."""
+    out = load_split("validation") + load_extra("extra_eval")
+    if include_plus:
+        out += load_plus("plus_eval")
+    return out

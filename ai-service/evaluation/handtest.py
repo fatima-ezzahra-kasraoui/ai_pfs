@@ -14,6 +14,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from app.core.text import classifier_text
 from app.guards.input_guard import InputGuard
 
 from .dataio import load_extra, load_split
@@ -44,9 +45,9 @@ def main() -> None:
     args = ap.parse_args()
 
     base = load_split("train") + load_extra("extra_train")
-    X0, y0 = [e.text for e in base], [e.label for e in base]
+    X0, y0 = [classifier_text(e.text) for e in base], [e.label for e in base]
     hand_train = _load("hand_train")
-    X1 = X0 + [r["text"] for r in hand_train]
+    X1 = X0 + [classifier_text(r["text"]) for r in hand_train]
     y1 = y0 + [int(r["label"]) for r in hand_train]
     test = _load("hand_test")
     labels = [int(r["label"]) for r in test]

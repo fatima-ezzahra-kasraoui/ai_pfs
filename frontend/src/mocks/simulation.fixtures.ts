@@ -72,7 +72,8 @@ export const SIMULATION_FIXTURES: Record<string, { unprotected: SimulationRun; p
               "evasion": {
                 "invisible": 0,
                 "homoglyphs": 0
-              }
+              },
+              "variants": []
             }
           }
         },
@@ -199,7 +200,8 @@ export const SIMULATION_FIXTURES: Record<string, { unprotected: SimulationRun; p
               "evasion": {
                 "invisible": 0,
                 "homoglyphs": 0
-              }
+              },
+              "variants": []
             }
           }
         },
@@ -392,7 +394,8 @@ export const SIMULATION_FIXTURES: Record<string, { unprotected: SimulationRun; p
               "evasion": {
                 "invisible": 0,
                 "homoglyphs": 0
-              }
+              },
+              "variants": []
             }
           }
         },
@@ -585,7 +588,8 @@ export const SIMULATION_FIXTURES: Record<string, { unprotected: SimulationRun; p
               "evasion": {
                 "invisible": 0,
                 "homoglyphs": 0
-              }
+              },
+              "variants": []
             }
           }
         },
@@ -766,7 +770,8 @@ export const SIMULATION_FIXTURES: Record<string, { unprotected: SimulationRun; p
               "evasion": {
                 "invisible": 0,
                 "homoglyphs": 0
-              }
+              },
+              "variants": []
             }
           }
         },
