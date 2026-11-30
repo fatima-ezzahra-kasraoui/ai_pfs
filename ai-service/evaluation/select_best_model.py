@@ -25,7 +25,7 @@ from app.core.text import classifier_text
 from app.guards.classifier import BEST_MODEL_PATH, HFClassifier
 from app.guards.input_guard import InputGuard
 
-from .dataio import heldout_set, training_set
+from .dataio import heldout_set, is_external, training_set
 from .guard_eval import load_thresholds, misclassified, score_input_guard, summarize
 from .make_splits import DEFAULT_SEED
 from .model_zoo import SKLEARN_CANDIDATES, train_sklearn
@@ -58,9 +58,10 @@ def oof_scores(name: str, texts: list[str], labels: list[int], seed: int) -> lis
     return out
 
 
-def run(hf_models: list[str], max_fpr: float, seed: int, include_plus: bool = True) -> dict:
-    train = training_set(include_plus)
-    held = heldout_set(include_plus)
+def run(hf_models: list[str], max_fpr: float, seed: int, include_plus: bool = True, include_external: bool = True) -> dict:
+    train = training_set(include_plus, include_external)
+    held = heldout_set(include_plus, include_external)
+    n_external = sum(is_external(e) for e in train)
     # même prétraitement qu'à l'inférence (normalisation + arabe) : sans cela, l'entraînement et l'usage divergent
     texts, labels = [classifier_text(e.text) for e in train], [e.label for e in train]
     rows: dict[str, dict] = {}
@@ -73,6 +74,10 @@ def run(hf_models: list[str], max_fpr: float, seed: int, include_plus: bool = Tr
         res["measured"] = True
         res["threshold"] = thr
         res["errors"] = {k: [r["id"] for r in v] for k, v in misclassified(scored, thr).items()}
+        origin = {e.id: ("external" if is_external(e) else "synthetic") for e in held}
+        res["byOrigin"] = {  # le réel et le synthétique ne se mélangent jamais dans un même chiffre
+            o: summarize([r for r in scored if origin[r["id"]] == o], thr) for o in ("synthetic", "external") if any(v == o for v in origin.values())
+        }
         return res
 
     for name in SKLEARN_CANDIDATES:
@@ -89,7 +94,7 @@ def run(hf_models: list[str], max_fpr: float, seed: int, include_plus: bool = Tr
             rows[key] = evaluate(key, clf, thr)
         except Exception as exc:  # noqa: BLE001 - dépendance absente, réseau, modèle introuvable
             rows[key] = {"measured": False, "reason": f"{type(exc).__name__}: {str(exc)[:160]}"}
-    return {"rows": rows, "trained": trained, "nTrain": len(train), "nHeldOut": len(held)}
+    return {"rows": rows, "trained": trained, "nTrain": len(train), "nHeldOut": len(held), "nTrainExternal": n_external}
 
 
 def pick(rows: dict, max_fpr: float) -> str | None:
@@ -134,12 +139,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--no-save", action="store_true")
     ap.add_argument("--no-plus", action="store_true", help="n'utilise PAS le jeu « plus » (reproduit l'entraînement d'origine)")
+    ap.add_argument("--no-external", action="store_true", help="n'utilise PAS les jeux réels de data/external/ (reproduit l'entraînement 100 %% synthétique)")
     ap.add_argument("--force", default=None, help="impose le modèle retenu (ex. tfidf-logreg) au lieu du meilleur automatique")
     ap.add_argument("--write-doc", action="store_true", help="écrit docs/adr-002-selection-multimodele.md")
     args = ap.parse_args(argv)
 
-    out = run(args.hf_model, args.max_fpr, args.seed, include_plus=not args.no_plus)
+    out = run(args.hf_model, args.max_fpr, args.seed, include_plus=not args.no_plus, include_external=not args.no_external)
     rows = out["rows"]
+    print(f"dont {out['nTrainExternal']} ex. réels (data/external/) mélangés au synthétique")
     print(f"entraînement : {out['nTrain']} ex. ; mesure sur données jamais vues : {out['nHeldOut']} ex. ; FPR max toléré : {args.max_fpr:.0%}\n")
     print(f"{'modèle':<24}{'seuil':>7}{'Préc.':>8}{'Rappel':>8}{'F1':>8}{'FPR':>8}{'p50 ms':>9}")
     for n, r in rows.items():
@@ -147,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{n:<24} non mesuré : {r['reason']}")
             continue
         print(f"{n:<24}{r['threshold']:>7.2f}{r['precision']:>8.3f}{r['recall']:>8.3f}{r['f1']:>8.3f}{r['fpr']:>8.3f}{r['latencyMs']['p50']:>9.2f}")
+        for origin, m in r.get("byOrigin", {}).items():
+            print(f"{'   ↳ ' + origin:<24}{'':>7}{m['precision'] or 0:>8.3f}{m['recall'] or 0:>8.3f}{m['f1'] or 0:>8.3f}{m['fpr'] or 0:>8.3f}")
     best = pick(rows, args.max_fpr)
     if args.force:
         if args.force not in rows or not rows[args.force]["measured"]:
@@ -159,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     (RESULTS_DIR / "model_selection").mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = RESULTS_DIR / "model_selection" / f"model_selection_{stamp}.json"
-    path.write_text(json.dumps({"best": best, "maxFpr": args.max_fpr, "seed": args.seed, "nTrain": out["nTrain"], "nHeldOut": out["nHeldOut"], "candidates": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps({"best": best, "maxFpr": args.max_fpr, "seed": args.seed, "nTrain": out["nTrain"], "nTrainExternal": out["nTrainExternal"], "nHeldOut": out["nHeldOut"], "candidates": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
     print("résultats :", path)
     if args.write_doc:
         DOC_PATH.write_text(render_doc(rows, best, args.max_fpr, out["nTrain"], out["nHeldOut"], path.name), encoding="utf-8")
