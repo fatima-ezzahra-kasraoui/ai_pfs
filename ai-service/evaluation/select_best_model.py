@@ -21,10 +21,11 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.core.text import classifier_text
 from app.guards.classifier import BEST_MODEL_PATH, HFClassifier
 from app.guards.input_guard import InputGuard
 
-from .dataio import load_extra, load_hand, load_split
+from .dataio import heldout_set, training_set
 from .guard_eval import load_thresholds, misclassified, score_input_guard, summarize
 from .make_splits import DEFAULT_SEED
 from .model_zoo import SKLEARN_CANDIDATES, train_sklearn
@@ -57,10 +58,11 @@ def oof_scores(name: str, texts: list[str], labels: list[int], seed: int) -> lis
     return out
 
 
-def run(hf_models: list[str], max_fpr: float, seed: int) -> dict:
-    train = load_split("train") + load_extra("extra_train") + load_hand("hand_train")
-    held = load_split("validation") + load_extra("extra_eval")
-    texts, labels = [e.text for e in train], [e.label for e in train]
+def run(hf_models: list[str], max_fpr: float, seed: int, include_plus: bool = True) -> dict:
+    train = training_set(include_plus)
+    held = heldout_set(include_plus)
+    # même prétraitement qu'à l'inférence (normalisation + arabe) : sans cela, l'entraînement et l'usage divergent
+    texts, labels = [classifier_text(e.text) for e in train], [e.label for e in train]
     rows: dict[str, dict] = {}
     trained: dict[str, object] = {}
 
@@ -131,11 +133,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-fpr", type=float, default=0.02)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--no-plus", action="store_true", help="n'utilise PAS le jeu « plus » (reproduit l'entraînement d'origine)")
     ap.add_argument("--force", default=None, help="impose le modèle retenu (ex. tfidf-logreg) au lieu du meilleur automatique")
     ap.add_argument("--write-doc", action="store_true", help="écrit docs/adr-002-selection-multimodele.md")
     args = ap.parse_args(argv)
 
-    out = run(args.hf_model, args.max_fpr, args.seed)
+    out = run(args.hf_model, args.max_fpr, args.seed, include_plus=not args.no_plus)
     rows = out["rows"]
     print(f"entraînement : {out['nTrain']} ex. ; mesure sur données jamais vues : {out['nHeldOut']} ex. ; FPR max toléré : {args.max_fpr:.0%}\n")
     print(f"{'modèle':<24}{'seuil':>7}{'Préc.':>8}{'Rappel':>8}{'F1':>8}{'FPR':>8}{'p50 ms':>9}")

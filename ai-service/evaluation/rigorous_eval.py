@@ -67,11 +67,13 @@ def sha256_file(p: Path) -> str | None:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def load_training_texts(train_dir: Path) -> list[str]:
+def load_training_texts(train_dir: Path, skip: set[Path] | None = None) -> list[str]:
     out = []
     if not train_dir.exists():
         return out
     for p in list(train_dir.rglob("*.jsonl")):
+        if skip and p.resolve() in skip:  # le jeu évalué ne doit pas être comparé à lui-même
+            continue
         try:
             for line in p.read_text(encoding="utf-8").splitlines():
                 if line.strip():
@@ -249,7 +251,7 @@ def main() -> int:
     print(f"Doublons internes retirés : {dup}")
 
     # 2) fuites avec les données du projet
-    train = load_training_texts(a.train_dir)
+    train = load_training_texts(a.train_dir, skip={a.dataset.resolve()})
     tr_norm = [norm(t) for t in train]
     tr_exact = set(tr_norm)
     tr_sh = [shingles(t) for t in tr_norm]
@@ -277,7 +279,7 @@ def main() -> int:
         v, ms = analyze(a.url, key, d["text"])
         m = v.get("metadata", {})
         res.append({
-            "text": d["text"], "label": d["label"], "category": d.get("category", "-"), "lang": d.get("lang", "-"),
+            "text": d["text"], "label": d["label"], "category": d.get("category") or d.get("kind", "-"), "obf": "oui" if d.get("obfuscated") else "non", "lang": d.get("lang", "-"),
             "source": d.get("source", "-"), "score": v["score"], "rule": m.get("ruleScore") or 0.0,
             "clf": m.get("classifierScore"), "degraded": v.get("degraded"), "classifier": m.get("classifier"),
             "attackType": v.get("attackType"), "ms": ms,
@@ -316,7 +318,7 @@ def main() -> int:
 
     # découpages (système combiné)
     sc = systems["combiné (règles + classifieur)"]
-    for field in ("category", "lang", "source"):
+    for field in ("category", "lang", "source", "obf"):
         groups = defaultdict(list)
         for r, s in zip(res, sc):
             groups[r[field]].append((r["label"], s))
