@@ -124,6 +124,7 @@ paths:
         - { name: module, in: query, schema: { $ref: "#/components/schemas/GuardModule" } }
         - { name: decision, in: query, schema: { $ref: "#/components/schemas/Decision" } }
         - { name: attackType, in: query, schema: { $ref: "#/components/schemas/AttackType" } }
+        - { name: riskLevel, in: query, schema: { $ref: "#/components/schemas/RiskLevel" } }
         - { name: from, in: query, description: Borne basse (incluse), schema: { type: string, format: date-time } }
         - { name: to, in: query, description: Borne haute (exclue), schema: { type: string, format: date-time } }
       responses:
@@ -141,7 +142,7 @@ paths:
       tags: [security]
       operationId: getSecurityEvent
       summary: Detail d'un evenement
-      description: "`excerpt` est masque sauf pour `ADMIN`."
+      description: "`excerpt` est toujours masque (NF01), meme pour `ADMIN` : les secrets ne sont jamais ecrits en clair."
       x-roles: [ANALYST, APPROVER, ADMIN]
       parameters:
         - { $ref: "#/components/parameters/Id" }
@@ -577,7 +578,7 @@ components:
         toolName: { type: [string, "null"] }
         excerpt:
           type: [string, "null"]
-          description: Extrait du contenu analyse, **masque** sauf pour `ADMIN`.
+          description: Extrait du contenu analyse, **toujours masque** (NF01). Absent de la liste, present dans le detail.
 
     SecurityEventPage:
       allOf:
