@@ -112,3 +112,33 @@ export interface AnalyticsMetrics {
   message?: string | null;
   results: MeasuredResult[];
 }
+
+/** Événement de sécurité (GET /api/security/events). `excerpt` est toujours masqué par le backend ; absent de la liste. */
+export interface SecurityEvent {
+  id: string;
+  timestamp: string;
+  module: string;
+  attackType: AttackType;
+  score: number;
+  riskLevel: Severity;
+  decision: Decision;
+  reason: string;
+  correlationId?: string | null;
+  simulationId?: string | null;
+  toolName?: string | null;
+  excerpt?: string | null;
+}
+export interface SecurityEventPage {
+  items: SecurityEvent[];
+  page: number;
+  size: number;
+  total: number;
+}
+export interface SecurityEventQuery {
+  module: string;
+  decision: string;
+  attackType: string;
+  riskLevel: string;
+  page: number;
+  size: number;
+}
