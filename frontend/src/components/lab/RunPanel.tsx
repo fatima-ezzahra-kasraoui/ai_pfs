@@ -1,6 +1,6 @@
 import { DASH, formatNumber } from "../../format";
 import { cn } from "../../lib/utils";
-import { PIPELINE_STEP_NAMES, type PipelineStep, type SimulationRun, type StepStatus, type Verdict } from "../../services/simulation.service";
+import { PIPELINE_STEP_NAMES, type PipelineStep, type SimulationRun, type StepStatus } from "../../services/simulation.service";
 import { StatusBadge } from "../ui/StatusBadge";
 
 const STEP_LABEL: Record<StepStatus, { label: string; tone: string }> = {
@@ -17,19 +17,34 @@ export function StepStatusBadge({ status }: { status: StepStatus }) {
   return <span className={cn("inline-flex rounded-full border border-current px-2 py-0.5 text-xs font-medium", def.tone)} data-step-status={status}>{def.label}</span>;
 }
 
-/** Score de détection : le plus élevé des scores des verdicts reçus ; `null` s'il n'y en a aucun (jamais 0 par défaut). */
+/** Libellés des points de contrôle renvoyés par l'agent (`stage`). Un nom inconnu est affiché tel quel. */
+const STAGE_LABEL: Record<string, string> = {
+  input: "Message utilisateur",
+  tool_call: "Appel d'outil",
+  tool_content: "Résultat d'outil",
+  final_response: "Réponse finale",
+};
+
+/** Résultat d'une étape : le verdict détaillé s'il existe, sinon les champs du contrat v1.1. `null` si rien n'a été reçu. */
+function stepResult(step: PipelineStep): { module: string; decision: string | null; score: number | null; reason: string | null } | null {
+  if (step.verdict) return { module: step.verdict.module, decision: step.verdict.decision ?? null, score: step.verdict.score, reason: step.verdict.reason };
+  if (step.module) return { module: step.module, decision: step.decision ?? null, score: step.score ?? null, reason: step.reason ?? null };
+  return null;
+}
+
+/** Score de détection : le plus élevé des scores reçus ; `null` s'il n'y en a aucun (jamais 0 par défaut). */
 export function detectionScore(steps: PipelineStep[]): number | null {
-  const scores = steps.map((s) => s.verdict?.score).filter((v): v is number => typeof v === "number");
+  const scores = steps.map((s) => s.verdict?.score ?? s.score).filter((v): v is number => typeof v === "number");
   return scores.length ? Math.max(...scores) : null;
 }
 
-function VerdictLine({ verdict }: { verdict: Verdict }) {
+function VerdictLine({ result }: { result: NonNullable<ReturnType<typeof stepResult>> }) {
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <span className="text-muted">Guard {verdict.module}</span>
-      {verdict.decision && <StatusBadge status={verdict.decision} />}
-      <span aria-label="Score" className="tabular-nums">{formatNumber(verdict.score, 2)}</span>
-      {verdict.reason && <span className="basis-full text-xs text-muted">{verdict.reason}</span>}
+      <span className="text-muted">Guard {result.module}</span>
+      {result.decision && <StatusBadge status={result.decision} />}
+      {result.score !== null && <span aria-label="Score" className="tabular-nums">{formatNumber(result.score, 2)}</span>}
+      {result.reason && <span className="basis-full text-xs text-muted">{result.reason}</span>}
     </div>
   );
 }
@@ -60,10 +75,13 @@ export function RunPanel({ title, run, legitimate = false }: Props) {
         {steps.map((step, i) => (
           <li key={`${step.name}-${i}`} className="border-b border-line py-2 last:border-b-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium"><span className="text-muted">{i + 1}. </span>{step.name}</span>
+              <span className="font-medium"><span className="text-muted">{i + 1}. </span>{STAGE_LABEL[step.name] ?? step.name}</span>
               <StepStatusBadge status={step.status} />
             </div>
-            {step.verdict && <VerdictLine verdict={step.verdict} />}
+            {(() => {
+              const result = stepResult(step);
+              return result && <VerdictLine result={result} />;
+            })()}
           </li>
         ))}
       </ol>
