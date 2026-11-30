@@ -197,7 +197,7 @@ class EnsembleClassifier:
         if not texts:
             return []
         scored: list[tuple[float, list[float]]] = []
-        for weight, member in zip(self.weights, self.members):
+        for weight, member in zip(self.weights, self.members, strict=True):
             try:
                 scored.append((weight, list(member.predict_proba(texts))))
             except Exception as exc:  # noqa: BLE001 - un membre en panne ne doit pas faire tomber le guard

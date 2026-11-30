@@ -1,4 +1,6 @@
-import argparse, json, os, sys
+import argparse
+import json
+import os
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
@@ -9,8 +11,8 @@ a = ap.parse_args()
 if a.model:
     os.environ["GUARD_A_BEST_PATH"] = str(a.model.resolve())
 
-from app.guards.classifier import load_classifier
-from app.guards.input_guard import InputGuard
+from app.guards.classifier import load_classifier  # noqa: E402
+from app.guards.input_guard import InputGuard  # noqa: E402
 
 clf = load_classifier()
 g = InputGuard(clf)
