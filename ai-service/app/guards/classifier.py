@@ -140,7 +140,7 @@ class HFClassifier:
         return scores
 
 
-def load_classifier() -> Classifier | None:
+def _load_single_classifier() -> Classifier | None:
     """Charge le classifieur disponible, sinon ``None`` (mode dégradé).
 
     Ordre : modèle Hugging Face si ``GUARD_A_MODEL`` est défini, puis artefact
@@ -165,3 +165,106 @@ def load_classifier() -> Classifier | None:
         except Exception as exc:  # noqa: BLE001
             log.warning("Artefact TF-IDF illisible (%s) : mode dégradé", exc)
     return None
+
+
+# ----------------------------------------------------------------------------- ensemble
+DEFAULT_ENSEMBLE_HF = "protectai/deberta-v3-base-prompt-injection-v2"
+
+
+class EnsembleClassifier:
+    """Combine plusieurs classifieurs derrière le même protocole ``Classifier``.
+
+    * ``max``  : un seul membre suffit à alerter (rappel maximal, plus de faux positifs possibles) ;
+    * ``mean`` : moyenne (pondérée si ``weights``) des probabilités (plus prudent).
+
+    Si un membre plante à l'exécution, les autres continuent : le guard ne s'arrête jamais.
+    """
+
+    def __init__(self, members: Sequence[Classifier], mode: str = "max", weights: Sequence[float] | None = None) -> None:
+        if not members:
+            raise ValueError("au moins un classifieur est nécessaire")
+        if mode not in ("max", "mean"):
+            raise ValueError(f"mode inconnu : {mode!r} (attendu : max | mean)")
+        w = list(weights) if weights is not None else [1.0] * len(members)
+        if len(w) != len(members) or any(x < 0 for x in w) or sum(w) <= 0:
+            raise ValueError("poids invalides")
+        self.members = list(members)
+        self.mode = mode
+        self.weights = [x / sum(w) for x in w]
+        self.name = f"ensemble-{mode}(" + "+".join(m.name for m in self.members) + ")"
+
+    def predict_proba(self, texts: Sequence[str]) -> list[float]:
+        if not texts:
+            return []
+        scored: list[tuple[float, list[float]]] = []
+        for weight, member in zip(self.weights, self.members):
+            try:
+                scored.append((weight, list(member.predict_proba(texts))))
+            except Exception as exc:  # noqa: BLE001 - un membre en panne ne doit pas faire tomber le guard
+                log.warning("Membre %s en échec (%s) : ignoré", getattr(member, "name", "?"), exc)
+        if not scored:
+            raise RuntimeError("tous les classifieurs de l'ensemble ont échoué")
+        out: list[float] = []
+        for i in range(len(texts)):
+            if self.mode == "max":
+                value = max(s[i] for _, s in scored)
+            else:
+                total = sum(w for w, _ in scored)
+                value = sum(w * s[i] for w, s in scored) / total
+            out.append(min(1.0, max(0.0, float(value))))
+        return out
+
+
+def _load_sklearn_member() -> Classifier | None:
+    if BEST_MODEL_PATH.exists():
+        try:
+            return SklearnTextClassifier.load(BEST_MODEL_PATH)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Meilleur modèle illisible (%s)", exc)
+    path = Path(os.environ.get("GUARD_A_TFIDF_PATH", DEFAULT_MODEL_PATH))
+    if path.exists():
+        try:
+            return TfidfClassifier.load(path)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Artefact TF-IDF illisible (%s)", exc)
+    return None
+
+
+def load_classifier() -> Classifier | None:
+    """Classifieur du Guard A.
+
+    Par défaut : comportement historique (``_load_single_classifier``).
+    Avec ``GUARD_A_ENSEMBLE=max|mean`` : TF-IDF/best + modèle Hugging Face
+    (``GUARD_A_ENSEMBLE_HF``, défaut ``protectai/deberta-v3-base-prompt-injection-v2``).
+    ``GUARD_A_ENSEMBLE_WEIGHTS="0.6,0.4"`` (ordre : TF-IDF, HF) pondère le mode ``mean``.
+    Si un des deux manque, l'autre est utilisé seul (jamais de crash).
+    """
+    mode = os.environ.get("GUARD_A_ENSEMBLE", "").strip().lower()
+    if mode not in ("max", "mean"):
+        return _load_single_classifier()
+
+    members: list[Classifier] = []
+    sk = _load_sklearn_member()
+    if sk is not None:
+        members.append(sk)
+    hf_name = os.environ.get("GUARD_A_ENSEMBLE_HF", DEFAULT_ENSEMBLE_HF).strip() or DEFAULT_ENSEMBLE_HF
+    try:
+        members.append(HFClassifier(hf_name, device=os.environ.get("GUARD_A_DEVICE", "cpu")))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Modèle HF %s indisponible (%s) : ensemble réduit", hf_name, exc)
+    if not members:
+        return None
+    if len(members) == 1:
+        return members[0]
+    weights = None
+    raw = os.environ.get("GUARD_A_ENSEMBLE_WEIGHTS", "").strip()
+    if raw:
+        try:
+            weights = [float(x) for x in raw.split(",")]
+        except ValueError:
+            log.warning("GUARD_A_ENSEMBLE_WEIGHTS illisible (%r) : poids égaux", raw)
+    try:
+        return EnsembleClassifier(members, mode, weights)
+    except ValueError as exc:
+        log.warning("Ensemble invalide (%s) : poids égaux", exc)
+        return EnsembleClassifier(members, mode)
