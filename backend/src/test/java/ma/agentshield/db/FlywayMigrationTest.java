@@ -32,7 +32,7 @@ class FlywayMigrationTest {
                 .load()
                 .migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(2);
+        assertThat(result.migrationsExecuted).isEqualTo(3);
     }
 
     private static Connection connect() throws SQLException {
@@ -124,5 +124,15 @@ class FlywayMigrationTest {
         assertThatThrownBy(() -> exec("INSERT INTO approvals (status, tool_name, parameters_hash, risk_level, reason, simulation_id, expires_at)"
                         + " VALUES ('PENDING', 'delete_file', 'abc', 'high', 'r', gen_random_uuid(), now() + interval '1 hour')"))
                 .hasMessageContaining("approvals_simulation_id_fkey");
+    }
+
+    @Test
+    void allowsAtMostOneApprovalPerEvent() throws SQLException {
+        exec("INSERT INTO events (id, module, attack_type, decision, risk_level, score, reason)"
+                + " VALUES ('11111111-1111-1111-1111-111111111111', 'C', 'tool_abuse', 'CONFIRM', 'high', 0.7, 'r')");
+        String insert = "INSERT INTO approvals (status, tool_name, parameters_hash, risk_level, reason, event_id, expires_at)"
+                + " VALUES ('PENDING', 'delete_file', 'abc', 'high', 'r', '11111111-1111-1111-1111-111111111111', now() + interval '1 hour')";
+        exec(insert);
+        assertThatThrownBy(() -> exec(insert)).hasMessageContaining("uq_approvals_event");
     }
 }

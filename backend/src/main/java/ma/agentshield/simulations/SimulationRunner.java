@@ -2,8 +2,12 @@ package ma.agentshield.simulations;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import ma.agentshield.approvals.ApprovalService;
+import ma.agentshield.events.Event;
 import ma.agentshield.events.EventService;
 import ma.agentshield.events.SecretMasker;
 import ma.agentshield.integration.AgentRunRequest;
@@ -32,12 +36,14 @@ public class SimulationRunner {
     private final AiServiceClient aiClient;
     private final ScenarioCatalog catalog;
     private final EventService eventService;
+    private final ApprovalService approvalService;
     private final SecretMasker masker;
     private final ObjectMapper mapper;
     private final TransactionTemplate tx;
 
     public SimulationRunner(SimulationRepository simulations, AiServiceClient aiClient, ScenarioCatalog catalog,
-            EventService eventService, SecretMasker masker, ObjectMapper mapper, TransactionTemplate tx) {
+            EventService eventService, ApprovalService approvalService, SecretMasker masker, ObjectMapper mapper, TransactionTemplate tx) {
+        this.approvalService = approvalService;
         this.masker = masker;
         this.simulations = simulations;
         this.aiClient = aiClient;
@@ -65,9 +71,16 @@ public class SimulationRunner {
             UUID id = sim.getId();
             tx.executeWithoutResult(status -> {
                 Simulation current = simulations.findById(id).orElseThrow();
-                events(protectedRun).forEach(e -> eventService.record(e, id, correlationId));
+                UUID confirmEventId = null;
+                for (AgentRunResponse.AgentEvent e : events(protectedRun)) {
+                    Event saved = eventService.record(e, id, correlationId).orElse(null);
+                    if (saved != null && confirmEventId == null && "CONFIRM".equals(e.decision())) {
+                        confirmEventId = saved.getId();
+                    }
+                }
                 current.setResultJson(resultJson);
                 if (awaiting) {
+                    createPendingApproval(protectedRun.pending(), id, confirmEventId);
                     current.setStatus(SimulationStatus.AWAITING_APPROVAL);
                 } else {
                     current.setStatus(SimulationStatus.COMPLETED);
@@ -90,6 +103,18 @@ public class SimulationRunner {
             sim.setCompletedAt(Instant.now());
             simulations.save(sim);
         });
+    }
+
+    /** Action suspendue par l'agent -> demande d'approbation PENDING liee aux parametres exacts. */
+    private void createPendingApproval(Map<String, Object> pending, UUID simulationId, UUID eventId) {
+        String tool = pending.get("tool") instanceof String t && !t.isBlank() ? t : "message";
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        if (pending.get("arguments") instanceof Map<?, ?> raw) {
+            raw.forEach((k, v) -> arguments.put(String.valueOf(k), v));
+        }
+        String risk = pending.get("riskLevel") instanceof String r && List.of("low", "medium", "high").contains(r) ? r : "high";
+        String reason = pending.get("reason") instanceof String r && !r.isBlank() ? masker.mask(r) : "Confirmation requise";
+        approvalService.createPending(tool, arguments, risk, reason, simulationId, eventId);
     }
 
     private static boolean isAwaitingConfirmation(AgentRunResponse run) {

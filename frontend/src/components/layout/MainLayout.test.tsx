@@ -9,9 +9,8 @@ describe("MainLayout", () => {
     expect(NAV_ITEMS).toHaveLength(17);
   });
 
-  // « /lab » n'est plus un placeholder (AS-S1-024) : voir pages/AttackSimulation.test.tsx.
+  // « /lab » (AS-S1-024) et « /threats » (AS-S2-029) ne sont plus des placeholders : voir leurs tests de page.
   it.each([
-    ["/threats", "Threat Monitoring"],
     ["/approvals", "Approval Center"],
   ])("la route %s est accessible", async (path, title) => {
     renderApp(path, {});
