@@ -77,7 +77,7 @@ class AiServiceClientTest {
 
             String body = fake.requests.get(0).body();
             assertThat(body).contains("\"scenarioId\":\"scenario-1\"").contains("\"mode\":\"protected\"")
-                    .contains("\"message\":").contains("\"confirmationPolicy\":\"auto\"")
+                    .contains("\"message\":").doesNotContain("confirmationPolicy")
                     .doesNotContain("seed").doesNotContain("toolFixture");
         }
     }

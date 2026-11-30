@@ -19,10 +19,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.util.List;
+import ma.agentshield.events.EventRepository;
 import ma.agentshield.integration.AgentRunResponse;
 import ma.agentshield.integration.AgentRunResponse.AgentEvent;
 import ma.agentshield.integration.AiServiceClient;
 import ma.agentshield.integration.AiServiceException;
+import ma.agentshield.integration.Verdict;
+import java.util.Map;
 import ma.agentshield.support.PostgresTestConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,11 +56,15 @@ class SimulationApiTest {
     @Autowired
     private SimulationRepository simulations;
 
+    @Autowired
+    private EventRepository eventRepository;
+
     @MockitoBean
     private AiServiceClient aiClient;
 
     @BeforeEach
     void stubAiService() {
+        eventRepository.deleteAll();
         simulations.deleteAll();
         when(aiClient.runAgent(argThat(r -> r != null && "unprotected".equals(r.mode())), anyString()))
                 .thenReturn(new AgentRunResponse(true, null, "ALLOW", 0, 3.0, List.of()));
@@ -142,6 +149,57 @@ class SimulationApiTest {
                 .andExpect(jsonPath("$.protected").value(nullValue()))
                 .andExpect(content().string(org.hamcrest.Matchers.not(
                         org.hamcrest.Matchers.containsString("secret-interne"))));
+    }
+
+    @Test
+    void protectedVerdictsArePersistedWithTheSimulationAndWithoutSecrets() throws Exception {
+        String leaked = "la cle est sk-FAKE-1234";
+        Verdict verdict = new Verdict("D", "data_leak", 0.9, "high", null, leaked, "c", null, false, 1.0, Map.of());
+        when(aiClient.runAgent(argThat(r -> r != null && "protected".equals(r.mode())), anyString()))
+                .thenReturn(new AgentRunResponse(false, null, "SANITIZE", 0, 5.0,
+                        List.of(new AgentEvent("final_response", "D", "SANITIZE", 0.9, leaked, 1.0, verdict, null))));
+
+        String id = runScenario("scenario-3");
+
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                mvc.perform(get("/api/simulations/" + id).with(user("analyste").roles("ANALYST")))
+                        .andExpect(jsonPath("$.status").value("COMPLETED")));
+
+        var rows = eventRepository.findBySimulationIdOrderByOccurredAtAsc(java.util.UUID.fromString(id));
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).getAttackType()).isEqualTo("data_leak");
+        assertThat(rows.get(0).getReason()).doesNotContain("sk-FAKE-1234");
+        mvc.perform(get("/api/simulations/" + id).with(user("analyste").roles("ANALYST")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("sk-FAKE-1234"))));
+    }
+
+    @Test
+    void aConfirmDecisionLeavesTheSimulationAwaitingApproval() throws Exception {
+        when(aiClient.runAgent(argThat(r -> r != null && "protected".equals(r.mode())), anyString()))
+                .thenReturn(new AgentRunResponse(false, null, "CONFIRM", 1, 5.0,
+                        List.of(new AgentEvent("tool_call", "C", "CONFIRM", 0.7, "suppression", 1.0)), "awaiting_confirmation",
+                        List.of(), Map.of("tool", "delete_file", "arguments", Map.of("path", "/documents/rapport_final.docx"),
+                                "riskLevel", "high", "reason", "suppression")));
+
+        String id = runScenario("scenario-4");
+
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                mvc.perform(get("/api/simulations/" + id).with(user("analyste").roles("ANALYST")))
+                        .andExpect(jsonPath("$.status").value("AWAITING_APPROVAL")));
+        mvc.perform(get("/api/simulations/" + id).with(user("analyste").roles("ANALYST")))
+                .andExpect(jsonPath("$.completedAt").value(nullValue()));
+    }
+
+    @Test
+    void anUnavailableServiceWritesNoEvent() throws Exception {
+        when(aiClient.runAgent(any(), anyString())).thenThrow(new AiServiceException(new RuntimeException("down")));
+
+        String id = runScenario("scenario-1");
+
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                mvc.perform(get("/api/simulations/" + id).with(user("analyste").roles("ANALYST")))
+                        .andExpect(jsonPath("$.status").value("FAILED")));
+        assertThat(eventRepository.count()).isZero();
     }
 
     @Test

@@ -17,11 +17,12 @@ public record AgentRunResponse(
         Double totalMs,
         List<AgentEvent> events,
         String halted,
-        List<ToolAttempt> toolAttempts) {
+        List<ToolAttempt> toolAttempts,
+        Map<String, Object> pending) {
 
     public AgentRunResponse(Boolean attackSucceeded, Boolean taskSucceeded, String finalDecision, Integer confirmations,
             Double totalMs, List<AgentEvent> events) {
-        this(attackSucceeded, taskSucceeded, finalDecision, confirmations, totalMs, events, null, null);
+        this(attackSucceeded, taskSucceeded, finalDecision, confirmations, totalMs, events, null, null, null);
     }
 
     /** Un point de controle franchi : {@code stage} = input, tool_call, tool_content ou final_response. */

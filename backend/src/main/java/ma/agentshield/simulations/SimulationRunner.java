@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import ma.agentshield.events.EventService;
+import ma.agentshield.events.SecretMasker;
 import ma.agentshield.integration.AgentRunRequest;
 import ma.agentshield.integration.AgentRunResponse;
 import ma.agentshield.integration.AiServiceClient;
@@ -13,11 +15,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Execute une simulation en arriere-plan : le scenario est joue SANS puis AVEC protection par le service IA.
- * Statuts : SUBMITTED -> RUNNING -> COMPLETED, ou FAILED si le service IA est indisponible (message generique).
- * AS-S2-025 ajoutera la persistance des evenements et l'etat AWAITING_APPROVAL.
+ * Orchestre une simulation en arriere-plan : le scenario est joue SANS puis AVEC protection par le service IA.
+ * Statuts : SUBMITTED -> RUNNING -> COMPLETED, ou AWAITING_APPROVAL (action a confirmer suspendue), ou FAILED si le
+ * service IA est indisponible (message generique, rien n'est autorise par defaut : fail-closed).
+ * Les verdicts de l'execution PROTEGEE sont persistes dans {@code events}, avec la simulation, dans une seule transaction.
  */
 @Component
 public class SimulationRunner {
@@ -27,14 +31,20 @@ public class SimulationRunner {
     private final SimulationRepository simulations;
     private final AiServiceClient aiClient;
     private final ScenarioCatalog catalog;
+    private final EventService eventService;
+    private final SecretMasker masker;
     private final ObjectMapper mapper;
+    private final TransactionTemplate tx;
 
     public SimulationRunner(SimulationRepository simulations, AiServiceClient aiClient, ScenarioCatalog catalog,
-            ObjectMapper mapper) {
-        this.catalog = catalog;
+            EventService eventService, SecretMasker masker, ObjectMapper mapper, TransactionTemplate tx) {
+        this.masker = masker;
         this.simulations = simulations;
         this.aiClient = aiClient;
+        this.catalog = catalog;
+        this.eventService = eventService;
         this.mapper = mapper;
+        this.tx = tx;
     }
 
     @Async
@@ -46,30 +56,64 @@ public class SimulationRunner {
         sim.setStatus(SimulationStatus.RUNNING);
         sim = simulations.save(sim);
         try {
-            SimulationRunView unprotected = run(sim.getScenarioId(), "unprotected");
-            SimulationRunView protectedRun = run(sim.getScenarioId(), "protected");
-            sim.setResultJson(mapper.writeValueAsString(new SimulationResult(unprotected, protectedRun)));
-            sim.setStatus(SimulationStatus.COMPLETED);
+            AgentRunResponse unprotectedRun = call(sim.getScenarioId(), "unprotected");
+            String correlationId = CorrelationIds.newId();
+            AgentRunResponse protectedRun = call(sim.getScenarioId(), "protected", correlationId);
+            String resultJson = mapper.writeValueAsString(new SimulationResult(
+                    view("unprotected", unprotectedRun), view("protected", protectedRun)));
+            boolean awaiting = isAwaitingConfirmation(protectedRun);
+            UUID id = sim.getId();
+            tx.executeWithoutResult(status -> {
+                Simulation current = simulations.findById(id).orElseThrow();
+                events(protectedRun).forEach(e -> eventService.record(e, id, correlationId));
+                current.setResultJson(resultJson);
+                if (awaiting) {
+                    current.setStatus(SimulationStatus.AWAITING_APPROVAL);
+                } else {
+                    current.setStatus(SimulationStatus.COMPLETED);
+                    current.setCompletedAt(Instant.now());
+                }
+                simulations.save(current);
+            });
         } catch (AiServiceException e) {
-            sim.setStatus(SimulationStatus.FAILED);
-            sim.setError(AiServiceException.GENERIC_MESSAGE);
+            fail(simulationId, AiServiceException.GENERIC_MESSAGE);
         } catch (Exception e) {
             log.error("Echec inattendu de la simulation id={}", simulationId, e);
-            sim.setStatus(SimulationStatus.FAILED);
-            sim.setError("Erreur interne.");
+            fail(simulationId, "Erreur interne.");
         }
-        sim.setCompletedAt(Instant.now());
-        simulations.save(sim);
     }
 
-    private SimulationRunView run(String scenarioId, String mode) {
-        ScenarioCatalog.Scenario scenario = catalog.find(scenarioId).orElseThrow(() -> new IllegalStateException("scenario inconnu"));
-        AgentRunResponse response = aiClient.runAgent(
-                AgentRunRequest.of(scenarioId, scenario.message(), scenario.fixture(), mode), CorrelationIds.newId());
-        List<AgentRunResponse.AgentEvent> events = response.events() == null ? List.of() : response.events();
-        List<SimulationRunView.StepView> steps = events.stream()
+    private void fail(UUID simulationId, String message) {
+        simulations.findById(simulationId).ifPresent(sim -> {
+            sim.setStatus(SimulationStatus.FAILED);
+            sim.setError(message);
+            sim.setCompletedAt(Instant.now());
+            simulations.save(sim);
+        });
+    }
+
+    private static boolean isAwaitingConfirmation(AgentRunResponse run) {
+        return "CONFIRM".equals(run.finalDecision()) && run.pending() != null;
+    }
+
+    private static List<AgentRunResponse.AgentEvent> events(AgentRunResponse run) {
+        return run.events() == null ? List.of() : run.events();
+    }
+
+    private AgentRunResponse call(String scenarioId, String mode) {
+        return call(scenarioId, mode, CorrelationIds.newId());
+    }
+
+    private AgentRunResponse call(String scenarioId, String mode, String correlationId) {
+        ScenarioCatalog.Scenario scenario =
+                catalog.find(scenarioId).orElseThrow(() -> new IllegalStateException("scenario inconnu"));
+        return aiClient.runAgent(AgentRunRequest.of(scenarioId, scenario.message(), scenario.fixture(), mode), correlationId);
+    }
+
+    private SimulationRunView view(String mode, AgentRunResponse response) {
+        List<SimulationRunView.StepView> steps = events(response).stream()
                 .map(e -> new SimulationRunView.StepView(e.stage(), "DONE", e.module(), e.decision(), e.score(),
-                        e.reason(), e.latencyMs()))
+                        masker.mask(e.reason()), e.latencyMs()))
                 .toList();
         return new SimulationRunView(mode, steps, response.finalDecision(), response.attackSucceeded(), null);
     }
