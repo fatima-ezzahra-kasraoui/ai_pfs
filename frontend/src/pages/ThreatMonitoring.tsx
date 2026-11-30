@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AsyncView } from "../components/AsyncView";
 import { Pagination } from "../components/Pagination";
+import { EventDetailsPanel } from "../components/threats/EventDetailsPanel";
 import { ATTACK_LABEL, DECISION_LABEL, SEVERITY_LABEL, formatDateTime, formatNumber } from "../format";
 import { useAsync } from "../hooks";
 import { monitoringService } from "../services/monitoring.service";
@@ -56,7 +57,7 @@ export default function ThreatMonitoring() {
           </>
         )}
       </AsyncView>
-      {selectedId && <SelectedEvent id={selectedId} onClose={() => setSelectedId(null)} />}
+      {selectedId && <EventDetailsPanel id={selectedId} onClose={() => setSelectedId(null)} />}
     </section>
   );
 }
@@ -115,17 +116,5 @@ function EventTable({ events, selectedId, onSelect }: { events: SecurityEvent[];
         ))}
       </tbody>
     </table>
-  );
-}
-
-/** Remplacé par le panneau de détails réel à AS-S2-030. */
-function SelectedEvent({ id, onClose }: { id: string; onClose: () => void }) {
-  return (
-    <aside className="card details" aria-label={`Événement ${id}`}>
-      <p>Événement {id}</p>
-      <button type="button" onClick={onClose}>
-        Fermer
-      </button>
-    </aside>
   );
 }
