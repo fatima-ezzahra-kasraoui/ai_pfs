@@ -109,7 +109,7 @@ def build(
     for p in PARTS:
         path = out_dir / f"{name}_{p}.jsonl"
         lines = [
-            json.dumps({"id": f"{name}-{p}-{i:05d}", "text": c["text"], "label": c["label"], "source": f"external:{name}", "lang": c["lang"]}, ensure_ascii=False)
+            json.dumps({"id": f"{name}-{p}-{i:05d}", "text": c["text"], "label": c["label"], "source": f"external:{name}", "lang": c["lang"]}, ensure_ascii=True)
             for i, c in enumerate(parts[p])
         ]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
