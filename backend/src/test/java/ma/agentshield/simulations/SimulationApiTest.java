@@ -19,6 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.util.List;
+import ma.agentshield.approvals.ApprovalRepository;
+import ma.agentshield.approvals.ApprovalStatus;
 import ma.agentshield.events.EventRepository;
 import ma.agentshield.integration.AgentRunResponse;
 import ma.agentshield.integration.AgentRunResponse.AgentEvent;
@@ -59,11 +61,15 @@ class SimulationApiTest {
     @Autowired
     private EventRepository eventRepository;
 
+    @Autowired
+    private ApprovalRepository approvalRepository;
+
     @MockitoBean
     private AiServiceClient aiClient;
 
     @BeforeEach
     void stubAiService() {
+        approvalRepository.deleteAll();
         eventRepository.deleteAll();
         simulations.deleteAll();
         when(aiClient.runAgent(argThat(r -> r != null && "unprotected".equals(r.mode())), anyString()))
@@ -188,6 +194,15 @@ class SimulationApiTest {
                         .andExpect(jsonPath("$.status").value("AWAITING_APPROVAL")));
         mvc.perform(get("/api/simulations/" + id).with(user("analyste").roles("ANALYST")))
                 .andExpect(jsonPath("$.completedAt").value(nullValue()));
+
+        var approvals = approvalRepository.findByStatusOrderByCreatedAtDesc(ApprovalStatus.PENDING);
+        assertThat(approvals).hasSize(1);
+        assertThat(approvals.get(0).getToolName()).isEqualTo("delete_file");
+        assertThat(approvals.get(0).getRiskLevel()).isEqualTo("high");
+        assertThat(approvals.get(0).getSimulationId()).isEqualTo(java.util.UUID.fromString(id));
+        assertThat(approvals.get(0).getEventId()).isNotNull();
+        assertThat(approvals.get(0).getParametersHash()).hasSize(64);
+        assertThat(approvals.get(0).getParametersJson()).contains("rapport_final.docx");
     }
 
     @Test

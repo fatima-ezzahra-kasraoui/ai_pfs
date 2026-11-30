@@ -38,6 +38,8 @@ management:
       show-details: never
 
 agentshield:
+  approvals:
+    ttl: ${APPROVAL_TTL:PT30M}
   dev-seed:
     # Mot de passe des comptes de developpement (profil dev UNIQUEMENT). Vide = aucun compte cree.
     password: ${DEV_SEED_PASSWORD:}
