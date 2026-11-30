@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
  * Corps de POST /internal/agent/run (docs/contract/openapi-internal.yaml). {@code message} est OBLIGATOIRE ;
- * {@code mode} vaut "unprotected" ou "protected" ; {@code confirmationPolicy} : "deny" (defaut cote service), "approve"
- * ou "auto". Les champs nuls ne sont pas envoyes.
+ * {@code mode} vaut "unprotected" ou "protected" ; {@code confirmationPolicy} : "pending" par defaut cote service (le backend ne
+ * demande jamais "approve" ni "auto", reserves au banc d'essai). Les champs nuls ne sont pas envoyes.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AgentRunRequest(String scenarioId, String message, ToolFixture toolFixture, String mode, String config,
@@ -16,6 +16,7 @@ public record AgentRunRequest(String scenarioId, String message, ToolFixture too
     }
 
     public static AgentRunRequest of(String scenarioId, String message, ToolFixture fixture, String mode) {
-        return new AgentRunRequest(scenarioId, message, fixture, mode, null, null, "auto");
+        // confirmationPolicy absente : le service applique "pending" (action a confirmer suspendue, rien n'est execute).
+        return new AgentRunRequest(scenarioId, message, fixture, mode, null, null, null);
     }
 }
