@@ -26,6 +26,12 @@ export interface Verdict {
 export interface PipelineStep {
   name: string;
   status: StepStatus;
+  /** Contrat v1.1 : résultat du point de contrôle renvoyé par l'agent. */
+  module?: GuardModule | null;
+  decision?: Decision | null;
+  score?: number | null;
+  reason?: string | null;
+  latencyMs?: number | null;
   verdict?: Verdict | null;
 }
 export interface SimulationRun {
@@ -61,10 +67,10 @@ export const PIPELINE_STEP_NAMES = ["Message utilisateur", "Décision de l'agent
 export const MAX_POLLS = 1200;
 
 /**
- * TEMPORARY : le mock est actif tant que `/api/simulations/*` n'est pas branché (AS-S2-031). Il est désactivé en positionnant
- * `VITE_SIMULATION_MOCK=false`. Tant qu'il est actif, la page affiche le bandeau « Données de démonstration » (§16.3).
+ * Depuis AS-S2-031, le Lab appelle le vrai backend (`/api/simulations/*`). Le mock n'est actif que si
+ * `VITE_SIMULATION_MOCK=true` (développement hors ligne) ; la page affiche alors le bandeau « Données de démonstration » (§16.3).
  */
-export const isMockEnabled = (): boolean => import.meta.env.VITE_SIMULATION_MOCK !== "false";
+export const isMockEnabled = (): boolean => import.meta.env.VITE_SIMULATION_MOCK === "true";
 export const pollIntervalMs = (): number => Number(import.meta.env.VITE_SIMULATION_POLL_MS) || 1000;
 
 export const simulationService = {

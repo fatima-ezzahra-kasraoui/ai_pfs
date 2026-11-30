@@ -7,8 +7,8 @@ import { isMockEnabled } from "../services/simulation.service";
 
 /**
  * Attack Simulation Lab (AS-S1-024). Lance un scénario via `POST /api/simulations/run`, suit `GET /api/simulations/{id}` et affiche
- * l'agent sans puis avec protection, étape par étape. Rien n'est affiché comme « réussi » sans réponse du backend ; tant que le mock
- * est actif (AS-S2-031 le remplacera), le bandeau « Données de démonstration » est visible.
+ * l'agent sans puis avec protection, étape par étape, depuis le backend réel (AS-S2-031). Rien n'est affiché comme « réussi » sans réponse du
+ * backend ; le bandeau « Données de démonstration » n'apparaît que si le mock est activé explicitement.
  */
 export default function AttackSimulation() {
   const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
