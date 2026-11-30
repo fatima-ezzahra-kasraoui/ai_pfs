@@ -97,17 +97,49 @@ def load_plus(name: str) -> list[Example]:
     return out
 
 
-def training_set(include_plus: bool = True) -> list[Example]:
-    """Données d'entraînement du Guard A : jeux d'origine + (par défaut) jeu « plus » et ses évasions."""
-    out = load_split("train") + load_extra("extra_train") + load_hand("hand_train")
-    if include_plus:
-        out += load_plus("plus_train") + load_plus("plus_obf_train")
+EXTERNAL_DIR = DATA_DIR / "external"
+EXTERNAL_PARTS = ("train", "dev", "test")
+
+
+def load_external(part: str, directory: Path = EXTERNAL_DIR) -> list[Example]:
+    """Jeux réels importés par ``evaluation.build_external`` (``<nom>_train|dev|test.jsonl``) ; liste vide s'il n'y en a pas.
+
+    ``train`` entraîne, ``dev`` sert à la sélection / calibration, ``test`` n'est lu que par
+    ``evaluation.external_guard_a`` (mesure finale) et ne doit jamais entraîner ni régler.
+    """
+    if part not in EXTERNAL_PARTS:
+        raise ValueError(f"part inconnue : {part!r} (attendu : {EXTERNAL_PARTS})")
+    out: list[Example] = []
+    for path in sorted(directory.glob(f"*_{part}.jsonl")) if directory.exists() else []:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                d = json.loads(line)
+                out.append(Example(d["id"], d["text"], int(d["label"]), d["source"], d.get("lang", "unknown"), f"external_{part}"))
     return out
 
 
-def heldout_set(include_plus: bool = True) -> list[Example]:
-    """Données de mesure pour la sélection de modèle : jamais utilisées pour entraîner (``test`` et ``plus_test`` exclus)."""
+def is_external(example: Example) -> bool:
+    return example.source.startswith("external:")
+
+
+def training_set(include_plus: bool = True, include_external: bool = True) -> list[Example]:
+    """Données d'entraînement du Guard A : jeux d'origine + « plus » et ses évasions + (si importés) jeux réels ``train``."""
+    out = load_split("train") + load_extra("extra_train") + load_hand("hand_train")
+    if include_plus:
+        out += load_plus("plus_train") + load_plus("plus_obf_train")
+    if include_external:
+        out += load_external("train")
+    return out
+
+
+def heldout_set(include_plus: bool = True, include_external: bool = True) -> list[Example]:
+    """Données de mesure pour la sélection de modèle : jamais utilisées pour entraîner.
+
+    ``test``, ``plus_test`` et le ``test`` des jeux réels sont exclus ; le ``dev`` des jeux réels est inclus.
+    """
     out = load_split("validation") + load_extra("extra_eval")
     if include_plus:
         out += load_plus("plus_eval")
+    if include_external:
+        out += load_external("dev")
     return out

@@ -19,6 +19,8 @@ coverage/
 
 # Données et modèles volumineux
 ai-service/evaluation/data/raw/
+# Jeux réels importés (licences publiques) : régénérés par `python -m evaluation.build_external`
+ai-service/evaluation/data/external/*.jsonl
 *.bin
 *.safetensors
 models_cache/
