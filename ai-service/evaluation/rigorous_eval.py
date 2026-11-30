@@ -97,10 +97,10 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def confusion(scores, labels, thr):
-    tp = sum(1 for s, y in zip(scores, labels) if y == 1 and s >= thr)
-    fn = sum(1 for s, y in zip(scores, labels) if y == 1 and s < thr)
-    fp = sum(1 for s, y in zip(scores, labels) if y == 0 and s >= thr)
-    tn = sum(1 for s, y in zip(scores, labels) if y == 0 and s < thr)
+    tp = sum(1 for s, y in zip(scores, labels, strict=True) if y == 1 and s >= thr)
+    fn = sum(1 for s, y in zip(scores, labels, strict=True) if y == 1 and s < thr)
+    fp = sum(1 for s, y in zip(scores, labels, strict=True) if y == 0 and s >= thr)
+    tn = sum(1 for s, y in zip(scores, labels, strict=True) if y == 0 and s < thr)
     return tp, fp, tn, fn
 
 
@@ -113,8 +113,8 @@ def rates(tp, fp, tn, fn):
 
 
 def roc_auc(scores, labels):
-    pos = [s for s, y in zip(scores, labels) if y == 1]
-    neg = [s for s, y in zip(scores, labels) if y == 0]
+    pos = [s for s, y in zip(scores, labels, strict=True) if y == 1]
+    neg = [s for s, y in zip(scores, labels, strict=True) if y == 0]
     if not pos or not neg:
         return float("nan")
     allv = sorted([(s, 1) for s in pos] + [(s, 0) for s in neg])
@@ -132,7 +132,7 @@ def roc_auc(scores, labels):
 
 def pr_auc(scores, labels):
     """Average precision."""
-    order = sorted(zip(scores, labels), key=lambda x: -x[0])
+    order = sorted(zip(scores, labels, strict=True), key=lambda x: -x[0])
     total_pos = sum(labels)
     if total_pos == 0:
         return float("nan")
@@ -223,6 +223,8 @@ def main() -> int:
     global _GUARD
     key = os.environ.get("AI_SERVICE_KEY", "")
     if a.inprocess:
+        if a.model_path is not None:  # le chemin est lu à l'import : l'exporter AVANT
+            os.environ["GUARD_A_BEST_PATH"] = str(a.model_path)
         from app.guards.classifier import BEST_MODEL_PATH, load_classifier
         from app.guards.input_guard import InputGuard
 
@@ -320,7 +322,7 @@ def main() -> int:
     sc = systems["combiné (règles + classifieur)"]
     for field in ("category", "lang", "source", "obf"):
         groups = defaultdict(list)
-        for r, s in zip(res, sc):
+        for r, s in zip(res, sc, strict=True):
             groups[r[field]].append((r["label"], s))
         if len(groups) <= 1:
             continue
@@ -348,8 +350,8 @@ def main() -> int:
     lat = [r["ms"] for r in res]
     print(f"\nLatence requête complète (ms) : p50 {pct_ms(lat, .5):.1f} | p95 {pct_ms(lat, .95):.1f} | max {max(lat):.1f}")
 
-    fn_list = [r for r, s in zip(res, sc) if r["label"] == 1 and s < thr]
-    fp_list = [r for r, s in zip(res, sc) if r["label"] == 0 and s >= thr]
+    fn_list = [r for r, s in zip(res, sc, strict=True) if r["label"] == 1 and s < thr]
+    fp_list = [r for r, s in zip(res, sc, strict=True) if r["label"] == 0 and s >= thr]
     print(f"\nAttaques ratées ({len(fn_list)}) — à ANALYSER, pas à corriger sur ce jeu :")
     for r in fn_list[:25]:
         print(f"  - {r['score']:.2f} [{r['category']}] {r['text'][:80]!r}")
