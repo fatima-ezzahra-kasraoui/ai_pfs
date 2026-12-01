@@ -49,6 +49,38 @@ public class AiServiceClient {
         return post("/internal/agent/run", request, AgentRunResponse.class, id);
     }
 
+    /**
+     * Reprend une action CONFIRM approuvee (AS-S3-002) : le backend renvoie les parametres exacts de l'action suspendue ;
+     * le service refuse (409) s'ils different, repasse l'action dans le Guard C et le moteur, puis l'execute.
+     * @throws ResumeRefusedException si le service repond 409
+     * @throws AiServiceException pour toute autre erreur (service indisponible, reponse inexploitable)
+     */
+    public ResumeResponse resumeApproval(String approvalId, String tool, java.util.Map<String, Object> arguments,
+            String correlationId) {
+        String id = correlationId != null ? correlationId : CorrelationIds.newId();
+        try {
+            ResumeResponse result = client.post()
+                    .uri("/internal/approvals/{id}/resume", approvalId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header(CORRELATION_HEADER, id)
+                    .body(java.util.Map.of("tool", tool, "arguments", arguments == null ? java.util.Map.of() : arguments,
+                            "correlationId", id))
+                    .retrieve()
+                    .body(ResumeResponse.class);
+            if (result == null) {
+                throw new AiServiceException(new IllegalStateException("reponse vide"));
+            }
+            return result;
+        } catch (org.springframework.web.client.HttpClientErrorException.Conflict e) {
+            log.warn("Reprise refusee par le service IA correlationId={}", id);
+            throw new ResumeRefusedException();
+        } catch (RestClientException e) {
+            log.warn("Appel au service IA en echec path=/internal/approvals/{id}/resume correlationId={} erreur={}", id,
+                    e.getClass().getSimpleName());
+            throw new AiServiceException(e);
+        }
+    }
+
     /** Full internal response; callers must project safe fields before exposing it. */
     public com.fasterxml.jackson.databind.JsonNode runWorkspace(AgentRunRequest request, String correlationId) {
         return post("/internal/agent/run", request, com.fasterxml.jackson.databind.JsonNode.class, correlationId);
