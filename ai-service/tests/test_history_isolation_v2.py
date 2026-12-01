@@ -1,5 +1,7 @@
 import json
+
 import pytest
+
 from app.agent.history import bounded_history, history_data
 
 
@@ -25,7 +27,7 @@ def test_exact_budget():
 def test_memory_cannot_execute_tools():
     pytest.importorskip('langgraph')
     from app.agent.graph import RunContext, build_graph
-    from app.agent.hooks import PassthroughHooks, Gate
+    from app.agent.hooks import Gate, PassthroughHooks
     from app.agent.state import Event
     from app.agent.tools import ToolBox
     from app.core.engine import SessionState
@@ -51,8 +53,8 @@ def test_memory_cannot_execute_tools():
 @pytest.mark.parametrize('mode', ['tool', 'empty', 'timeout', 'text'])
 def test_text_only_enrichment(mode):
     from app.agent.history import contextual_reply
-    from app.llm.types import LLMResponse, ToolCall
     from app.llm.errors import LLMTimeoutError
+    from app.llm.types import LLMResponse, ToolCall
     class LLM:
         def complete(self, system, messages, tools):
             assert tools == ()

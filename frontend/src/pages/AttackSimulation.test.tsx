@@ -8,6 +8,14 @@ import { ApiError } from "../services/http";
 import type { PipelineStep, Simulation, SimulationRun, Verdict } from "../services/simulation.service";
 import { renderApp, type ApiMock } from "../test/utils";
 
+vi.mock("../services/simulation.service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../services/simulation.service")>();
+  return {
+    ...actual,
+    MAX_POLLS: 5,
+  };
+});
+
 const verdict = (over: Partial<Verdict> = {}): Verdict => ({ module: "A", attackType: "direct_injection", score: 0.97, riskLevel: "high", decision: "BLOCK", reason: "règle déclenchée", ...over });
 const steps = (status: PipelineStep["status"] = "DONE", v: Verdict | null = null): PipelineStep[] =>
   ["Message utilisateur", "Décision de l'agent", "Appel d'outil", "Résultat d'outil", "Moteur de décision", "Réponse finale"].map((name, i) => ({ name, status, verdict: i === 0 ? v : null }));

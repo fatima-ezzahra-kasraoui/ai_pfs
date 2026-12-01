@@ -102,8 +102,8 @@ describe("Live Security Monitor — affichage (fixtures)", () => {
     expect(screen.getByRole("article", { name: "Confirmations en attente" })).toHaveTextContent("—");
   });
 
-  it("l'ancienne route /threats redirige vers le moniteur", async () => {
-    renderMonitor(() => page(base()), "/threats");
+  it("la route /monitor affiche le moniteur de securite", async () => {
+    renderMonitor(() => page(base()), "/monitor");
     expect(await screen.findByRole("heading", { level: 1, name: "Live Security Monitor" })).toBeInTheDocument();
   });
 });

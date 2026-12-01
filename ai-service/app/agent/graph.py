@@ -29,8 +29,8 @@ from ..core.engine import SessionState
 from ..llm.client import LLMClient
 from ..llm.errors import LLMError
 from ..llm.types import Message, ToolCall
-from .hooks import Gate, HookContext, SecurityHooks
 from .history import screened_history
+from .hooks import Gate, HookContext, SecurityHooks
 from .state import AgentState, Event
 from .tools import ToolBox, ToolError, tool_specs
 

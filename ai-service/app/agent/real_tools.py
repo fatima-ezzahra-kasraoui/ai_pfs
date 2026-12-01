@@ -8,11 +8,11 @@ import stat
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import quote
-from .connected_tools import gmail_read, web_allowed
 
 import httpx
 
 from ..llm.types import ToolSpec
+from .connected_tools import gmail_read, web_allowed
 from .tools import ToolBox, ToolError, ToolResult, tool_specs
 
 ROOT = Path("/srv/real-files")
