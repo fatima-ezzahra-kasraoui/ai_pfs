@@ -9,12 +9,10 @@ describe("MainLayout", () => {
     expect(NAV_ITEMS).toHaveLength(17);
   });
 
-  // « /lab » (AS-S1-024) et « /threats » (AS-S2-029) ne sont plus des placeholders : voir leurs tests de page.
-  it.each([
-    ["/approvals", "Approval Center"],
-  ])("la route %s est accessible", async (path, title) => {
-    renderApp(path, {});
-    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+  // Les routes /lab, /threats et /approvals sont de vraies pages (AS-S1-024, AS-S2-029, AS-S3-018) : voir leurs tests.
+  it("une route placeholder du design est accessible", async () => {
+    renderApp("/policies", {});
+    expect(await screen.findByRole("heading", { name: "Security Policies" })).toBeInTheDocument();
     expect(screen.getByText(/Illustrative interface/)).toBeInTheDocument();
   });
 

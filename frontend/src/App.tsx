@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import ThreatMonitoring from "./pages/ThreatMonitoring";
+import ApprovalCenter from "./pages/ApprovalCenter";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { MainLayout } from "./components/layout/MainLayout";
 import { PremiumPage } from "./pages/PremiumPages";
@@ -21,7 +22,7 @@ export default function App() {
           <Route index element={<Overview />} />
           <Route path="lab" element={<AttackSimulation />} />
           <Route path="threats" element={<ThreatMonitoring />} />
-          <Route path="approvals" element={<PremiumPage kind="approvals" />} />
+          <Route path="approvals" element={<ApprovalCenter />} />
           <Route path="audit" element={<AuditTrail />} />
           <Route path="analytics" element={<DetectionAnalytics />} />
           <Route path="settings" element={<Settings />} />

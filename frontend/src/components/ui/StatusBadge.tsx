@@ -16,7 +16,7 @@ const badge = cva("inline-flex items-center gap-1 rounded-full border border-cur
 type Tone = NonNullable<VariantProps<typeof badge>["tone"]>;
 interface Def { label: string; tone: Tone; icon: LucideIcon }
 
-/** Décisions du moteur, états des services et statuts de simulation. */
+/** Décisions du moteur, états des services, statuts de simulation et d'approbation. */
 export const STATUS: Record<string, Def> = {
   ALLOW: { label: "Autorisé", tone: "success", icon: ShieldCheck },
   SANITIZE: { label: "Nettoyé", tone: "warning", icon: Eraser },
@@ -30,6 +30,10 @@ export const STATUS: Record<string, Def> = {
   AWAITING_APPROVAL: { label: "En attente de validation", tone: "warning", icon: Clock },
   COMPLETED: { label: "Terminée", tone: "success", icon: CircleCheck },
   FAILED: { label: "Échec", tone: "danger", icon: CircleX },
+  PENDING: { label: "En attente", tone: "warning", icon: Clock },
+  APPROVED: { label: "Approuvée", tone: "success", icon: CircleCheck },
+  REJECTED: { label: "Rejetée", tone: "danger", icon: CircleX },
+  EXPIRED: { label: "Expirée", tone: "neutral", icon: Clock },
 };
 
 interface Props {

@@ -142,3 +142,29 @@ export interface SecurityEventQuery {
   page: number;
   size: number;
 }
+
+/** Statut d'une demande de validation humaine (contrat : ApprovalStatus). */
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+
+/** Demande de validation (contrat : Approval). `parameters` est toujours masqué par le backend. */
+export interface Approval {
+  id: string;
+  status: ApprovalStatus;
+  toolName: string;
+  riskLevel: string;
+  reason: string;
+  parametersHash: string;
+  parameters: Record<string, unknown> | null;
+  simulationId: string | null;
+  createdAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+}
+
+export interface ApprovalPage {
+  items: Approval[];
+  page: number;
+  size: number;
+  total: number;
+}
