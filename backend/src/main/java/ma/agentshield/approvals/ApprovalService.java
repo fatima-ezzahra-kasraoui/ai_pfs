@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
@@ -27,9 +27,11 @@ public class ApprovalService {
     private final ApprovalProperties properties;
     private final SecretMasker masker;
     private final ObjectMapper canonical;
+    private final Clock clock;
 
     public ApprovalService(ApprovalRepository approvals, ApprovalProperties properties, SecretMasker masker,
-            ObjectMapper mapper) {
+            ObjectMapper mapper, Clock clock) {
+        this.clock = clock;
         this.approvals = approvals;
         this.properties = properties;
         this.masker = masker;
@@ -47,7 +49,7 @@ public class ApprovalService {
             throw new DuplicateApprovalException("Une approbation existe deja pour cet evenement.");
         }
         String json = canonicalJson(parameters);
-        Approval approval = new Approval(toolName, sha256(json), riskLevel, reason, Instant.now().plus(properties.ttl()));
+        Approval approval = new Approval(toolName, sha256(json), riskLevel, reason, clock.instant().plus(properties.ttl()));
         approval.setParametersJson(masker.mask(json));
         approval.setSimulationId(simulationId);
         approval.setEventId(eventId);
