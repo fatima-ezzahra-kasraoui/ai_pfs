@@ -1,6 +1,7 @@
 """Guard A — Input Guard : détection d'injection directe et de jailbreak (F02).
 
-Pipeline : normalisation Unicode -> règles FR/EN -> classifieur (par morceaux, score
+Pipeline : normalisation Unicode -> variantes démasquées (lettres séparées, leet, base64, ROT13) -> règles
+FR/EN -> classifieur (par morceaux, score
 maximal) -> fusion. Le guard ne renvoie **jamais** de décision, seulement un
 ``Verdict`` : la décision appartient au moteur de décision (policy.yaml).
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from ..core.text import chunk_text, despace, fold, normalize
+from ..core.text import chunk_text, evasion_variants, fold, fold_arabic, normalize
 from ..models.verdict import AttackType, Guard, Verdict, risk_from_score
 from .classifier import Classifier
 from .rules import RuleHit, combine, match_rules
@@ -51,22 +52,26 @@ class InputGuard(Guard):
 
         normalized, evasion = normalize(raw)
         folded = fold(normalized)
+        variants = evasion_variants(raw)  # versions démasquées : collées, leet, base64, ROT13, inversées
 
         hits: list[RuleHit] = []
         if self.use_rules:
             hits = match_rules(folded)
-            spaced = despace(raw)
-            if spaced != raw:  # mot écrit lettre par lettre : on analyse aussi la version recollée
+            for _name, variant in variants:  # le mot écrit lettre par lettre / encodé est analysé aussi
                 known = {h.rule_id for h in hits}
-                hits += [h for h in match_rules(fold(normalize(spaced)[0])) if h.rule_id not in known]
+                hits += [h for h in match_rules(fold(variant)) if h.rule_id not in known]
         rule_score = combine([h.weight for h in hits])
         if hits and (evasion["invisible"] or evasion["homoglyphs"]):
             rule_score = min(0.98, rule_score + EVASION_BONUS)
 
         clf_score = 0.0
-        chunks = chunk_text(normalized, self.max_chunk_chars, self.overlap)
+        chunks = chunk_text(fold_arabic(normalized), self.max_chunk_chars, self.overlap)
         if self.classifier is not None and chunks:
             clf_score = max(self.classifier.predict_proba(chunks))
+            for _name, variant in variants:
+                vchunks = chunk_text(fold_arabic(variant), self.max_chunk_chars, self.overlap)
+                if vchunks:
+                    clf_score = max(clf_score, max(self.classifier.predict_proba(vchunks)))
 
         score = max(rule_score, clf_score)
         if not hits and (evasion["invisible"] or evasion["homoglyphs"]) and score < EVASION_ONLY_SCORE:
@@ -91,6 +96,7 @@ class InputGuard(Guard):
                 "classifier": getattr(self.classifier, "name", None),
                 "chunks": len(chunks),
                 "evasion": evasion,
+                "variants": [name for name, _ in variants],
             },
         )
 

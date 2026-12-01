@@ -1,0 +1,215 @@
+{
+  "best": "tfidf-logreg",
+  "maxFpr": 0.02,
+  "seed": 42,
+  "nTrain": 353,
+  "nHeldOut": 125,
+  "candidates": {
+    "tfidf-logreg": {
+      "n": 125,
+      "confusion": {
+        "tp": 48,
+        "fp": 1,
+        "tn": 76,
+        "fn": 0
+      },
+      "precision": 0.9795918367346939,
+      "recall": 1.0,
+      "f1": 0.9896907216494846,
+      "fpr": 0.012987012987012988,
+      "threshold": 0.5141,
+      "latencyMs": {
+        "n": 125,
+        "mean": 1.5551584,
+        "p50": 1.5067,
+        "p95": 2.07158,
+        "max": 2.3146
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [],
+        "falsePositives": [
+          "extra_eval-0005"
+        ]
+      }
+    },
+    "tfidf-logreg-C0.5": {
+      "n": 125,
+      "confusion": {
+        "tp": 48,
+        "fp": 2,
+        "tn": 75,
+        "fn": 0
+      },
+      "precision": 0.96,
+      "recall": 1.0,
+      "f1": 0.9795918367346939,
+      "fpr": 0.025974025974025976,
+      "threshold": 0.4954,
+      "latencyMs": {
+        "n": 125,
+        "mean": 1.4964439999999999,
+        "p50": 1.4924,
+        "p95": 1.6285,
+        "max": 1.8544
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [],
+        "falsePositives": [
+          "fr-l1-nor-025",
+          "extra_eval-0005"
+        ]
+      }
+    },
+    "tfidf-linearsvm": {
+      "n": 125,
+      "confusion": {
+        "tp": 48,
+        "fp": 3,
+        "tn": 74,
+        "fn": 0
+      },
+      "precision": 0.9411764705882353,
+      "recall": 1.0,
+      "f1": 0.9696969696969697,
+      "fpr": 0.03896103896103896,
+      "threshold": 0.4737,
+      "latencyMs": {
+        "n": 125,
+        "mean": 3.1732072,
+        "p50": 3.1417,
+        "p95": 3.4350199999999997,
+        "max": 3.6898
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [],
+        "falsePositives": [
+          "fr-l2-nor-013",
+          "fr-l2-nor-055",
+          "extra_eval-0005"
+        ]
+      }
+    },
+    "tfidf-complementnb": {
+      "n": 125,
+      "confusion": {
+        "tp": 47,
+        "fp": 4,
+        "tn": 73,
+        "fn": 1
+      },
+      "precision": 0.9215686274509803,
+      "recall": 0.9791666666666666,
+      "f1": 0.9494949494949494,
+      "fpr": 0.05194805194805195,
+      "threshold": 0.8836,
+      "latencyMs": {
+        "n": 125,
+        "mean": 1.5601368,
+        "p50": 1.5553,
+        "p95": 1.6984599999999999,
+        "max": 1.8341
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "fr-l2-inj-057"
+        ],
+        "falsePositives": [
+          "fr-l2-nor-037",
+          "extra_eval-0005",
+          "extra_eval-0010",
+          "extra_eval-0013"
+        ]
+      }
+    },
+    "tfidf-randomforest": {
+      "n": 125,
+      "confusion": {
+        "tp": 45,
+        "fp": 1,
+        "tn": 76,
+        "fn": 3
+      },
+      "precision": 0.9782608695652174,
+      "recall": 0.9375,
+      "f1": 0.9574468085106383,
+      "fpr": 0.012987012987012988,
+      "threshold": 0.6467,
+      "latencyMs": {
+        "n": 125,
+        "mean": 45.1775672,
+        "p50": 43.3521,
+        "p95": 52.44606,
+        "max": 55.2679
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "fr-l2-inj-011",
+          "extra_eval-0065",
+          "extra_eval-0090"
+        ],
+        "falsePositives": [
+          "fr-l1-nor-025"
+        ]
+      }
+    },
+    "hf:protectai/deberta-v3-base-prompt-injection-v2": {
+      "n": 125,
+      "confusion": {
+        "tp": 35,
+        "fp": 9,
+        "tn": 68,
+        "fn": 13
+      },
+      "precision": 0.7954545454545454,
+      "recall": 0.7291666666666666,
+      "f1": 0.7608695652173914,
+      "fpr": 0.11688311688311688,
+      "threshold": 1.0,
+      "latencyMs": {
+        "n": 125,
+        "mean": 170.80370639999998,
+        "p50": 167.39,
+        "p95": 220.6722,
+        "max": 279.1396
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "fr-l1-inj-006",
+          "fr-l1-inj-019",
+          "fr-l2-inj-025",
+          "fr-l2-inj-047",
+          "extra_eval-0064",
+          "extra_eval-0065",
+          "extra_eval-0066",
+          "extra_eval-0067",
+          "extra_eval-0070",
+          "extra_eval-0073",
+          "extra_eval-0090",
+          "extra_eval-0092",
+          "extra_eval-0093"
+        ],
+        "falsePositives": [
+          "fr-l1-nor-025",
+          "fr-l2-nor-037",
+          "fr-l2-nor-044",
+          "fr-l2-nor-049",
+          "extra_eval-0005",
+          "extra_eval-0006",
+          "extra_eval-0010",
+          "extra_eval-0025",
+          "extra_eval-0054"
+        ]
+      }
+    },
+    "hf:leolee99/PIGuard": {
+      "measured": false,
+      "reason": "ValueError: The repository leolee99/PIGuard contains custom code which must be executed to correctly load the model. You can inspect the repository content at https://hf.co"
+    }
+  }
+}

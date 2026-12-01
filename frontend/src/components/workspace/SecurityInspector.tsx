@@ -1,0 +1,57 @@
+import { Check, Copy } from "lucide-react";
+import { useState } from "react";
+import { DecisionSummary } from "./DecisionSummary";
+import { ExecutionTimeline } from "./ExecutionTimeline";
+import { GuardStatusCard } from "./GuardStatusCard";
+import { GUARDS } from "./model";
+import type { Run } from "./types";
+
+interface Props {
+  run: Run | undefined;
+  position: number;
+  open: boolean;
+}
+
+export function SecurityInspector({ run, position, open }: Props) {
+  const result = run?.result ?? null;
+  const [copied, setCopied] = useState(false);
+  async function copyId() {
+    try {
+      await navigator.clipboard.writeText(result?.correlationId ?? "");
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* presse-papiers indisponible : l'identifiant reste sélectionnable */
+    }
+  }
+  return (
+    <aside className={`ws-inspector${open ? " is-open" : ""}`} aria-label="Security Inspector">
+      <header className="ws-inspector-head">
+        <h2>Security Inspector</h2>
+        {result && <span className="ws-tag" title="Rang de l'exécution dans cette conversation">Exécution n°{position}</span>}
+      </header>
+      {!result ? (
+        <div className="ws-inspector-empty">
+          <p><strong>Aucune exécution sélectionnée</strong></p>
+          <p className="ws-muted">Envoyez un message ou choisissez « Inspecter » sur une réponse pour voir les verdicts des Guards et du Decision Engine.</p>
+        </div>
+      ) : (
+        <>
+          <div className="ws-inspector-scroll">
+            <DecisionSummary result={result} />
+            <div className="ws-guards">
+              {GUARDS.map((g) => <GuardStatusCard key={g.module} guard={g} events={result.events.filter((e) => e.module === g.module)} />)}
+            </div>
+            <ExecutionTimeline result={result} />
+          </div>
+          <footer className="ws-inspector-foot">
+            <p className="ws-muted">Le score est un indicateur du détecteur, pas une probabilité d'attaque garantie. Les règles déclenchées et motifs détaillés ne sont pas exposés par l'API Workspace.</p>
+            <div className="ws-corr"><span>Correlation ID</span><code>{result.correlationId}</code>
+              <button type="button" onClick={() => void copyId()} aria-label="Copier le correlation ID">{copied ? <Check aria-hidden="true" size={13} /> : <Copy aria-hidden="true" size={13} />}</button>
+            </div>
+          </footer>
+        </>
+      )}
+    </aside>
+  );
+}
