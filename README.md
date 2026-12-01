@@ -26,6 +26,14 @@ docs/        contrats OpenAPI, ADR, recette
 Les éléments dont les autres membres sont propriétaires (agent LangGraph, Guard C, moteur de décision,
 backend Spring) ne sont **pas** inclus : les guards ne dépendent que de l'interface `Verdict`.
 
+## Démarrage de la plateforme complète
+
+```bash
+cp .env.example .env     # définir AI_SERVICE_KEY, POSTGRES_PASSWORD, DEV_SEED_PASSWORD
+docker compose up --build   # interface : http://localhost:3000
+```
+Détails : `docs/INSTALL.md` (installation), `docs/USER_GUIDE.md` (utilisation), `docs/recette/R6_R8_R9.md` (recette plateforme).
+
 ## Démarrage rapide (service IA)
 
 ```bash
