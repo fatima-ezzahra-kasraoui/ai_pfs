@@ -44,6 +44,9 @@ jobs:
       - run: npm run build
       - name: Interdire dangerouslySetInnerHTML
         run: "! grep -rn dangerouslySetInnerHTML src"
+      - name: Controle de securite du frontend (NF08)
+        working-directory: .
+        run: python3 scripts/check_frontend_security.py frontend/src
 
   backend:
     runs-on: ubuntu-latest
