@@ -48,3 +48,55 @@ def gmail_read(ident: str | None) -> str:
     headers = {h["name"]: h["value"] for h in message.get("payload", {}).get("headers", [])
                if h.get("name", "").lower() in {"from", "subject", "date"}}
     return json.dumps({"headers": headers, "snippet": message.get("snippet", "")}, ensure_ascii=False)
+
+
+def gmail_send(to: str, subject: str, body: str) -> str:
+    import base64
+    from email.message import EmailMessage
+
+    token = Path("/run/agentshield/gmail-token").read_text().strip()
+
+    if not token or len(token) > 8192:
+        raise ToolError("Gmail credential unavailable")
+
+    allowed = os.getenv("AGENT_GMAIL_ALLOWED_RECIPIENT", "").strip()
+
+    if not allowed or to.lower() != allowed.lower():
+        raise ToolError("Recipient not permitted")
+
+    if not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+", to):
+        raise ToolError("Invalid recipient")
+
+    if len(subject) > 200 or len(body) > 20000:
+        raise ToolError("Message too large")
+
+    if "\r" in subject or "\n" in subject:
+        raise ToolError("Invalid subject")
+
+    message = EmailMessage()
+    message["To"] = to
+    message["Subject"] = subject
+    message.set_content(body)
+
+    raw = base64.urlsafe_b64encode(
+        message.as_bytes()
+    ).decode("ascii")
+
+    with httpx.Client(
+        base_url="https://gmail.googleapis.com/gmail/v1/users/me/",
+        timeout=15,
+        trust_env=False,
+        follow_redirects=False,
+        headers={"Authorization": "Bearer " + token}
+    ) as client:
+        response = client.post(
+            "messages/send",
+            json={"raw": raw}
+        )
+        response.raise_for_status()
+        result = response.json()
+
+    return json.dumps({
+        "status": "sent",
+        "messageId": result["id"]
+    })

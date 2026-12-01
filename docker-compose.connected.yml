@@ -1,8 +1,9 @@
-# Optional, single-tenant development mode. Use together with real-tools and ollama overlays.
+﻿# Optional, single-tenant development mode. Use together with real-tools and ollama overlays.
 services:
   ai-service:
     environment:
       AGENT_MAIL_PROVIDER: ${AGENT_MAIL_PROVIDER:-lab}
+      AGENT_GMAIL_ALLOWED_RECIPIENT: ${AGENT_GMAIL_ALLOWED_RECIPIENT:-}
       AGENT_WEB_HOSTS: ${AGENT_WEB_HOSTS:-}
     volumes:
       - type: bind
@@ -14,3 +15,4 @@ services:
   real-web:
     environment:
       AGENT_WEB_HOSTS: ${AGENT_WEB_HOSTS:-}
+
