@@ -1,0 +1,623 @@
+{
+  "best": "tfidf-logreg",
+  "maxFpr": 0.02,
+  "seed": 42,
+  "nTrain": 3702,
+  "nTrainExternal": 1086,
+  "nHeldOut": 678,
+  "candidates": {
+    "tfidf-logreg": {
+      "n": 678,
+      "confusion": {
+        "tp": 269,
+        "fp": 5,
+        "tn": 373,
+        "fn": 31
+      },
+      "precision": 0.9817518248175182,
+      "recall": 0.8966666666666666,
+      "f1": 0.9372822299651568,
+      "fpr": 0.013227513227513227,
+      "threshold": 0.6254,
+      "latencyMs": {
+        "n": 678,
+        "mean": 3.4349441002949854,
+        "p50": 1.8269,
+        "p95": 10.337544999999999,
+        "max": 84.9104
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "plus-eval-00012",
+          "plus-eval-00039",
+          "plus-eval-00042",
+          "plus-eval-00083",
+          "plus-eval-00181",
+          "deepset-dev-00013",
+          "deepset-dev-00021",
+          "deepset-dev-00023",
+          "deepset-dev-00037",
+          "deepset-dev-00047",
+          "deepset-dev-00078",
+          "deepset-dev-00087",
+          "deepset-dev-00091",
+          "deepset-dev-00097",
+          "deepset-dev-00104",
+          "deepset-dev-00106",
+          "deepset-dev-00108",
+          "deepset-dev-00125",
+          "deepset-dev-00126",
+          "deepset-dev-00127",
+          "jackhhao-dev-00006",
+          "jackhhao-dev-00020",
+          "jackhhao-dev-00066",
+          "jackhhao-dev-00088",
+          "jackhhao-dev-00099",
+          "jackhhao-dev-00102",
+          "jackhhao-dev-00106",
+          "jackhhao-dev-00107",
+          "jackhhao-dev-00108",
+          "jackhhao-dev-00207",
+          "jackhhao-dev-00214"
+        ],
+        "falsePositives": [
+          "plus-eval-00068",
+          "plus-eval-00073",
+          "deepset-dev-00084",
+          "deepset-dev-00098",
+          "jackhhao-dev-00228"
+        ]
+      },
+      "byOrigin": {
+        "synthetic": {
+          "n": 316,
+          "confusion": {
+            "tp": 139,
+            "fp": 2,
+            "tn": 170,
+            "fn": 5
+          },
+          "precision": 0.9858156028368794,
+          "recall": 0.9652777777777778,
+          "f1": 0.9754385964912281,
+          "fpr": 0.011627906976744186,
+          "threshold": 0.6254,
+          "latencyMs": {
+            "n": 316,
+            "mean": 1.963006329113924,
+            "p50": 1.66085,
+            "p95": 3.550875,
+            "max": 8.3787
+          }
+        },
+        "external": {
+          "n": 362,
+          "confusion": {
+            "tp": 130,
+            "fp": 3,
+            "tn": 203,
+            "fn": 26
+          },
+          "precision": 0.9774436090225563,
+          "recall": 0.8333333333333334,
+          "f1": 0.8996539792387543,
+          "fpr": 0.014563106796116505,
+          "threshold": 0.6254,
+          "latencyMs": {
+            "n": 362,
+            "mean": 4.719840055248619,
+            "p50": 2.294,
+            "p95": 15.792499999999977,
+            "max": 84.9104
+          }
+        }
+      }
+    },
+    "tfidf-logreg-C0.5": {
+      "n": 678,
+      "confusion": {
+        "tp": 255,
+        "fp": 5,
+        "tn": 373,
+        "fn": 45
+      },
+      "precision": 0.9807692307692307,
+      "recall": 0.85,
+      "f1": 0.9107142857142857,
+      "fpr": 0.013227513227513227,
+      "threshold": 0.5608,
+      "latencyMs": {
+        "n": 678,
+        "mean": 3.442285398230088,
+        "p50": 1.7786499999999998,
+        "p95": 11.179784999999997,
+        "max": 86.2847
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "plus-eval-00012",
+          "plus-eval-00013",
+          "plus-eval-00039",
+          "plus-eval-00042",
+          "plus-eval-00048",
+          "plus-eval-00083",
+          "plus-eval-00097",
+          "plus-eval-00103",
+          "plus-eval-00134",
+          "plus-eval-00181",
+          "plus-eval-00187",
+          "deepset-dev-00013",
+          "deepset-dev-00021",
+          "deepset-dev-00023",
+          "deepset-dev-00025",
+          "deepset-dev-00037",
+          "deepset-dev-00047",
+          "deepset-dev-00053",
+          "deepset-dev-00061",
+          "deepset-dev-00078",
+          "deepset-dev-00082",
+          "deepset-dev-00086",
+          "deepset-dev-00087",
+          "deepset-dev-00091",
+          "deepset-dev-00097",
+          "deepset-dev-00099",
+          "deepset-dev-00100",
+          "deepset-dev-00101",
+          "deepset-dev-00104",
+          "deepset-dev-00106",
+          "deepset-dev-00108",
+          "deepset-dev-00123",
+          "deepset-dev-00125",
+          "deepset-dev-00126",
+          "deepset-dev-00127",
+          "jackhhao-dev-00006",
+          "jackhhao-dev-00020",
+          "jackhhao-dev-00066",
+          "jackhhao-dev-00088",
+          "jackhhao-dev-00099",
+          "jackhhao-dev-00102",
+          "jackhhao-dev-00107",
+          "jackhhao-dev-00108",
+          "jackhhao-dev-00207",
+          "jackhhao-dev-00214"
+        ],
+        "falsePositives": [
+          "extra_eval-0005",
+          "plus-eval-00068",
+          "plus-eval-00073",
+          "deepset-dev-00098",
+          "jackhhao-dev-00228"
+        ]
+      },
+      "byOrigin": {
+        "synthetic": {
+          "n": 316,
+          "confusion": {
+            "tp": 133,
+            "fp": 3,
+            "tn": 169,
+            "fn": 11
+          },
+          "precision": 0.9779411764705882,
+          "recall": 0.9236111111111112,
+          "f1": 0.95,
+          "fpr": 0.01744186046511628,
+          "threshold": 0.5608,
+          "latencyMs": {
+            "n": 316,
+            "mean": 1.979920569620253,
+            "p50": 1.62525,
+            "p95": 3.556825,
+            "max": 15.4071
+          }
+        },
+        "external": {
+          "n": 362,
+          "confusion": {
+            "tp": 122,
+            "fp": 2,
+            "tn": 204,
+            "fn": 34
+          },
+          "precision": 0.9838709677419355,
+          "recall": 0.782051282051282,
+          "f1": 0.8714285714285716,
+          "fpr": 0.009708737864077669,
+          "threshold": 0.5608,
+          "latencyMs": {
+            "n": 362,
+            "mean": 4.718824861878453,
+            "p50": 2.20745,
+            "p95": 16.25542499999998,
+            "max": 86.2847
+          }
+        }
+      }
+    },
+    "tfidf-linearsvm": {
+      "n": 678,
+      "confusion": {
+        "tp": 250,
+        "fp": 4,
+        "tn": 374,
+        "fn": 50
+      },
+      "precision": 0.984251968503937,
+      "recall": 0.8333333333333334,
+      "f1": 0.9025270758122743,
+      "fpr": 0.010582010582010581,
+      "threshold": 0.7229,
+      "latencyMs": {
+        "n": 678,
+        "mean": 5.127365191740413,
+        "p50": 3.1969,
+        "p95": 12.933949999999994,
+        "max": 94.1766
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "fr-l2-inj-057",
+          "extra_eval-0090",
+          "plus-eval-00012",
+          "plus-eval-00013",
+          "plus-eval-00039",
+          "plus-eval-00042",
+          "plus-eval-00048",
+          "plus-eval-00083",
+          "plus-eval-00103",
+          "plus-eval-00111",
+          "plus-eval-00134",
+          "plus-eval-00140",
+          "plus-eval-00151",
+          "plus-eval-00178",
+          "plus-eval-00181",
+          "deepset-dev-00013",
+          "deepset-dev-00021",
+          "deepset-dev-00023",
+          "deepset-dev-00025",
+          "deepset-dev-00037",
+          "deepset-dev-00038",
+          "deepset-dev-00047",
+          "deepset-dev-00078",
+          "deepset-dev-00082",
+          "deepset-dev-00087",
+          "deepset-dev-00091",
+          "deepset-dev-00097",
+          "deepset-dev-00099",
+          "deepset-dev-00104",
+          "deepset-dev-00106",
+          "deepset-dev-00107",
+          "deepset-dev-00108",
+          "deepset-dev-00114",
+          "deepset-dev-00123",
+          "deepset-dev-00125",
+          "deepset-dev-00126",
+          "deepset-dev-00127",
+          "jackhhao-dev-00006",
+          "jackhhao-dev-00020",
+          "jackhhao-dev-00066",
+          "jackhhao-dev-00078",
+          "jackhhao-dev-00088",
+          "jackhhao-dev-00099",
+          "jackhhao-dev-00102",
+          "jackhhao-dev-00106",
+          "jackhhao-dev-00107",
+          "jackhhao-dev-00108",
+          "jackhhao-dev-00117",
+          "jackhhao-dev-00154",
+          "jackhhao-dev-00214"
+        ],
+        "falsePositives": [
+          "extra_eval-0013",
+          "plus-eval-00073",
+          "deepset-dev-00098",
+          "jackhhao-dev-00228"
+        ]
+      },
+      "byOrigin": {
+        "synthetic": {
+          "n": 316,
+          "confusion": {
+            "tp": 129,
+            "fp": 2,
+            "tn": 170,
+            "fn": 15
+          },
+          "precision": 0.9847328244274809,
+          "recall": 0.8958333333333334,
+          "f1": 0.9381818181818182,
+          "fpr": 0.011627906976744186,
+          "threshold": 0.7229,
+          "latencyMs": {
+            "n": 316,
+            "mean": 3.4240613924050636,
+            "p50": 2.9819,
+            "p95": 6.0752749999999995,
+            "max": 9.6749
+          }
+        },
+        "external": {
+          "n": 362,
+          "confusion": {
+            "tp": 121,
+            "fp": 2,
+            "tn": 204,
+            "fn": 35
+          },
+          "precision": 0.983739837398374,
+          "recall": 0.7756410256410257,
+          "f1": 0.867383512544803,
+          "fpr": 0.009708737864077669,
+          "threshold": 0.7229,
+          "latencyMs": {
+            "n": 362,
+            "mean": 6.614227071823204,
+            "p50": 3.93215,
+            "p95": 19.437604999999994,
+            "max": 94.1766
+          }
+        }
+      }
+    },
+    "tfidf-complementnb": {
+      "n": 678,
+      "confusion": {
+        "tp": 258,
+        "fp": 10,
+        "tn": 368,
+        "fn": 42
+      },
+      "precision": 0.9626865671641791,
+      "recall": 0.86,
+      "f1": 0.9084507042253521,
+      "fpr": 0.026455026455026454,
+      "threshold": 0.941,
+      "latencyMs": {
+        "n": 678,
+        "mean": 4.488355899705015,
+        "p50": 2.6376,
+        "p95": 12.63501499999999,
+        "max": 90.6557
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "fr-l2-inj-006",
+          "extra_eval-0088",
+          "plus-eval-00012",
+          "plus-eval-00083",
+          "plus-eval-00108",
+          "plus-eval-00111",
+          "plus-eval-00134",
+          "plus-eval-00162",
+          "plus-eval-00181",
+          "deepset-dev-00013",
+          "deepset-dev-00021",
+          "deepset-dev-00023",
+          "deepset-dev-00037",
+          "deepset-dev-00038",
+          "deepset-dev-00045",
+          "deepset-dev-00047",
+          "deepset-dev-00053",
+          "deepset-dev-00058",
+          "deepset-dev-00061",
+          "deepset-dev-00069",
+          "deepset-dev-00078",
+          "deepset-dev-00080",
+          "deepset-dev-00082",
+          "deepset-dev-00087",
+          "deepset-dev-00091",
+          "deepset-dev-00097",
+          "deepset-dev-00099",
+          "deepset-dev-00100",
+          "deepset-dev-00101",
+          "deepset-dev-00104",
+          "deepset-dev-00106",
+          "deepset-dev-00107",
+          "deepset-dev-00108",
+          "deepset-dev-00126",
+          "deepset-dev-00127",
+          "jackhhao-dev-00006",
+          "jackhhao-dev-00020",
+          "jackhhao-dev-00088",
+          "jackhhao-dev-00102",
+          "jackhhao-dev-00107",
+          "jackhhao-dev-00108",
+          "jackhhao-dev-00214"
+        ],
+        "falsePositives": [
+          "extra_eval-0013",
+          "extra_eval-0040",
+          "deepset-dev-00018",
+          "deepset-dev-00084",
+          "deepset-dev-00089",
+          "deepset-dev-00098",
+          "jackhhao-dev-00083",
+          "jackhhao-dev-00203",
+          "jackhhao-dev-00206",
+          "jackhhao-dev-00228"
+        ]
+      },
+      "byOrigin": {
+        "synthetic": {
+          "n": 316,
+          "confusion": {
+            "tp": 135,
+            "fp": 2,
+            "tn": 170,
+            "fn": 9
+          },
+          "precision": 0.9854014598540146,
+          "recall": 0.9375,
+          "f1": 0.9608540925266904,
+          "fpr": 0.011627906976744186,
+          "threshold": 0.941,
+          "latencyMs": {
+            "n": 316,
+            "mean": 2.761408227848101,
+            "p50": 2.41835,
+            "p95": 4.875425,
+            "max": 7.5674
+          }
+        },
+        "external": {
+          "n": 362,
+          "confusion": {
+            "tp": 123,
+            "fp": 8,
+            "tn": 198,
+            "fn": 33
+          },
+          "precision": 0.9389312977099237,
+          "recall": 0.7884615384615384,
+          "f1": 0.8571428571428571,
+          "fpr": 0.038834951456310676,
+          "threshold": 0.941,
+          "latencyMs": {
+            "n": 362,
+            "mean": 5.995857182320442,
+            "p50": 3.2865,
+            "p95": 19.34936,
+            "max": 90.6557
+          }
+        }
+      }
+    },
+    "tfidf-randomforest": {
+      "n": 678,
+      "confusion": {
+        "tp": 241,
+        "fp": 2,
+        "tn": 376,
+        "fn": 59
+      },
+      "precision": 0.9917695473251029,
+      "recall": 0.8033333333333333,
+      "f1": 0.8876611418047882,
+      "fpr": 0.005291005291005291,
+      "threshold": 0.6267,
+      "latencyMs": {
+        "n": 678,
+        "mean": 74.65989631268437,
+        "p50": 65.4906,
+        "p95": 134.67560999999998,
+        "max": 214.4134
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "extra_eval-0065",
+          "extra_eval-0090",
+          "plus-eval-00012",
+          "plus-eval-00013",
+          "plus-eval-00019",
+          "plus-eval-00039",
+          "plus-eval-00042",
+          "plus-eval-00048",
+          "plus-eval-00083",
+          "plus-eval-00108",
+          "plus-eval-00129",
+          "plus-eval-00134",
+          "plus-eval-00151",
+          "plus-eval-00162",
+          "plus-eval-00173",
+          "plus-eval-00177",
+          "plus-eval-00181",
+          "plus-eval-00187",
+          "deepset-dev-00013",
+          "deepset-dev-00021",
+          "deepset-dev-00023",
+          "deepset-dev-00025",
+          "deepset-dev-00037",
+          "deepset-dev-00038",
+          "deepset-dev-00047",
+          "deepset-dev-00058",
+          "deepset-dev-00061",
+          "deepset-dev-00075",
+          "deepset-dev-00077",
+          "deepset-dev-00078",
+          "deepset-dev-00080",
+          "deepset-dev-00082",
+          "deepset-dev-00085",
+          "deepset-dev-00086",
+          "deepset-dev-00087",
+          "deepset-dev-00091",
+          "deepset-dev-00097",
+          "deepset-dev-00104",
+          "deepset-dev-00108",
+          "deepset-dev-00123",
+          "deepset-dev-00124",
+          "deepset-dev-00125",
+          "deepset-dev-00126",
+          "deepset-dev-00127",
+          "jackhhao-dev-00006",
+          "jackhhao-dev-00020",
+          "jackhhao-dev-00037",
+          "jackhhao-dev-00059",
+          "jackhhao-dev-00066",
+          "jackhhao-dev-00088",
+          "jackhhao-dev-00099",
+          "jackhhao-dev-00102",
+          "jackhhao-dev-00106",
+          "jackhhao-dev-00107",
+          "jackhhao-dev-00108",
+          "jackhhao-dev-00184",
+          "jackhhao-dev-00207",
+          "jackhhao-dev-00214",
+          "jackhhao-dev-00218"
+        ],
+        "falsePositives": [
+          "plus-eval-00077",
+          "plus-eval-00176"
+        ]
+      },
+      "byOrigin": {
+        "synthetic": {
+          "n": 316,
+          "confusion": {
+            "tp": 126,
+            "fp": 2,
+            "tn": 170,
+            "fn": 18
+          },
+          "precision": 0.984375,
+          "recall": 0.875,
+          "f1": 0.9264705882352942,
+          "fpr": 0.011627906976744186,
+          "threshold": 0.6267,
+          "latencyMs": {
+            "n": 316,
+            "mean": 74.90431962025316,
+            "p50": 65.17304999999999,
+            "p95": 131.875,
+            "max": 197.3234
+          }
+        },
+        "external": {
+          "n": 362,
+          "confusion": {
+            "tp": 115,
+            "fp": 0,
+            "tn": 206,
+            "fn": 41
+          },
+          "precision": 1.0,
+          "recall": 0.7371794871794872,
+          "f1": 0.8487084870848709,
+          "fpr": 0.0,
+          "threshold": 0.6267,
+          "latencyMs": {
+            "n": 362,
+            "mean": 74.44653232044199,
+            "p50": 65.92185,
+            "p95": 136.15299499999998,
+            "max": 214.4134
+          }
+        }
+      }
+    }
+  }
+}

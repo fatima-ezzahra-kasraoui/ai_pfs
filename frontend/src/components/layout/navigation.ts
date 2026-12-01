@@ -6,7 +6,7 @@ export const NAV_ITEMS: NavItem[] = [
   {to:"/inspector",label:"Security Inspector",icon:ScanLine,group:"AI WORKSPACE"},
   {to:"/agents",label:"Agent Registry",icon:Boxes,group:"AI WORKSPACE"},
   {to:"/executions",label:"Execution Explorer",icon:Workflow,group:"AI WORKSPACE"},
-  {to:"/threats",label:"Threat Monitoring",icon:Radar,group:"SECURITY OPERATIONS"},
+  {to:"/monitor",label:"Live Security Monitor",icon:Radar,group:"SECURITY OPERATIONS"},
   {to:"/incidents",label:"Threats & Incidents",icon:TriangleAlert,group:"SECURITY OPERATIONS"},
   {to:"/approvals",label:"Approval Center",icon:ClipboardCheck,group:"SECURITY OPERATIONS"},
   {to:"/audit",label:"Journal d'audit",icon:ScrollText,group:"SECURITY OPERATIONS"},

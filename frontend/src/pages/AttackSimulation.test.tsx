@@ -8,6 +8,14 @@ import { ApiError } from "../services/http";
 import type { PipelineStep, Simulation, SimulationRun, Verdict } from "../services/simulation.service";
 import { renderApp, type ApiMock } from "../test/utils";
 
+vi.mock("../services/simulation.service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../services/simulation.service")>();
+  return {
+    ...actual,
+    MAX_POLLS: 5,
+  };
+});
+
 const verdict = (over: Partial<Verdict> = {}): Verdict => ({ module: "A", attackType: "direct_injection", score: 0.97, riskLevel: "high", decision: "BLOCK", reason: "règle déclenchée", ...over });
 const steps = (status: PipelineStep["status"] = "DONE", v: Verdict | null = null): PipelineStep[] =>
   ["Message utilisateur", "Décision de l'agent", "Appel d'outil", "Résultat d'outil", "Moteur de décision", "Réponse finale"].map((name, i) => ({ name, status, verdict: i === 0 ? v : null }));
@@ -44,8 +52,8 @@ describe("intégration au layout de Houda", () => {
   it("conserve la navigation : on quitte le Lab pour une autre page du layout et on y revient", async () => {
     renderApp("/lab", {});
     const nav = await screen.findByRole("navigation", { name: /principale/i });
-    await userEvent.click(within(nav).getByRole("link", { name: "Threat Monitoring" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Threat Monitoring" })).toBeInTheDocument();
+    await userEvent.click(within(nav).getByRole("link", { name: "Live Security Monitor" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Live Security Monitor" })).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole("navigation", { name: /principale/i })).getByRole("link", { name: "Attack Simulation Lab" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Attack Simulation Lab" })).toBeInTheDocument();
   });
