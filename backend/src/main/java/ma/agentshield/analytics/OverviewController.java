@@ -1,5 +1,6 @@
 package ma.agentshield.analytics;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,6 +15,7 @@ public class OverviewController {
     public OverviewController(JdbcTemplate db) { this.db = db; }
 
     @GetMapping("/api/dashboard/overview")
+    @PreAuthorize("hasAnyRole('ANALYST', 'APPROVER', 'ADMIN')")
     public Map<String, Object> overview() {
         Map<String, Object> data = new LinkedHashMap<>();
         // Les verdicts ne représentent pas nécessairement des requêtes uniques.

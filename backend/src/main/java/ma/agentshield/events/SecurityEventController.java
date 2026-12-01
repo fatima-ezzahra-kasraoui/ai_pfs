@@ -13,6 +13,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +43,7 @@ public class SecurityEventController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ANALYST', 'APPROVER', 'ADMIN')")
     @Transactional(readOnly = true)
     public SecurityEventPage list(
             @RequestParam(defaultValue = "0") int page,
@@ -99,6 +101,7 @@ public class SecurityEventController {
      * et re-masque ici par precaution. Id inconnu ou mal forme : 404.
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ANALYST', 'APPROVER', 'ADMIN')")
     @Transactional(readOnly = true)
     public SecurityEventView get(@PathVariable String id) {
         UUID uuid;

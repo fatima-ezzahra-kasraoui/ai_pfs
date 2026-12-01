@@ -3,6 +3,7 @@ package ma.agentshield.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -147,8 +148,8 @@ class SecurityEventsListApiTest {
 
     @Test
     void eventsAreReadOnlyThroughTheApi() throws Exception {
-        mvc.perform(post("/api/security/events").with(analyst())).andExpect(status().isMethodNotAllowed());
-        mvc.perform(put("/api/security/events").with(analyst())).andExpect(status().isMethodNotAllowed());
-        mvc.perform(delete("/api/security/events").with(analyst())).andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/security/events").with(csrf()).with(analyst())).andExpect(status().isMethodNotAllowed());
+        mvc.perform(put("/api/security/events").with(csrf()).with(analyst())).andExpect(status().isMethodNotAllowed());
+        mvc.perform(delete("/api/security/events").with(csrf()).with(analyst())).andExpect(status().isMethodNotAllowed());
     }
 }

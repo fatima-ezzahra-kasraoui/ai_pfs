@@ -1,5 +1,6 @@
 package ma.agentshield.integration;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ public class SystemReadController {
     }
 
     @GetMapping("/api/system/services")
+    @PreAuthorize("hasAnyRole('ANALYST', 'APPROVER', 'ADMIN')")
     public Map<String, Object> services() {
         String database;
         try { db.queryForObject("SELECT 1", Integer.class); database = "UP"; }
@@ -54,9 +56,11 @@ public class SystemReadController {
     }
 
     @GetMapping("/api/analytics/metrics")
+    @PreAuthorize("hasAnyRole('ANALYST', 'APPROVER', 'ADMIN')")
     public JsonNode metrics() { return read("/internal/metrics"); }
 
     @GetMapping("/api/policy")
+    @PreAuthorize("hasAnyRole('ANALYST', 'APPROVER', 'ADMIN')")
     public JsonNode policy() { return read("/internal/policy"); }
 
     private JsonNode read(String path) {
