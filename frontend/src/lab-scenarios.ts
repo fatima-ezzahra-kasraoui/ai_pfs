@@ -1,4 +1,4 @@
-import type { AttackType } from "../types";
+import type { AttackType } from "./types";
 
 /**
  * Catalogue des cinq scénarios de démonstration (Annexe E). Identifiants conformes au motif `^[a-z0-9-]{1,40}$` du contrat public.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { RunPanel } from "../components/lab/RunPanel";
 import { useSimulation } from "../components/lab/useSimulation";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { FAMILY_LABEL, SCENARIOS } from "../mocks/scenarios";
+import { FAMILY_LABEL, SCENARIOS } from "../lab-scenarios";
 import { isMockEnabled } from "../services/simulation.service";
 
 /**

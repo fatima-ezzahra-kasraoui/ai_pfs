@@ -1,5 +1,4 @@
 import type { AttackType, Decision } from "../types";
-import { mockSimulationBackend } from "../mocks/simulation.mock";
 import { request } from "./http";
 
 /**
@@ -68,14 +67,16 @@ export const MAX_POLLS = 1200;
 
 /**
  * Depuis AS-S2-031, le Lab appelle le vrai backend (`/api/simulations/*`). Le mock n'est actif que si
- * `VITE_SIMULATION_MOCK=true` (développement hors ligne) ; la page affiche alors le bandeau « Données de démonstration » (§16.3).
+ * `VITE_SIMULATION_MOCK=true` en développement (hors ligne) ; il est toujours désactivé dans un build de production/recette (AS-S4-027) ; la page affiche alors le bandeau « Données de démonstration » (§16.3).
  */
-export const isMockEnabled = (): boolean => import.meta.env.VITE_SIMULATION_MOCK === "true";
+export const isMockEnabled = (): boolean => !import.meta.env.PROD && import.meta.env.VITE_SIMULATION_MOCK === "true";
+/** Import dynamique : le module de mock (et ses fixtures) est absent du bundle de production. */
+const loadMock = async () => (await import("../mocks/simulation.mock")).mockSimulationBackend;
 export const pollIntervalMs = (): number => Number(import.meta.env.VITE_SIMULATION_POLL_MS) || 1000;
 
 export const simulationService = {
   run: (scenarioId: string, signal?: AbortSignal): Promise<SimulationAccepted> =>
-    isMockEnabled() ? mockSimulationBackend.run(scenarioId) : request<SimulationAccepted>("/api/simulations/run", { method: "POST", json: { scenarioId } }, signal),
+    isMockEnabled() ? loadMock().then((m) => m.run(scenarioId)) : request<SimulationAccepted>("/api/simulations/run", { method: "POST", json: { scenarioId } }, signal),
   get: (id: string, signal?: AbortSignal): Promise<Simulation> =>
-    isMockEnabled() ? mockSimulationBackend.get(id) : request<Simulation>(`/api/simulations/${encodeURIComponent(id)}`, {}, signal),
+    isMockEnabled() ? loadMock().then((m) => m.get(id)) : request<Simulation>(`/api/simulations/${encodeURIComponent(id)}`, {}, signal),
 };

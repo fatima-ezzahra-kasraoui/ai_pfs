@@ -48,6 +48,12 @@ jobs:
         working-directory: .
         run: python3 scripts/check_frontend_security.py frontend/src
 
+      - name: Aucune donnee temporaire en recette (AS-S4-027)
+        working-directory: .
+        run: |
+          (cd frontend && npm run build)
+          python3 scripts/check_no_temp_data.py frontend/dist
+
   backend:
     runs-on: ubuntu-latest
     defaults:
