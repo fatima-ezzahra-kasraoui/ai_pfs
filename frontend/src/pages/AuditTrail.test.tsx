@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "../test/utils";
 import type { AuditEvent, AuditPage } from "../types";
 
@@ -90,5 +90,35 @@ describe("AuditTrail", () => {
     await screen.findByRole("table");
     expect(screen.getByLabelText("Recherche")).toHaveValue("evt-42");
     expect(queryOf(api.calls.find((c) => c.url.startsWith("/api/audit/events"))!.url).get("search")).toBe("evt-42");
+  });
+});
+
+describe("AuditTrail — export CSV (AS-S4-028)", () => {
+  const admin = { "GET /api/auth/me": { body: { username: "admin", role: "ADMIN", email: "a@exemple.test" } } };
+
+  it("le bouton d'export n'est pas proposé à un ANALYST", async () => {
+    renderApp("/audit", route(page([ev(1)])));
+    await screen.findByRole("table");
+    expect(screen.queryByRole("button", { name: "Exporter en CSV" })).not.toBeInTheDocument();
+  });
+
+  it("un ADMIN exporte les événements filtrés ; le fichier est téléchargé", async () => {
+    const created: Blob[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined); // jsdom ne navigue pas
+    Object.assign(URL, { createObjectURL: (b: Blob) => (created.push(b), "blob:test"), revokeObjectURL: () => undefined });
+    const { api } = renderApp("/audit", { ...route(page([ev(1)])), ...admin, "GET /api/audit/events/export": { body: undefined } });
+    await screen.findByRole("table");
+    await userEvent.selectOptions(screen.getByLabelText("Module"), "A");
+    await userEvent.click(screen.getByRole("button", { name: "Exporter en CSV" }));
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    const call = api.calls.find((c) => c.url.startsWith("/api/audit/events/export"));
+    expect(call).toBeDefined();
+  });
+
+  it("un refus 403 du backend affiche un message clair", async () => {
+    renderApp("/audit", { ...route(page([ev(1)])), ...admin, "GET /api/audit/events/export": { status: 403 } });
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: "Exporter en CSV" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Export réservé aux administrateurs.");
   });
 });

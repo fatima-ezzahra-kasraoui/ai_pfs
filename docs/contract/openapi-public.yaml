@@ -327,6 +327,29 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /api/audit/events/export:
+    get:
+      tags: [audit]
+      operationId: exportAuditEvents
+      summary: Export CSV du journal d'audit (ADMIN)
+      description: |
+        Memes filtres que `GET /api/audit/events`, 10 000 lignes au plus. Chaque cellule est masquee (NF01) et
+        neutralisee contre l'injection de formules : une valeur commencant par `=`, `+`, `-` ou `@` est prefixee par `'`.
+      x-roles: [ADMIN]
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: module, in: query, schema: { type: string } }
+        - { name: decision, in: query, schema: { $ref: "#/components/schemas/Decision" } }
+      responses:
+        "200":
+          description: Fichier CSV (`audit-events.csv`).
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /api/policy:
     get:
       tags: [system]
