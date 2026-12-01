@@ -15,7 +15,8 @@ info:
       **chaque** operation (liste vide = route publique). Sans session : 401. Role insuffisant : 403.
     - Erreurs : toujours `ApiError` `{status, code, message}`, sans trace ni detail interne.
     - Une valeur absente est `null` : le backend n'invente jamais de valeur de remplacement.
-    - Les champs sensibles (`excerpt`, `parameters`) sont masques sauf pour `ADMIN`.
+    - Les champs sensibles (`excerpt`, `parameters`) sont **toujours masques** : le masquage est applique avant l'ecriture
+      en base, aucun role ne peut lire un secret.
 
     **Points a valider en equipe** (marques `x-to-confirm`) : matrice role x endpoint (§17.2 du dossier),
     format exact de la simulation (Annexe D), catalogue des scenarios.
@@ -222,7 +223,7 @@ paths:
       tags: [approvals]
       operationId: getApproval
       summary: Detail d'une demande de validation
-      description: "`parameters` est masque sauf pour `ADMIN`."
+      description: "`parameters` est toujours masque (aucun role ne lit un secret)."
       x-roles: [APPROVER, ADMIN]
       parameters:
         - { $ref: "#/components/parameters/Id" }
@@ -693,7 +694,7 @@ components:
         toolName: { type: string }
         parameters:
           type: [object, "null"]
-          description: Parametres de l'appel d'outil, **masques** sauf pour `ADMIN`.
+          description: Parametres de l'appel d'outil, **toujours masques**.
         parametersHash:
           type: string
           description: Empreinte (SHA-256) des parametres exacts soumis a validation.

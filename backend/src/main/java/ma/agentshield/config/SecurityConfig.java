@@ -1,6 +1,9 @@
 package ma.agentshield.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
@@ -14,17 +17,21 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 
 /**
- * Regles d'acces du Sprint 1 : tout /api exige une session, sauf le login et le health.
- * Les roles par endpoint (@PreAuthorize) et le jeton CSRF arrivent avec AS-S3-010.
+ * Regles d'acces (AS-S3-010) : tout /api exige une session, sauf le login et le health ; les roles de chaque endpoint
+ * suivent l'extension {@code x-roles} du contrat (@PreAuthorize, plus un garde-fou par URL sur /api/approvals) ;
+ * protection CSRF par double soumission (cookie XSRF-TOKEN lisible par le frontend + en-tete X-XSRF-TOKEN).
  */
 @Configuration
 @EnableMethodSecurity
@@ -34,8 +41,12 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper mapper,
             SecurityContextRepository securityContextRepository) throws Exception {
         http
-                // CSRF (cookie + en-tete X-XSRF-TOKEN) : AS-S3-010. D'ici la, le cookie de session est SameSite=Strict.
-                .csrf(AbstractHttpConfigurer::disable)
+                // Le login n'a pas encore de session a proteger ; le jeton est emis des la reponse (CsrfCookieFilter).
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CSRF_REPOSITORY)
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                        .ignoringRequestMatchers("/api/auth/login"))
+                .addFilterAfter(new CsrfCookieFilter(CSRF_REPOSITORY), BasicAuthenticationFilter.class)
                 .cors(Customizer.withDefaults())
                 .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -43,6 +54,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(EndpointRequest.to(HealthEndpoint.class)).permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Garde-fou en profondeur : la validation humaine n'est jamais ouverte a un ANALYST.
+                        .requestMatchers("/api/approvals/**").hasAnyRole("APPROVER", "ADMIN")
+                        // Le role est controle avant la validation du corps (sinon un role interdit obtiendrait un 400).
+                        .requestMatchers(HttpMethod.POST, "/api/simulations/run").hasAnyRole("ANALYST", "ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) ->
@@ -50,6 +65,39 @@ public class SecurityConfig {
                         .accessDeniedHandler((req, res, e) ->
                                 writeError(mapper, res, 403, "FORBIDDEN", "Acces refuse.")));
         return http.build();
+    }
+
+    private static final CookieCsrfTokenRepository CSRF_REPOSITORY = csrfTokenRepository();
+
+    /** Cookie XSRF-TOKEN lisible par le frontend (HttpOnly=false), SameSite=Strict, valable sur tout le site. */
+    private static CookieCsrfTokenRepository csrfTokenRepository() {
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookiePath("/");
+        repository.setCookieCustomizer(cookie -> cookie.sameSite("Strict"));
+        return repository;
+    }
+
+    /**
+     * Emet le cookie XSRF-TOKEN des la premiere reponse : si la requete n'en porte pas, un jeton est genere et ecrit
+     * directement (SameSite=Strict, lisible par le frontend), sans dependre de l'ecriture paresseuse du jeton differe.
+     */
+    static final class CsrfCookieFilter extends OncePerRequestFilter {
+        private final CookieCsrfTokenRepository repository;
+
+        CsrfCookieFilter(CookieCsrfTokenRepository repository) {
+            this.repository = repository;
+        }
+
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                throws ServletException, IOException {
+            if (repository.loadToken(request) == null) {
+                String value = repository.generateToken(request).getToken();
+                response.addHeader("Set-Cookie", "XSRF-TOKEN=" + value + "; Path=/; SameSite=Strict"
+                        + (request.isSecure() ? "; Secure" : ""));
+            }
+            chain.doFilter(request, response);
+        }
     }
 
     @Bean
