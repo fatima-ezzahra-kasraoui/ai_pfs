@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { TableScroll } from "../components/ui/TableScroll";
 import { useSearchParams } from "react-router-dom";
 import { AsyncView } from "../components/AsyncView";
 import { useAuth } from "../auth/AuthContext";
@@ -102,7 +103,7 @@ export default function AuditTrail() {
 
 function EventTable({ events, selectedId, onSelect }: { events: AuditEvent[]; selectedId: string | null; onSelect: (e: AuditEvent) => void }) {
   return (
-    <table className="table">
+    <TableScroll label="Journal d'audit"><table className="table">
       <caption className="sr-only">Événements d'audit</caption>
       <thead>
         <tr>
@@ -138,7 +139,7 @@ function EventTable({ events, selectedId, onSelect }: { events: AuditEvent[]; se
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></TableScroll>
   );
 }
 

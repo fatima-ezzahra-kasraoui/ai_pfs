@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TableScroll } from "../components/ui/TableScroll";
 import { AsyncView } from "../components/AsyncView";
 import { Pagination } from "../components/Pagination";
 import { StatusBadge } from "../components/ui/StatusBadge";
@@ -91,7 +92,7 @@ export default function ApprovalCenter() {
       <AsyncView state={state} onRetry={reload} isEmpty={(d) => d.items.length === 0} emptyMessage="Aucune demande de validation pour ce statut.">
         {(data) => (
           <>
-            <table className="table">
+            <TableScroll label="Demandes d'approbation"><table className="table">
               <caption className="sr-only">Demandes de validation</caption>
               <thead>
                 <tr>
@@ -128,7 +129,7 @@ export default function ApprovalCenter() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableScroll>
             <Pagination page={data.page} size={data.size} total={data.total} onGoto={setPage} label="demande(s)" />
           </>
         )}
