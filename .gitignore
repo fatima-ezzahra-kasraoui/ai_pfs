@@ -33,3 +33,5 @@ models_cache/
 # Java / Maven
 target/
 *.log
+
+/local-credentials/

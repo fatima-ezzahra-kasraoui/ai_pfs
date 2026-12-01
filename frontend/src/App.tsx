@@ -1,5 +1,5 @@
-import { Route, Routes } from "react-router-dom";
-import ThreatMonitoring from "./pages/ThreatMonitoring";
+import { Navigate, Route, Routes } from "react-router-dom";
+import LiveSecurityMonitor from "./pages/LiveSecurityMonitor";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { MainLayout } from "./components/layout/MainLayout";
 import { PremiumPage } from "./pages/PremiumPages";
@@ -20,7 +20,8 @@ export default function App() {
         <Route element={<MainLayout />}>
           <Route index element={<Overview />} />
           <Route path="lab" element={<AttackSimulation />} />
-          <Route path="threats" element={<ThreatMonitoring />} />
+          <Route path="monitor" element={<LiveSecurityMonitor />} />
+          <Route path="threats" element={<Navigate to="/monitor" replace />} />
           <Route path="approvals" element={<PremiumPage kind="approvals" />} />
           <Route path="audit" element={<AuditTrail />} />
           <Route path="analytics" element={<DetectionAnalytics />} />

@@ -8,6 +8,7 @@ import stat
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import quote
+from .connected_tools import gmail_read, web_allowed
 
 import httpx
 
@@ -36,6 +37,8 @@ class RealToolBox(ToolBox):
         return ToolResult(name, {"status": "ok"}, text[:MAX], external, False, effect)
 
     def _read_email(self, p):
+        if os.getenv("AGENT_MAIL_PROVIDER", "lab") == "gmail":
+            return self._result("read_email", gmail_read(p.email_id))
         with httpx.Client(timeout=10, trust_env=False) as c:
             ident = p.email_id
             if not ident or ident == "latest":
@@ -78,6 +81,8 @@ class RealToolBox(ToolBox):
             raise ToolError("Only simple file names permitted")
         if Path(name).suffix.lower() not in {".txt", ".csv", ".json", ".md", ".pdf"}:
             raise ToolError("Unsupported file format")
+        if (ROOT / name).is_symlink():
+            raise ToolError("Symbolic links denied")
         fd = os.open(ROOT / name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
         with os.fdopen(fd, "rb") as f:
             info = os.fstat(f.fileno())
@@ -95,11 +100,11 @@ class RealToolBox(ToolBox):
         return self._result("read_file", text)
 
     def _browse_web(self, p):
-        if p.url not in WEB:
-            raise ToolError("URL not permitted; use https://example.com/")
+        if p.url not in WEB and not web_allowed(p.url):
+            raise ToolError("URL not permitted by configured allowlist")
         # Dedicated fixed-destination proxy; no user URL reaches the network.
         with httpx.Client(timeout=15, trust_env=False) as c:
-            with c.stream("GET", "http://real-web:8090/") as r:
+            with c.stream("GET", "http://real-web:8090/", params={"url": p.url} if p.url not in WEB else None) as r:
                 r.raise_for_status()
                 data = bytearray()
                 for chunk in r.iter_bytes():
@@ -114,9 +119,9 @@ class RealToolBox(ToolBox):
 
 def real_specs():
     descriptions = {
-        "read_email": "Read latest local Mailpit email or message ID.",
+        "read_email": "Read latest email or message ID from configured inbox.",
         "read_file": "Read a file by simple filename; path=list lists files.",
         "send_email": "Send local test email only to demo@societe.test.",
-        "browse_web": "Fetch https://example.com/ only.",
+        "browse_web": "Fetch an HTTPS page from the configured allowlist.",
     }
     return [ToolSpec(s.name, descriptions[s.name], s.parameters) for s in tool_specs() if s.name in descriptions and s.name != "send_email"]

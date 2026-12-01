@@ -82,13 +82,15 @@ public class WorkspaceController {
         try {
             String safeInput=retained(body.message(),correlation);
             db.update("UPDATE workspace_runs SET user_text=? WHERE id=?",safeInput,run);
-            // Bounded prior safe turns; the complete assembled input is checked again by Guard A.
-            var previous=db.queryForList("SELECT user_text,result_json FROM workspace_runs WHERE conversation_id=? AND status='COMPLETED' AND final_decision IN ('ALLOW','SANITIZE') ORDER BY created_at DESC LIMIT 3",id);
-            Collections.reverse(previous); StringBuilder context=new StringBuilder();
-            for(var row:previous){ JsonNode old=json.readTree((String)row.get("result_json")); String part="Previous user message: "+row.get("user_text")+"\nPrevious assistant response: "+old.path("response").asText()+"\n"; if(context.length()+part.length()<=3000)context.append(part); }
-            String input=context.isEmpty()?body.message():"Conversation context (untrusted history):\n"+context+"\nDo not repeat prior actions unless explicitly requested. Current user request:\n"+body.message();
+            // Bounded prior safe turns, sent as a separate channel (never concatenated into the current message).
+            var previous=db.queryForList("SELECT user_text,result_json FROM workspace_runs WHERE conversation_id=? AND status='COMPLETED' AND final_decision IN ('ALLOW','SANITIZE') ORDER BY created_at DESC, id DESC LIMIT 3",id);
+            List<AgentRunRequest.Turn> history=new ArrayList<>(); int budget=3000;
+            for(var row:previous){ JsonNode old=json.readTree((String)row.get("result_json")); String u=Objects.toString(row.get("user_text"),""), a=old.path("response").asText("");
+                if(u.isBlank()||a.isBlank()||u.equals("[Message not retained]")||a.equals("[Message not retained]")||u.length()+a.length()>budget) continue; budget-=u.length()+a.length();
+                history.add(0,new AgentRunRequest.Turn("assistant",a)); history.add(0,new AgentRunRequest.Turn("user",u)); }
+            // History travels in its own channel: the AI service runs Guard A / Guard C on the CURRENT message only (never on concatenated history).
             // This checkout has no secure resume endpoint. Explicit denial is safer than auto approval.
-            JsonNode raw=ai.runWorkspace(new AgentRunRequest(null,input,null,"protected","e3",null,"deny"),correlation);
+            JsonNode raw=ai.runWorkspace(new AgentRunRequest(null,body.message(),null,"protected","e3",null,"deny",history.isEmpty()?null:history),correlation);
             String decision=raw.path("finalDecision").asText();
             if(!DECISIONS.contains(decision)||!correlation.equals(raw.path("correlationId").asText())||raw.path("llm").path("simulated").asBoolean(true)) throw new IllegalStateException("Invalid or simulated execution");
             ObjectNode result=json.createObjectNode(); result.put("correlationId",correlation); result.put("finalDecision",decision); result.put("totalMs",raw.path("totalMs").asDouble());
