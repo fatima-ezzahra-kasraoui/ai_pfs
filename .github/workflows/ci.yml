@@ -48,6 +48,10 @@ jobs:
         working-directory: .
         run: python3 scripts/check_frontend_security.py frontend/src
 
+      - name: Controle de docker-compose.yml (AS-S4-023)
+        working-directory: .
+        run: python3 scripts/check_compose.py
+
       - name: Aucune donnee temporaire en recette (AS-S4-027)
         working-directory: .
         run: |
