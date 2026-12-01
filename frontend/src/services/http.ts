@@ -37,3 +37,10 @@ export async function request<T>(path: string, init: RequestInit & { json?: unkn
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
+
+/** Téléchargement d'un fichier (ex. export CSV) : même règles d'authentification et de CSRF que `request`. */
+export async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(`${BASE}${path}`, { method: "GET", signal, credentials: "include", headers: { Accept: "text/csv" } });
+  if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`);
+  return response.blob();
+}

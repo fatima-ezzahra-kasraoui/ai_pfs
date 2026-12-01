@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AsyncView } from "../components/AsyncView";
+import { useAuth } from "../auth/AuthContext";
 import { DASH, DECISION_LABEL, formatDateTime } from "../format";
 import { useAsync } from "../hooks";
 import { auditService } from "../services/api";
+import { ApiError } from "../services/http";
 import type { AuditEvent, AuditQuery } from "../types";
 
 const PAGE_SIZE = 20;
@@ -18,6 +20,24 @@ export default function AuditTrail() {
   const [selected, setSelected] = useState<AuditEvent | null>(null);
 
   const { state, reload } = useAsync((signal) => auditService.list(query, signal), [query]);
+  const { user } = useAuth();
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  // Le bouton n'est qu'un confort d'affichage : le backend refuse l'export (403) à tout rôle autre qu'ADMIN.
+  const exportCsv = async () => {
+    setExportError(null);
+    try {
+      const blob = await auditService.exportCsv(query);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "audit-events.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setExportError(e instanceof ApiError && e.status === 403 ? "Export réservé aux administrateurs." : "L'export n'a pas pu être généré.");
+    }
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +74,17 @@ export default function AuditTrail() {
           ))}
         </select>
         <button type="submit">Filtrer</button>
+        {user?.role === "ADMIN" && (
+          <button type="button" onClick={() => void exportCsv()}>
+            Exporter en CSV
+          </button>
+        )}
       </form>
+      {exportError && (
+        <p role="alert" className="state state-error">
+          {exportError}
+        </p>
+      )}
 
       <AsyncView state={state} onRetry={reload} isEmpty={(d) => d.items.length === 0} emptyMessage="Aucun événement ne correspond à ces critères.">
         {(page) => (
