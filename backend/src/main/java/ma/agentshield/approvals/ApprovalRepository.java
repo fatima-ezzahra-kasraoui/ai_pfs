@@ -36,4 +36,16 @@ public interface ApprovalRepository extends JpaRepository<Approval, UUID>, org.s
             @org.springframework.data.repository.query.Param("by") UUID by,
             @org.springframework.data.repository.query.Param("pending") ApprovalStatus pending,
             @org.springframework.data.repository.query.Param("approved") ApprovalStatus approved);
+
+    List<Approval> findByStatusAndExpiresAtLessThanEqual(ApprovalStatus status, java.time.Instant at);
+
+    /** Passe en EXPIRED une demande encore en attente dont le delai est depasse (0 si une decision est passee entre-temps). */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Query("update Approval a set a.status = :expired where a.id = :id "
+            + "and a.status = :pending and a.expiresAt <= :at")
+    int expire(@org.springframework.data.repository.query.Param("id") UUID id,
+            @org.springframework.data.repository.query.Param("at") java.time.Instant at,
+            @org.springframework.data.repository.query.Param("pending") ApprovalStatus pending,
+            @org.springframework.data.repository.query.Param("expired") ApprovalStatus expired);
 }

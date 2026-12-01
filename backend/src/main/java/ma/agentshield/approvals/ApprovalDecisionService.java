@@ -14,8 +14,6 @@ import ma.agentshield.integration.AiServiceClient;
 import ma.agentshield.integration.AiServiceException;
 import ma.agentshield.integration.CorrelationIds;
 import ma.agentshield.integration.ResumeRefusedException;
-import ma.agentshield.simulations.SimulationRepository;
-import ma.agentshield.simulations.SimulationStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -38,14 +36,14 @@ public class ApprovalDecisionService {
     private final ApprovalService approvalService;
     private final ApprovalReadService reads;
     private final UserAccountRepository users;
-    private final SimulationRepository simulations;
+    private final ApprovalSimulations simulations;
     private final AiServiceClient ai;
     private final SecretMasker masker;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public ApprovalDecisionService(ApprovalRepository approvals, ApprovalService approvalService,
-            ApprovalReadService reads, UserAccountRepository users, SimulationRepository simulations,
+            ApprovalReadService reads, UserAccountRepository users, ApprovalSimulations simulations,
             AiServiceClient ai, SecretMasker masker, ObjectMapper mapper, Clock clock) {
         this.approvals = approvals;
         this.approvalService = approvalService;
@@ -110,7 +108,7 @@ public class ApprovalDecisionService {
         } else {
             log.info("Approbation refusee id={} par={}", id, username);
         }
-        completeSimulation(approval.getSimulationId(), now);
+        simulations.complete(approval.getSimulationId(), now);
         return reads.find(id).orElseThrow(ApprovalController::notFound);
     }
 
@@ -128,18 +126,6 @@ public class ApprovalDecisionService {
             throw conflict("Parametres non verifiables.");
         }
         return stored;
-    }
-
-    /** La simulation suspendue (AWAITING_APPROVAL) se termine une fois la decision prise, approuvee ou refusee. */
-    private void completeSimulation(UUID simulationId, Instant now) {
-        if (simulationId == null) {
-            return;
-        }
-        simulations.findById(simulationId).filter(s -> s.getStatus() == SimulationStatus.AWAITING_APPROVAL).ifPresent(s -> {
-            s.setStatus(SimulationStatus.COMPLETED);
-            s.setCompletedAt(now);
-            simulations.save(s);
-        });
     }
 
     private static ResponseStatusException conflict(String message) {

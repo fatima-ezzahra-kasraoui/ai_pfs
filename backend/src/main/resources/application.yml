@@ -40,6 +40,8 @@ management:
 agentshield:
   approvals:
     ttl: ${APPROVAL_TTL:PT30M}
+    # Frequence du passage qui marque les demandes expirees (ISO-8601).
+    expiry-check: ${APPROVAL_EXPIRY_CHECK:PT30S}
   dev-seed:
     # Mot de passe des comptes de developpement (profil dev UNIQUEMENT). Vide = aucun compte cree.
     password: ${DEV_SEED_PASSWORD:}

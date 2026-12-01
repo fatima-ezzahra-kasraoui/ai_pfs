@@ -3,8 +3,9 @@ package ma.agentshield.config;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
 
-/** Active {@code @Async} : l'execution d'une simulation ne bloque pas la requete HTTP (reponse 202). */
+/** Active {@code @Async} (reponse 202 immediate) et la planification (expiration des approbations, AS-S3-014). */
 @Configuration
 @EnableAsync
+@org.springframework.scheduling.annotation.EnableScheduling
 public class AsyncConfig {
 }
