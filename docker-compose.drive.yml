@@ -1,0 +1,13 @@
+﻿services:
+  ai-service:
+    environment:
+      AGENT_DRIVE_ENABLED: "true"
+      AGENT_DRIVE_FOLDER_ID: ${AGENT_DRIVE_FOLDER_ID}
+      AGENT_DRIVE_TOKEN_PATH: /run/agentshield/drive-token
+    volumes:
+      - type: bind
+        source: ./local-credentials/drive-token
+        target: /run/agentshield/drive-token
+        read_only: true
+        bind:
+          create_host_path: false
