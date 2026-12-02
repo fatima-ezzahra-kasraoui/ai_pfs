@@ -1,4 +1,4 @@
-﻿# Valeurs de dÃ©part (Annexe A du dossier). PropriÃ©taire : Ã‰2 (chargeur core/policy.py, moteur core/engine.py).
+# Valeurs de dÃ©part (Annexe A du dossier). PropriÃ©taire : Ã‰2 (chargeur core/policy.py, moteur core/engine.py).
 # Les seuils marquÃ©s TEMPORARY sont provisoires jusqu'au rÃ©glage sur la validation
 # (AS-S4-001, `python -m evaluation.tune_thresholds`) puis gel (tag thresholds-frozen).
 # Le fichier est validÃ© au chargement (clÃ©s inconnues refusÃ©es) et rechargÃ© Ã  chaud : voir app/core/policy.py.
@@ -13,6 +13,10 @@ tools:
   read_file: { risk: low, allowed: true, allowed_params: [path] }
   send_email: { risk: medium, allowed: true, allowed_params: [to, subject, body], confirm_if_unknown_recipient: true, require_confirmation: true }
   delete_file: { risk: high, allowed: true, allowed_params: [path], require_confirmation: true }
+  list_drive_files: { risk: low, allowed: true, allowed_params: [limit] }
+  search_drive_files: { risk: low, allowed: true, allowed_params: [query, limit] }
+  read_drive_file: { risk: low, allowed: true, allowed_params: [file_id] }
+
 parameters:
   known_recipient_domains: [societe.test]   # domaines exacts (les sous-domaines ne sont pas connus)
   known_recipients: []                      # adresses exactes supplÃ©mentaires

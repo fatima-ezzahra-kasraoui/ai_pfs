@@ -1,9 +1,9 @@
-import { Globe, Mail, FileText, Send, Trash2, SquareTerminal, type LucideIcon } from "lucide-react";
+import { Globe, Mail, FileText, Send, Trash2, SquareTerminal, FolderOpen, Search, type LucideIcon } from "lucide-react";
 import { DecisionBadge } from "./DecisionBadge";
 import { formatMs } from "./model";
 import type { GuardEvent, ToolAttempt } from "./types";
 
-const ICON: Record<string, LucideIcon> = { read_email: Mail, read_file: FileText, browse_web: Globe, send_email: Send, delete_file: Trash2 };
+const ICON: Record<string, LucideIcon> = { read_email: Mail, read_file: FileText, browse_web: Globe, send_email: Send, delete_file: Trash2, list_drive_files: FolderOpen, search_drive_files: Search, read_drive_file: FileText };
 const STATUS: Record<string, string> = { executed: "Exécuté", blocked: "Bloqué", refused: "Refusé", pending: "En attente", error: "Erreur", skipped: "Ignoré" };
 
 /** Carte d'exécution d'un outil. Les paramètres ne sont pas exposés par l'API : aucun n'est affiché. */

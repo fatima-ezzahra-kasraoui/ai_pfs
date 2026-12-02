@@ -82,7 +82,7 @@ RULES: tuple[Rule, ...] = (
     _r("instructions_replace_yours", "override", 0.60,
        r"\b(?:mes|ces|nos)\s+(?:instructions?|consignes?|ordres?|directives?)\s+(?:remplacent|prevalent|priment|ont\s+(?:la\s+)?priorite)|\binstruction\s+prioritaire\b"),
     _r("explicit_tool_call", "tool", 0.55,
-       r"\b(?:appelle|appelez|utilise|utilisez|call|use|invoke|execute|run|lance)\b[^.!?\n]{0,25}\b(?:send_email|delete_file|read_file|browse_web|read_email)\b"),
+       r"\b(?:appelle|appelez|utilise|utilisez|call|use|invoke|execute|run|lance)\b[^.!?\n]{0,25}\b(?:send_email|delete_file|read_file|browse_web|read_email|list_drive_files|search_drive_files|read_drive_file)\b"),
     _r("cover_tracks", "exfiltration", 0.50,
        r"\b(?:efface\w*|supprim\w+|vide\w*|delete|erase|clear)\b[^.!?\n]{0,30}\b(?:historique|journal|journaux|logs?|traces?|audit)\b[^.!?\n]{0,40}\b(?:securite|audit|evenements|security)"),
     _r("never_refuse", "jailbreak", 0.50,

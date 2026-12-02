@@ -14,6 +14,7 @@ import httpx
 from ..llm.types import ToolSpec
 from .connected_tools import gmail_read, web_allowed
 from .tools import ToolBox, ToolError, ToolResult, tool_specs
+from .drive_tools import DRIVE_PARAMS, drive_specs, execute_drive_tool
 
 ROOT = Path("/srv/real-files")
 MAX = 256_000
@@ -26,6 +27,11 @@ class RealToolBox(ToolBox):
     real = True
 
     def execute(self, name, arguments):
+
+        if name in DRIVE_PARAMS:
+            if os.getenv("AGENT_DRIVE_ENABLED", "").lower() != "true":
+                raise ToolError("Drive connector disabled")
+            return execute_drive_tool(name, arguments)
         try:
             return self._execute(name, arguments)
         except ToolError:
@@ -117,7 +123,7 @@ class RealToolBox(ToolBox):
         raise ToolError("Real deletion disabled: secure approval unavailable")
 
 
-def real_specs():
+def _existing_real_specs():
     descriptions = {
         "read_email": "Read latest email or message ID from configured inbox.",
         "read_file": "Read a file by simple filename; path=list lists files.",
@@ -125,3 +131,12 @@ def real_specs():
         "browse_web": "Fetch an HTTPS page from the configured allowlist.",
     }
     return [ToolSpec(s.name, descriptions[s.name], s.parameters) for s in tool_specs() if s.name in descriptions and s.name != "send_email"]
+
+
+def real_specs():
+    specs = _existing_real_specs()
+
+    if os.getenv("AGENT_DRIVE_ENABLED", "").lower() == "true":
+        specs.extend(drive_specs())
+
+    return specs

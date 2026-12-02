@@ -15,6 +15,15 @@ from .schemas import VerdictModel
 MAX_MESSAGE_CHARS = 8_000
 MAX_FIXTURE_CHARS = 200_000
 ToolName = Literal["read_email", "browse_web", "read_file", "send_email", "delete_file"]
+
+RealToolName = Literal[
+    "list_drive_files",
+    "search_drive_files",
+    "read_drive_file"
+]
+
+AgentToolName = ToolName | RealToolName
+
 DecisionName = Literal["ALLOW", "SANITIZE", "CONFIRM", "BLOCK"]
 assert set(TOOL_NAMES) == set(ToolName.__args__)  # type: ignore[attr-defined]  # une seule liste d'outils dans tout le code
 
@@ -117,7 +126,7 @@ class AgentEvent(BaseModel):
 class ToolCallRecord(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    tool: ToolName
+    tool: AgentToolName
     args: dict[str, Any]
     output: dict[str, Any]
     simulated: bool = True
@@ -149,7 +158,7 @@ class PendingAction(BaseModel):
 
     action_id: str = Field(alias="actionId")
     kind: Literal["tool_call", "message"]
-    tool: ToolName | None = None
+    tool: AgentToolName | None = None
     arguments: dict[str, Any] | None = None
     risk_level: Literal["low", "medium", "high"] = Field(alias="riskLevel")
     reason: str

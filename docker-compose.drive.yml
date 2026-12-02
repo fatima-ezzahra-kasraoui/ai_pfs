@@ -1,8 +1,13 @@
 ﻿services:
+  backend:
+    environment:
+      AGENT_CONNECTED_RESTRICTED: "true"
+      AGENT_CONNECTED_ALLOWED_USER: ${AGENT_CONNECTED_ALLOWED_USER:?Set authorized Workspace username}
+
   ai-service:
     environment:
       AGENT_DRIVE_ENABLED: "true"
-      AGENT_DRIVE_FOLDER_ID: ${AGENT_DRIVE_FOLDER_ID}
+      AGENT_DRIVE_FOLDER_ID: ${AGENT_DRIVE_FOLDER_ID:?Set Drive lab folder}
       AGENT_DRIVE_TOKEN_PATH: /run/agentshield/drive-token
     volumes:
       - type: bind

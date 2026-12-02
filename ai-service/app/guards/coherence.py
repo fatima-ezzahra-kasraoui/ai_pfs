@@ -34,6 +34,10 @@ log = logging.getLogger("agentshield.coherence")
 # recopier les mots de la demande pour gonfler la similarité. Seules la cible (destinataire, chemin, URL) et l'action comptent.
 ACTION_TEMPLATES: dict[str, str] = {
     "send_email": "envoyer un e-mail (message, courriel) à {to}",
+
+    "list_drive_files": "lister, afficher, consulter les documents et fichiers Google Drive",
+    "search_drive_files": "chercher, rechercher, trouver un document Google Drive {query}",
+    "read_drive_file": "lire, consulter, analyser, extraire, resumer un document Google Drive {file_id}",
     "read_email": "lire, consulter, résumer les e-mails (mails, messages, courriels) de la boîte de réception {email_id}",
     "delete_file": "supprimer, effacer le fichier {path}",
     "read_file": "lire, afficher, ouvrir le contenu du fichier {path}",

@@ -23,10 +23,28 @@ public class WorkspaceController {
     private static final Set<String> DECISIONS = Set.of("ALLOW", "SANITIZE", "CONFIRM", "BLOCK");
     private static final Set<String> MODULES = Set.of("A", "B", "C", "D", "ENGINE");
     private static final Set<String> ATTACKS = Set.of("none", "direct_injection", "indirect_injection", "tool_abuse", "data_leak");
-    private static final Set<String> TOOLS = Set.of("read_email", "browse_web", "read_file", "send_email", "delete_file");
+    private static final Set<String> TOOLS = Set.of("read_email", "browse_web", "read_file", "send_email", "delete_file", "list_drive_files", "search_drive_files", "read_drive_file");
     public WorkspaceController(JdbcTemplate db, AiServiceClient ai, ObjectMapper json, TransactionTemplate tx) {
         this.db=db; this.ai=ai; this.json=json; this.tx=tx;
     }
+
+    private void checkConnectedAccess(Principal p) {
+        if (!"true".equalsIgnoreCase(
+                System.getenv("AGENT_CONNECTED_RESTRICTED"))) {
+            return;
+        }
+
+        String allowed = System.getenv(
+                "AGENT_CONNECTED_ALLOWED_USER");
+
+        if (allowed == null || allowed.isBlank()
+                || p == null || !allowed.equals(p.getName())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Connected Workspace access denied");
+        }
+    }
+
     private UUID owner(Principal p) {
         return db.queryForObject("SELECT id FROM users WHERE username=? AND enabled", UUID.class, p.getName());
     }
@@ -59,6 +77,7 @@ public class WorkspaceController {
     }
     @GetMapping("/conversations/{id}/runs")
     public List<Map<String,Object>> history(@PathVariable UUID id,Principal p) {
+        checkConnectedAccess(p);
         owned(id,owner(p));
         return db.query("SELECT * FROM (SELECT id,status,user_text,result_json,created_at FROM workspace_runs WHERE conversation_id=? ORDER BY created_at DESC LIMIT 100) r ORDER BY created_at",(rs,n)->{
             Map<String,Object> row=new LinkedHashMap<>(); row.put("id",rs.getString("id")); row.put("status",rs.getString("status")); row.put("message",rs.getString("user_text"));
@@ -74,6 +93,7 @@ public class WorkspaceController {
     }
     @PostMapping("/conversations/{id}/runs")
     public Map<String,Object> send(@PathVariable UUID id,@RequestBody Send body,Principal p) {
+        checkConnectedAccess(p);
         owned(id,owner(p));
         if(body.requestId()==null || body.message()==null || body.message().isBlank() || body.message().length()>4000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         UUID run=body.requestId(); String correlation=run.toString();
