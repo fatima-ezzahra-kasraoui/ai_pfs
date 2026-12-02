@@ -35,3 +35,5 @@ target/
 *.log
 
 /local-credentials/
+# Jeux d'e-mails réels importés pour le détecteur de phishing (licences publiques)
+ai-service/evaluation/data/phishing/external/*.jsonl

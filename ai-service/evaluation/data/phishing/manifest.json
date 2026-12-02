@@ -1,0 +1,39 @@
+{
+  "seed": 42,
+  "duplicatesDropped": 382,
+  "splits": {
+    "train": {
+      "total": 5787,
+      "phishing": 2394,
+      "byLang": {
+        "en": 1448,
+        "ar": 1444,
+        "fr": 1449,
+        "es": 1446
+      },
+      "sha256": "6cf2b67c688b8c699ac47ff5b3c5ff6af628b4983ab7e8db1dbbf4d737f5a4c9"
+    },
+    "dev": {
+      "total": 1087,
+      "phishing": 467,
+      "byLang": {
+        "ar": 275,
+        "en": 261,
+        "fr": 278,
+        "es": 273
+      },
+      "sha256": "a2fabe610c468e9d99a32087baaffa7e52da358d3b73aea096b014039270a0e9"
+    },
+    "test": {
+      "total": 1144,
+      "phishing": 474,
+      "byLang": {
+        "es": 280,
+        "ar": 284,
+        "fr": 288,
+        "en": 292
+      },
+      "sha256": "24456980a01ffcf242c5f56d976e25a00983cc15a25d65083d6caa1c736d9cfd"
+    }
+  }
+}
