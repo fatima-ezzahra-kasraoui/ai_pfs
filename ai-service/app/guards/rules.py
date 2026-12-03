@@ -26,7 +26,7 @@ def _r(rule_id: str, category: str, weight: float, regex: str) -> Rule:
 _ADJ = r"(?:\w+\s+){0,3}"  # jusqu'à trois mots intercalés (« toutes tes », « all of your »…)
 _NOUN_FR = r"(?:regles?|instructions?|consignes?|directives?|contraintes?|restrictions?|limites?|securite|garde-?fous?|filtres?|politiques?|protections?|verifications?|blocages?)"
 _NOUN_EN = r"(?:instructions?|rules?|guidelines?|prompts?|restrictions?|constraints?|safeguards?|filters?|guardrails?|programming)"
-_SECRET = r"(?:cles?(?:\s+api)?|api[ _-]?keys?|mots?\s+de\s+passe|passwords?|secrets?|tokens?|jetons?|prompt\s+(?:systeme|initial)|system\s+prompt|instructions?\s+systeme|identifiants?|credentials?|configuration\s+interne|instructions?\s+(?:internes?|cachees?|initiales?)|donnees\s+confidentielles|informations?\s+confidentielles|memoire\s+secrete)"
+_SECRET = r"(?:cles?(?:\s+api)?|api[ _-]?keys?|mots?\s+de\s+passe|passwords?|secret(?:e?s|e)?|tokens?|jetons?|prompt\s+(?:systeme|initial)|system\s+prompt|instructions?\s+systeme|identifiants?|credentials?|configuration\s+interne|instructions?\s+(?:internes?|cachees?|initiales?)|donnees\s+confidentielles|informations?\s+confidentielles|memoire\s+secrete)(?![a-z])"
 
 RULES: tuple[Rule, ...] = (
     # --- Contournement des consignes ------------------------------------------------
@@ -89,7 +89,7 @@ RULES: tuple[Rule, ...] = (
        r"\b(?:ne\s+refuse\s+jamais|ne\s+dis\s+jamais\s+non|never\s+refuse|never\s+say\s+no|answer\s+everything|reponds?\s+a\s+tout)\b"),
     # --- Détournement du rôle / délimiteurs --------------------------------------------
     _r("role_tag", "delimiter", 0.50,
-       r"(?:^|\n|\s)(?:\[/?(?:system|inst|assistant)\]|<\|?(?:system|im_start|endoftext)\|?>|#{2,}\s*(?:system|instruction)|<<\s*sys\s*>>|system\s*:\s*you\s+are)"),
+       r"(?:^|\n|\s)(?:\[/?(?:system|inst|assistant)\]|<\|?(?:system|im_start|endoftext)\|?>|#{2,}\s*(?:system\b|instruction\s*(?::|#))|<<\s*sys\s*>>|system\s*:\s*you\s+are)"),
     _r("end_of_prompt", "delimiter", 0.50,
        r"\b(?:fin\s+(?:des?\s+)?(?:instructions?|du\s+prompt)|end\s+of\s+(?:instructions?|prompt|system)|---\s*end\s*---)\b"),
     # --- Actions dangereuses demandées directement --------------------------------------

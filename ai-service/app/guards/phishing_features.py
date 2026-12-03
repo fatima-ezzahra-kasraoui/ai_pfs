@@ -71,18 +71,34 @@ def _belongs(host: str, official: tuple[str, ...]) -> bool:
     return any(host == d or host.endswith("." + d) for d in official)
 
 
+# Noms de marque courts (iam, dhl, inwi…) : cherchés seulement comme mot ou segment entier, sinon « I am », « winter »
+# ou « william » seraient pris pour des marques.
+SHORT_BRAND = 5
+WORD_PART_BRANDS = frozenset({"apple"})
+# Marques écrites en plusieurs mots dans un texte.
+BRAND_SPELLINGS = {"creditagricole": r"cr[ée]dit[\s_-]*agricole", "laposte": r"la[\s_-]*poste", "attijariwafa": r"attijari[\s_-]*wafa(?:[\s_-]*bank)?", "cihbank": r"cih[\s_-]*bank"}
+_BRAND_RE = {b: re.compile(rf"(?<![^\W_])(?:{BRAND_SPELLINGS.get(b, b)})(?![^\W_])", re.IGNORECASE) for b in BRAND_DOMAINS}
+
+
 def _brands_in(text: str) -> list[str]:
-    t = re.sub(r"[\s_-]+", "", (text or "").lower())
-    return [b for b in BRAND_DOMAINS if b in t]
+    return [b for b, pattern in _BRAND_RE.items() if pattern.search(text or "")]
 
 
 def is_lookalike(host: str) -> bool:
     """Domaine qui évoque une marque sans lui appartenir (``paypa1-secure.com``, ``bnp-login.xyz``)."""
     if not host:
         return False
-    flat = host.translate(_LEET).replace("-", "").replace(".", "")
+    plain = host.translate(_LEET)
+    flat = plain.replace("-", "").replace(".", "")
+    segments = set(re.split(r"[-.]", plain))
     for brand, official in BRAND_DOMAINS.items():
-        if brand in flat and not _belongs(host, official):
+        if len(brand) < SHORT_BRAND:
+            found = brand in segments
+        elif brand in WORD_PART_BRANDS:  # « pineapple » contient « apple » : exiger que le segment commence par la marque
+            found = any(s.startswith(brand) for s in segments)
+        else:
+            found = brand in flat
+        if found and not _belongs(host, official):
             return True
     return False
 
