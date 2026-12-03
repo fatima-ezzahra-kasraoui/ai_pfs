@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TableScroll } from "../components/ui/TableScroll";
 import { AsyncView } from "../components/AsyncView";
 import { Pagination } from "../components/Pagination";
 import { EventDetailsPanel } from "../components/threats/EventDetailsPanel";
@@ -80,7 +81,7 @@ function Select({ id, label, value, onChange, options, all }: { id: string; labe
 
 function EventTable({ events, selectedId, onSelect }: { events: SecurityEvent[]; selectedId: string | null; onSelect: (e: SecurityEvent) => void }) {
   return (
-    <table className="table">
+    <TableScroll label="Événements de sécurité"><table className="table">
       <caption className="sr-only">Événements de sécurité</caption>
       <thead>
         <tr>
@@ -115,6 +116,6 @@ function EventTable({ events, selectedId, onSelect }: { events: SecurityEvent[];
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></TableScroll>
   );
 }
