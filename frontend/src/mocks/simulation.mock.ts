@@ -1,6 +1,6 @@
 import { ApiError } from "../services/http";
 import type { PipelineStep, Simulation, SimulationAccepted, SimulationRun } from "../services/simulation.service";
-import { SCENARIOS } from "./scenarios";
+import { SCENARIOS } from "../lab-scenarios";
 import { SIMULATION_FIXTURES } from "./simulation.fixtures";
 
 /**

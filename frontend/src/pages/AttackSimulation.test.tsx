@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StepStatusBadge, detectionScore } from "../components/lab/RunPanel";
 import { mockSimulationBackend } from "../mocks/simulation.mock";
-import { SCENARIOS } from "../mocks/scenarios";
+import { SCENARIOS } from "../lab-scenarios";
 import { ApiError } from "../services/http";
 import type { PipelineStep, Simulation, SimulationRun, Verdict } from "../services/simulation.service";
 import { renderApp, type ApiMock } from "../test/utils";
