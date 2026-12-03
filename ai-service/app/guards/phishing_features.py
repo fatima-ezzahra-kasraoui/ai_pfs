@@ -43,6 +43,8 @@ BRAND_DOMAINS: dict[str, tuple[str, ...]] = {
     "santander": ("santander.es", "santander.com"),
     "correos": ("correos.es",),
 }
+# Domaines officiels sans règle d'usurpation (nom trop courant : « orange », « zoom »), utiles à ``official_only``.
+OTHER_OFFICIAL_DOMAINS: tuple[tuple[str, ...], ...] = (("github.com",), ("zoom.us", "zoom.com"), ("orange.fr", "orange.ma", "orange.com"))
 _LEET = str.maketrans({"0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
 
 
@@ -69,6 +71,23 @@ def sender_parts(sender: str) -> tuple[str, str]:
 
 def _belongs(host: str, official: tuple[str, ...]) -> bool:
     return any(host == d or host.endswith("." + d) for d in official)
+
+
+def official_only(subject: str, body: str, sender: str) -> bool:
+    """Expéditeur sur le domaine officiel d'une organisation connue ET tous les liens (au moins un) chez elle.
+
+    Les messageries grand public (gmail.com, outlook.com…) sont exclues. L'adresse d'expéditeur seule se falsifie : ce
+    signal suppose que la messagerie en amont vérifie SPF / DKIM / DMARC.
+    """
+    _, domain = sender_parts(sender)
+    if not domain or domain in FREE_MAIL:
+        return False
+    text = f"{subject}\n{body}"
+    hosts = [url_host(u) for u in extract_urls(text)]
+    for official in (*BRAND_DOMAINS.values(), *OTHER_OFFICIAL_DOMAINS):
+        if _belongs(domain, official):
+            return bool(hosts) and all(_belongs(h, official) for h in hosts)
+    return False
 
 
 # Noms de marque courts (iam, dhl, inwi…) : cherchés seulement comme mot ou segment entier, sinon « I am », « winter »

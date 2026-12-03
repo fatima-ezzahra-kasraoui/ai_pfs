@@ -67,3 +67,34 @@ synthétique seul : 0,914. Par langue : en 0,958, ar 0,914, es 0,879, fr 0,814. 
 - Contrôle à la main sur 12 e-mails écrits hors gabarit (fr/en/ar/es) avec le modèle entraîné sur données réelles : 5 phishing sur 5 détectés
   (avant les données réelles : 3 sur 5), 1 faux positif sur 7 légitimes (la facture Orange). Échantillon trop petit pour conclure.
 - Le modèle ne voit ni les en-têtes SPF/DKIM/DMARC ni le contenu des pièces jointes ; un score élevé n'est pas une preuve, un score bas n'est pas un feu vert.
+
+## Réduire les faux positifs : trois niveaux
+
+Pour un agent qui répond aux e-mails, le guard renvoie maintenant `level` en plus de `flagged` :
+
+| `level` | Condition | Conduite proposée à l'orchestrateur (É2) |
+|---|---|---|
+| `ok` | sous le seuil | traiter normalement |
+| `suspect` | entre le seuil du modèle et 0,76 | préparer un brouillon, **un humain valide** avant l'envoi |
+| `phishing` | 0,76 ou plus | ne pas répondre, signaler |
+
+De plus, si l'expéditeur est sur le domaine officiel d'une organisation connue et que tous les liens (au moins un) y
+mènent, le seuil d'alerte monte à 0,90. **Risque** : une adresse d'expéditeur se falsifie. Cette règle suppose que la
+messagerie en amont vérifie SPF / DKIM / DMARC ; sinon, mettre `OFFICIAL_THRESHOLD = 0`.
+
+Le guard n'est pas encore branché au moteur de décision : `level` n'a d'effet qu'une fois consommé par É2.
+
+### Mesure sur un jeu à l'aveugle
+`evaluation/data/challenge/emails_blind.jsonl` : 138 e-mails légitimes et 70 phishing, rédigés par un agent IA séparé qui
+n'avait ni le code ni la solution. E-mails inventés, pas du trafic réel. Réglages fixés avant la mesure.
+
+| | Légitimes signalés | Légitimes classés `phishing` | Phishing signalés | Phishing classés `phishing` |
+|---|---|---|---|---|
+| Modèle d'origine (seuil 0,84) | 10,9 % | (pas de niveaux : 10,9 %) | 51,4 % | (51,4 %) |
+| Modèle actuel avec niveaux et règle officielle | 10,1 % | 3,6 % | 65,7 % | 41,4 % |
+
+Sans la règle officielle, au seuil 0,59, 21 légitimes sur 138 seraient signalés (14 avec). La règle a laissé passer
+1 phishing. Environ un tiers des phishing de ce jeu difficile n'est pas signalé : le guard ne suffit pas seul.
+
+Les 24 e-mails de `emails_modern.jsonl` (0 faux positif avec cette version) ont servi à concevoir la règle : ce chiffre
+ne vaut pas mesure.
