@@ -1,33 +1,33 @@
 # Détecteur de phishing — sélection multi-modèles
 
-*Généré par `python -m evaluation.phishing.select_best --write-doc` à partir de `evaluation/results/phishing/phishing_selection_20261202T115859Z.json`. Ne pas éditer les chiffres à la main.*
+*Généré par `python -m evaluation.phishing.select_best --write-doc` à partir de `evaluation/results/phishing/phishing_selection_20261202T170601Z.json`. Ne pas éditer les chiffres à la main.*
 
 ## Données
-- Entraînement : 5787 e-mails dont **0 réels** (jeux publics importés) et 5787 synthétiques fr/en/ar/es.
-- `dev` coupé en deux : calibration du seuil (545) et rapport (542, dont 0 réels).
+- Entraînement : 11077 e-mails dont **5290 réels** (jeux publics importés) et 5787 synthétiques fr/en/ar/es.
+- `dev` coupé en deux : calibration du seuil (1113) et rapport (1109, dont 567 réels).
 - Les phrases synthétiques de dev/test sont des **variantes jamais vues** à l'entraînement (voir `evaluation/phishing/atoms.py`).
 
 ## Résultats (moitié « rapport » de dev, seuil calibré pour FPR ≤ 1.0%)
 | Modèle | Seuil | Précision | Rappel | F1 | FPR | Rappel sans lien | FPR négatifs difficiles | ms/e-mail |
 |---|---|---|---|---|---|---|---|---|
-| `tfidf-logreg` | 0.70 | 0.985 | 0.854 | 0.915 | 0.010 | 0.695 | 0.013 | 0.26 |
-| `tfidf-logreg-C0.5` | 0.64 | 0.985 | 0.841 | 0.907 | 0.010 | 0.657 | 0.013 | 0.28 |
-| `tfidf-linearsvm` | 0.61 | 0.986 | 0.918 | 0.951 | 0.010 | 0.819 | 0.013 | 0.31 |
-| `tfidf-complementnb` | 1.00 | 1.000 | 0.193 | 0.324 | 0.000 | 0.067 | 0.000 | 0.26 |
-| `tfidf-sgd-huber` | 0.95 | 0.984 | 0.785 | 0.874 | 0.010 | 0.600 | 0.013 | 0.37 |
-| `tfidf-randomforest` | 0.56 | 0.995 | 0.828 | 0.904 | 0.003 | 0.619 | 0.004 | 0.41 |
+| `tfidf-logreg` | 0.77 | 1.000 | 0.911 | 0.953 | 0.000 | 0.719 | 0.000 | 0.95 |
+| `tfidf-logreg-C0.5` | 0.70 | 1.000 | 0.880 | 0.936 | 0.000 | 0.663 | 0.000 | 0.90 |
+| `tfidf-linearsvm` | 0.84 | 1.000 | 0.926 | 0.962 | 0.000 | 0.843 | 0.000 | 0.97 |
+| `tfidf-complementnb` | 1.00 | 1.000 | 0.168 | 0.288 | 0.000 | 0.000 | 0.000 | 1.06 |
+| `tfidf-sgd-huber` | 0.85 | 0.996 | 0.880 | 0.934 | 0.003 | 0.663 | 0.008 | 1.13 |
+| `tfidf-randomforest` | 0.69 | 0.988 | 0.917 | 0.951 | 0.010 | 0.730 | 0.012 | 1.32 |
 
 **Modèle retenu : `tfidf-linearsvm`** (meilleur rappel parmi ceux dont le FPR ≤ 1.0%, puis meilleur F1).
 
 ### Par langue (modèle retenu)
 | Langue | e-mails | Rappel | FPR |
 |---|---|---|---|
-| ar | 137 | 0.864 | 0.000 |
-| en | 130 | 0.947 | 0.000 |
+| ar | 159 | 0.914 | 0.000 |
+| en | 675 | 0.958 | 0.000 |
 | es | 136 | 0.879 | 0.000 |
-| fr | 139 | 0.983 | 0.037 |
+| fr | 139 | 0.814 | 0.000 |
 
 ## Limites
-- **Aucun jeu réel n'a été importé pour ces chiffres** : tout est synthétique, donc optimiste. Importer des e-mails réels (`python -m evaluation.phishing.external`) puis relancer.
+- Les jeux réels sont anglophones pour la plupart : la mesure en fr/ar/es reste surtout synthétique.
 - Les e-mails synthétiques sont composés de phrases-types : un phishing très différent de ces tournures peut échapper au modèle.
 - Le modèle lit le texte, l'expéditeur et les liens ; il ne voit ni les en-têtes SPF/DKIM ni le contenu des pièces jointes.

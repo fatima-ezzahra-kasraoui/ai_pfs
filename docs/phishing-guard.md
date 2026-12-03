@@ -31,8 +31,11 @@ a.degraded   # True si le modèle est absent (score issu des seuls signaux forts
 - Synthétique multilingue fr / en / ar / es (`evaluation/phishing/atoms.py`, `synth.py`) : phishing **avec et sans lien** (fraude au
   virement, cartes cadeaux, mot de passe demandé par réponse) et négatifs difficiles (urgence interne, alerte bancaire, alerte de
   connexion légitime, sensibilisation au phishing). Les phrases de dev/test sont des variantes **jamais vues** à l'entraînement.
-- Jeux réels : `python -m evaluation.phishing.external ...` (CSV / JSONL / Hugging Face / dossiers `.eml`), découpés en train / dev / test,
-  dédoublonnés contre le synthétique ; le test réel n'est jamais lu par la sélection.
+- Jeux réels (combinés au synthétique, 5 290 e-mails réels en entraînement) :
+  - **CEAS-08** (8 000 e-mails tirés du CSV du dépôt `php4life/phishing-email-dataset`, anglais, label 1 = spam/phishing) ;
+  - **corpus bilingue EN/AR** (300 e-mails, licence GPL-3.0 : à citer si redistribué), découpé par groupe pour éviter les fuites.
+  Découpe train / dev / test, dédoublonnage (Jaccard 5-grammes) contre le synthétique et à l'intérieur de chaque source ; le test réel
+  n'est jamais lu par la sélection. Les fichiers réels sont dans `.gitignore` : on les régénère avec les commandes ci-dessous.
 - Sélection : 6 modèles (TF-IDF mots + caractères + signaux), seuil calibré sur une moitié de `dev`, mesure sur l'autre moitié :
   `python -m evaluation.phishing.select_best --write-doc` → `docs/phishing-model-selection.md`.
 
@@ -40,13 +43,27 @@ a.degraded   # True si le modèle est absent (score issu des seuls signaux forts
 ```bash
 cd ai-service
 python -m evaluation.phishing.build_data --train 1500 --dev 300 --test 300      # dataset synthétique
+# jeux réels (cloner les deux dépôts publics hors du projet)
+python -m evaluation.phishing.external --source <php4life>/CEAS_08.csv --name ceas --subject-col subject --body-col body \
+  --sender-col sender --label-col label --positive-labels 1 --negative-labels 0 --lang en --max-rows 8000
+python -m evaluation.phishing.prepare_bilingual <corpus_bilingue> bilingual.csv
+python -m evaluation.phishing.external --source bilingual.csv --name bilingual --body-col body --lang-col lang \
+  --label-col label --group-col group --positive-labels 1 --negative-labels 0
 python -m evaluation.phishing.select_best --write-doc                           # compare, calibre, sauvegarde le meilleur
-python -m evaluation.phishing.select_best --final-test --no-save                # test synthétique, une seule fois
+python -m evaluation.phishing.select_best --final-test --no-save                # mesure finale (une seule fois)
 ```
 
+## Résultats (moitié « rapport » du dev : 1 109 e-mails dont 567 réels, FPR plafonné à 1 %)
+Meilleur modèle : `tfidf-linearsvm` (seuil 0,84) — précision 1,000, rappel 0,926, F1 0,962, FPR 0,000. Réel seul : rappel 0,937 ;
+synthétique seul : 0,914. Par langue : en 0,958, ar 0,914, es 0,879, fr 0,814. Phishing sans lien : rappel 0,843. Détail des 6 modèles :
+`docs/phishing-model-selection.md`.
+
 ## Limites connues (à dire telles quelles)
-- Sans jeu réel importé, **tous les chiffres sont synthétiques et optimistes**.
-- Contrôle à la main sur 12 e-mails écrits hors gabarit (fr/en/ar/es, 5 phishing et 7 légitimes) : 0 faux positif, mais **3 phishing sur 5
-  détectés** (un faux message bancaire en français à 0,53 et un en arabe à 0,49, sous le seuil 0,61). Échantillon trop petit pour conclure, mais
-  c'est le signe que les e-mails réels sont indispensables.
+- Les e-mails réels sont **presque tous en anglais** (+ 300 en arabe/anglais) ; **aucun e-mail réel en français ou espagnol** : ces deux
+  langues reposent sur le synthétique, donc leurs chiffres sont les moins fiables (le français a le rappel le plus bas, 0,81).
+- CEAS-08 mélange spam et phishing, et ses e-mails légitimes viennent surtout de listes de diffusion : le modèle apprend en partie « spam vs
+  courrier de liste ». Un faux positif est apparu à la main : une vraie facture Orange avec lien `orange.fr` (score 0,97). Les factures /
+  notifications de marque légitimes sont le point faible à surveiller ; plus de légitimes d'entreprise en fr/es amélioreraient cela.
+- Contrôle à la main sur 12 e-mails écrits hors gabarit (fr/en/ar/es) avec le modèle entraîné sur données réelles : 5 phishing sur 5 détectés
+  (avant les données réelles : 3 sur 5), 1 faux positif sur 7 légitimes (la facture Orange). Échantillon trop petit pour conclure.
 - Le modèle ne voit ni les en-têtes SPF/DKIM/DMARC ni le contenu des pièces jointes ; un score élevé n'est pas une preuve, un score bas n'est pas un feu vert.

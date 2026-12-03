@@ -1,0 +1,68 @@
+{
+  "ceas": {
+    "seed": 42,
+    "ratios": [
+      0.7,
+      0.15,
+      0.15
+    ],
+    "sourceSha256": "22375e7d5f5a8229dbe987914ee9b3705656c590038662a7df6054629b376074",
+    "duplicatesRemoved": {
+      "nearDuplicatesVsSyntheticOrWithinSource": 1039,
+      "betweenParts": 0
+    },
+    "files": {
+      "train": {
+        "file": "ceas_train.jsonl",
+        "total": 4872,
+        "phishing": 2437,
+        "sha256": "87b148b84c5961917c7c8e7683e08cc90bcfc990404cadd38d558a2fc7738bec"
+      },
+      "dev": {
+        "file": "ceas_dev.jsonl",
+        "total": 1045,
+        "phishing": 523,
+        "sha256": "6ae9b830935c1dc9d704bef3b942b0f7ac46924ccb4bcdd568a01f87969ba74e"
+      },
+      "test": {
+        "file": "ceas_test.jsonl",
+        "total": 1044,
+        "phishing": 522,
+        "sha256": "9216197eead76c1dc810f8f7832b4e0afdad60b4f4d58c04ba70813a5a287345"
+      }
+    }
+  },
+  "bilingual": {
+    "seed": 42,
+    "ratios": [
+      0.7,
+      0.15,
+      0.15
+    ],
+    "sourceSha256": "a23c614abd76681bd0f2f9a7f0e8c0625682a63357fb490729c51c423254ce41",
+    "duplicatesRemoved": {
+      "nearDuplicatesVsSyntheticOrWithinSource": 4,
+      "betweenParts": 0
+    },
+    "files": {
+      "train": {
+        "file": "bilingual_train.jsonl",
+        "total": 418,
+        "phishing": 210,
+        "sha256": "cf68cfef11c1f97a178da92b7599ed5b9534cad27086dd4712e54fa79aaace5c"
+      },
+      "dev": {
+        "file": "bilingual_dev.jsonl",
+        "total": 90,
+        "phishing": 46,
+        "sha256": "869ce0259b7934cc4d0d25579182fa9f5a462ccf31f31305b4f16be464a9ff77"
+      },
+      "test": {
+        "file": "bilingual_test.jsonl",
+        "total": 88,
+        "phishing": 44,
+        "sha256": "683d8877b1a5335a372ac8f38ff73adf483e9669424ab13443ba4cd6469a6372"
+      }
+    }
+  }
+}

@@ -145,3 +145,12 @@ def test_external_test_part_is_not_loadable_for_selection():
 
     with pytest.raises(ValueError):
         load_external("test")
+
+
+def test_jsonl_roundtrip_with_unicode_line_separators(tmp_path):
+    from evaluation.phishing.data import read_jsonl
+
+    row = {"subject": "a\u2028b", "body": "x\x0by\x85z", "label": 1}
+    path = tmp_path / "x.jsonl"
+    path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert read_jsonl(path) == [row]

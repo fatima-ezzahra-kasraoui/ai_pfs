@@ -79,7 +79,8 @@ def dedupe(cases: list[dict[str, Any]], reference: Sequence[str]) -> tuple[list[
 
 
 def build_cases(rows: list[dict[str, Any]], *, subject_col: str | None, body_col: str | None, text_col: str | None, sender_col: str | None,
-                label_col: str, lang_col: str | None, positive: Sequence[str], negative: Sequence[str]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+                label_col: str, lang_col: str | None, positive: Sequence[str], negative: Sequence[str], fixed_lang: str | None = None,
+                max_body_chars: int = 4000, group_col: str | None = None) -> tuple[list[dict[str, Any]], dict[str, int]]:
     pos, neg = {str(v).strip().lower() for v in positive}, {str(v).strip().lower() for v in negative}
     cases, stats = [], {"read": 0, "skipped_label": 0, "skipped_empty": 0}
     for r in rows:
@@ -93,13 +94,29 @@ def build_cases(rows: list[dict[str, Any]], *, subject_col: str | None, body_col
             stats["skipped_label"] += 1
             continue
         subject = str(r.get(subject_col, "") if subject_col else "").strip()
-        body = str(r.get(body_col or text_col or "", "") or "").strip()
+        body = str(r.get(body_col or text_col or "", "") or "").strip()[:max_body_chars]
         if len(subject + body) < 15:
             stats["skipped_empty"] += 1
             continue
-        cases.append({"subject": subject, "body": body, "sender": str(r.get(sender_col, "") if sender_col else "").strip(),
-                      "label": label, "lang": str(r.get(lang_col, "")).strip() if lang_col and r.get(lang_col) else detect_lang(subject + " " + body)})
+        case = {"subject": subject, "body": body, "sender": str(r.get(sender_col, "") if sender_col else "").strip(), "label": label,
+                "lang": fixed_lang or (str(r.get(lang_col, "")).strip() if lang_col and r.get(lang_col) else detect_lang(subject + " " + body))}
+        if group_col and r.get(group_col) not in (None, ""):
+            case["group"] = str(r[group_col])  # variantes d'un même e-mail (ex. traductions) : jamais réparties entre parts
+        cases.append(case)
     return cases, stats
+
+
+def sample_stratified(cases: list[dict[str, Any]], max_rows: int, seed: int) -> list[dict[str, Any]]:
+    """Sous-échantillon déterministe qui garde la proportion de chaque classe."""
+    if max_rows <= 0 or len(cases) <= max_rows:
+        return cases
+    rng = random.Random(seed)
+    out: list[dict[str, Any]] = []
+    for label in (0, 1):
+        g = [c for c in cases if c["label"] == label]
+        rng.shuffle(g)
+        out += g[:round(max_rows * len(g) / len(cases))]
+    return out
 
 
 def stratified_split(cases: list[dict[str, Any]], ratios: tuple[float, float, float], seed: int) -> dict[str, list[dict[str, Any]]]:
@@ -107,11 +124,15 @@ def stratified_split(cases: list[dict[str, Any]], ratios: tuple[float, float, fl
     parts: dict[str, list[dict[str, Any]]] = {p: [] for p in PARTS}
     for label in (0, 1):
         g = [c for c in cases if c["label"] == label]
-        rng.shuffle(g)
-        a, b = round(len(g) * ratios[0]), round(len(g) * (ratios[0] + ratios[1]))
-        parts["train"] += g[:a]
-        parts["dev"] += g[a:b]
-        parts["test"] += g[b:]
+        units: dict[str, list[dict[str, Any]]] = {}
+        for i, c in enumerate(g):
+            units.setdefault(c.get("group") or f"_{i}", []).append(c)  # une unité = tous les cas d'un même groupe
+        keys = sorted(units)
+        rng.shuffle(keys)
+        a, b = round(len(keys) * ratios[0]), round(len(keys) * (ratios[0] + ratios[1]))
+        for part, ks in (("train", keys[:a]), ("dev", keys[a:b]), ("test", keys[b:])):
+            for k in ks:
+                parts[part] += units[k]
     return parts
 
 
@@ -142,19 +163,19 @@ def build(cases: list[dict[str, Any]], *, name: str, out_dir: Path, ratios: tupl
     files: dict[str, Any] = {}
     for p in PARTS:
         path = out_dir / f"{name}_{p}.jsonl"
-        lines = [json.dumps({"id": f"{name}-{p}-{i:06d}", **c, "source": f"external:{name}"}, ensure_ascii=False) for i, c in enumerate(parts[p])]
+        lines = [json.dumps({"id": f"{name}-{p}-{i:06d}", **{k: v for k, v in c.items() if k != "group"}, "source": f"external:{name}"}, ensure_ascii=False) for i, c in enumerate(parts[p])]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         files[p] = {"file": path.name, "total": len(lines), "phishing": sum(c["label"] for c in parts[p]), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     manifest_path = out_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-    manifest[name] = {"seed": seed, "ratios": list(ratios), "sourceSha256": source_sha, "duplicatesRemoved": {"vsSynthetic": removed_syn, "betweenParts": removed_cross}, "files": files}
+    manifest[name] = {"seed": seed, "ratios": list(ratios), "sourceSha256": source_sha, "duplicatesRemoved": {"nearDuplicatesVsSyntheticOrWithinSource": removed_syn, "betweenParts": removed_cross}, "files": files}
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return manifest[name]
 
 
 def rows_from_file(path: Path) -> list[dict[str, Any]]:
     if path.suffix == ".jsonl":
-        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
     csv.field_size_limit(sys.maxsize)
     with path.open(encoding="utf-8", newline="") as fh:
         return list(csv.DictReader(fh))
@@ -194,6 +215,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--name", required=True)
     ap.add_argument("--subject-col"), ap.add_argument("--body-col"), ap.add_argument("--text-col"), ap.add_argument("--sender-col"), ap.add_argument("--lang-col")
     ap.add_argument("--label-col", default="label")
+    ap.add_argument("--group-col", help="colonne identifiant un e-mail et ses variantes (traductions) : gardées dans la même part")
+    ap.add_argument("--lang", help="langue fixe pour tout le jeu (ex. en)")
+    ap.add_argument("--max-rows", type=int, default=0, help="sous-échantillon stratifié (0 = tout)")
+    ap.add_argument("--max-body-chars", type=int, default=4000)
     ap.add_argument("--positive-labels", nargs="+", default=["1"])
     ap.add_argument("--negative-labels", nargs="+", default=["0"])
     ap.add_argument("--ratios", default="0.7,0.15,0.15")
@@ -217,7 +242,9 @@ def main(argv: list[str] | None = None) -> int:
     if not (a.text_col or a.body_col):
         raise SystemExit("indiquer --text-col ou --body-col")
     cases, stats = build_cases(rows, subject_col=a.subject_col, body_col=a.body_col, text_col=a.text_col, sender_col=a.sender_col, label_col=a.label_col,
-                               lang_col=a.lang_col, positive=a.positive_labels, negative=a.negative_labels)
+                               lang_col=a.lang_col, positive=a.positive_labels, negative=a.negative_labels, fixed_lang=a.lang,
+                               max_body_chars=a.max_body_chars, group_col=a.group_col)
+    cases = sample_stratified(cases, a.max_rows, a.seed)
     entry = build(cases, name=a.name, out_dir=EXTERNAL_DIR, ratios=ratios, seed=a.seed, force=a.force, source_sha=sha)
     print("lecture :", stats)
     for p, f in entry["files"].items():

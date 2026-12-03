@@ -14,7 +14,8 @@ EXTERNAL_DIR = DATA_DIR / "external"
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    # split("\n") et non splitlines() : de vrais e-mails contiennent U+2028 / \x0b / \x85, que splitlines() couperait en pleine chaîne JSON
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def load_synthetic(split: str) -> list[dict[str, Any]]:
