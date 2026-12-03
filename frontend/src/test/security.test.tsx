@@ -79,10 +79,10 @@ describe("secrets, routes et erreurs", () => {
   it("aucun secret n'est écrit dans le stockage du navigateur après connexion et navigation", async () => {
     const pwd = ["pwd", "de", "test"].join("-");
     renderApp("/login", { "POST /api/auth/login": { body: { username: "analyste", role: "ANALYST", email: null } }, "GET /api/security/events": { body: pageOf([]) } }, { loggedIn: false });
-    await userEvent.type(await screen.findByLabelText("Identifiant"), "analyste");
-    await userEvent.type(screen.getByLabelText("Mot de passe"), pwd);
-    await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
-    await waitFor(() => expect(screen.queryByLabelText("Mot de passe")).not.toBeInTheDocument());
+    await userEvent.type(await screen.findByLabelText(/^(identifiant|username)$/i), "analyste");
+    await userEvent.type(screen.getByLabelText(/^(mot de passe|password)$/i), pwd);
+    await userEvent.click(screen.getByRole("button", { name: /^(se connecter|sign in)$/i }));
+    await waitFor(() => expect(screen.queryByLabelText(/^(mot de passe|password)$/i)).not.toBeInTheDocument());
 
     const dump = JSON.stringify({ ...window.localStorage, ...window.sessionStorage });
     expect(dump).not.toContain(pwd);
@@ -92,7 +92,7 @@ describe("secrets, routes et erreurs", () => {
 
   it.each(["/approvals", "/audit", "/lab", "/threats", "/settings"])("sans session, %s redirige vers la connexion et n'appelle aucune API de données", async (path) => {
     const { api } = renderApp(path, {}, { loggedIn: false });
-    expect(await screen.findByRole("button", { name: "Se connecter" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^(se connecter|sign in)$/i })).toBeInTheDocument();
     expect(api.calls.filter((c) => c.url.startsWith("/api/") && !c.url.startsWith("/api/auth/")).length).toBe(0);
   });
 
