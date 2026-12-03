@@ -29,6 +29,8 @@ from .zoo import CANDIDATES, train
 
 HARD_NEGATIVE_KINDS = {"deadline", "bank_notice", "security_awareness", "login_alert", "password_reset", "newsletter", "order_shipped"}
 NO_LINK_PHISHING = {"bec_wire", "gift_cards", "reply_creds", "invoice_attach"}
+# Poids d'un e-mail synthétique face à un e-mail réel (choisi sur la moitié « rapport » de dev).
+SYNTHETIC_WEIGHT = 4.0
 DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "phishing-model-selection.md"
 
 
@@ -90,15 +92,17 @@ def breakdown(rows: list[dict], scores: list[float], thr: float) -> dict[str, An
     return out
 
 
-def run(names: list[str], max_fpr: float, seed: int, final_test: bool) -> dict[str, Any]:
+def run(names: list[str], max_fpr: float, seed: int, final_test: bool, synthetic_weight: float = SYNTHETIC_WEIGHT) -> dict[str, Any]:
     train_rows = load_synthetic("train") + load_external("train")
     dev_rows = load_synthetic("dev") + load_external("dev")
     cal, rep = split_dev(dev_rows, seed)
     texts, labels = [model_text(r) for r in train_rows], [r["label"] for r in train_rows]
+    # sans ce poids, les cas ciblés fr/ar/es (dont le phishing sans lien) sont noyés dans les e-mails réels anglais
+    weights = [synthetic_weight if origin(r) == "synthetic" else 1.0 for r in train_rows]
     rows: dict[str, Any] = {}
     trained: dict[str, Any] = {}
     for name in names:
-        pipe = train(name, texts, labels, seed)
+        pipe = train(name, texts, labels, seed, weights)
         thr = calibrate_threshold(predict(pipe, cal), [r["label"] for r in cal], max_fpr)
         started = time.perf_counter()
         scores = predict(pipe, rep)
@@ -165,12 +169,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-fpr", type=float, default=0.01)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--only", action="append", help="limiter aux modèles nommés")
+    ap.add_argument("--synthetic-weight", type=float, default=SYNTHETIC_WEIGHT)
     ap.add_argument("--final-test", action="store_true", help="mesure UNE fois le modèle retenu sur le test synthétique")
     ap.add_argument("--no-save", action="store_true")
     ap.add_argument("--write-doc", action="store_true")
     a = ap.parse_args(argv)
     names = a.only or list(CANDIDATES)
-    res = run(names, a.max_fpr, a.seed, a.final_test)
+    res = run(names, a.max_fpr, a.seed, a.final_test, a.synthetic_weight)
     rows = res["rows"]
     print(f"entraînement : {res['nTrain']} (dont {res['nTrainExternal']} réels) ; rapport : {res['nReport']} (dont {res['nReportExternal']} réels) ; FPR max {a.max_fpr:.1%}\n")
     print(f"{'modèle':<22}{'seuil':>6}{'Préc.':>8}{'Rappel':>8}{'F1':>8}{'FPR':>8}{'sans lien':>11}{'neg.diff.':>11}{'ms':>7}")

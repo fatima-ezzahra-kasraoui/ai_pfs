@@ -154,3 +154,10 @@ def test_jsonl_roundtrip_with_unicode_line_separators(tmp_path):
     path = tmp_path / "x.jsonl"
     path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     assert read_jsonl(path) == [row]
+
+
+def test_short_brand_names_are_not_matched_inside_ordinary_words():
+    """« I am », « winter », « william » ne sont pas les marques IAM / Inwi."""
+    assert signals("Hello", "I am writing about the meeting in winter.", "bob@company.com")["brand_sender_mismatch"] is False
+    assert not is_lookalike("william-smith.com") and not is_lookalike("pineapple.org")
+    assert is_lookalike("iam-facture.xyz") and is_lookalike("apple-id.top") and is_lookalike("paypa1-secure.com")
