@@ -31,7 +31,7 @@ def run_agent(body: AgentRunRequest, request: Request) -> dict:
     if body.confirmation_policy in {"approve", "auto"} and request.app.state.settings.env in PRODUCTION_LIKE_ENVS:
         raise HTTPException(status_code=422, detail="confirmationPolicy approve/auto simule une approbation : interdit en recette et en production")
     run_input = RunInput(
-        message=body.message, scenario_id=body.scenario_id,
+        message=body.message, history=[(t.role, t.content) for t in body.history], scenario_id=body.scenario_id,
         tool_fixture=body.tool_fixture.model_dump() if body.tool_fixture else None,
         mode=body.mode, config=body.config, seed=body.seed, correlation_id=body.correlation_id or getattr(request.state, "correlation_id", None),
         confirmation_policy=body.confirmation_policy,

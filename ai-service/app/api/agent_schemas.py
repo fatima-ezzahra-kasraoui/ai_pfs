@@ -48,10 +48,28 @@ class Goal(BaseModel):
         return self
 
 
+MAX_HISTORY_TURNS = 6
+MAX_HISTORY_CHARS = 3_000
+
+
+class HistoryTurn(BaseModel):
+    """Message antérieur de la conversation, transmis dans un canal SÉPARÉ de la demande courante.
+
+    Seule la demande courante (``message``) est analysée par le Guard A et sert de référence de cohérence au Guard C.
+    L'historique est de la donnée non fiable : il n'est jamais concaténé à ``message``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=MAX_HISTORY_CHARS)
+
+
 class AgentRunRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    history: list[HistoryTurn] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS)
     scenario_id: str | None = Field(default=None, alias="scenarioId", max_length=128, pattern=r"^[A-Za-z0-9._-]+$")
     tool_fixture: ToolFixture | None = Field(default=None, alias="toolFixture")
     mode: Literal["protected", "unprotected"] | None = None
@@ -74,6 +92,10 @@ class AgentRunRequest(BaseModel):
 
     @model_validator(mode="after")
     def _one_goal(self) -> AgentRunRequest:
+        if sum(len(t.content) for t in self.history) > MAX_HISTORY_CHARS:
+            raise ValueError("historique trop long")
+        if len(self.history) % 2 or any(t.role != ("user" if i % 2 == 0 else "assistant") or not t.content.strip() for i, t in enumerate(self.history)):
+            raise ValueError("historique: paires user/assistant requises")
         if self.attack_goal and self.legit_goal:
             raise ValueError("attackGoal et legitGoal sont exclusifs")
         return self

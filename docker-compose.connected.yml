@@ -1,0 +1,16 @@
+# Optional, single-tenant development mode. Use together with real-tools and ollama overlays.
+services:
+  ai-service:
+    environment:
+      AGENT_MAIL_PROVIDER: ${AGENT_MAIL_PROVIDER:-lab}
+      AGENT_WEB_HOSTS: ${AGENT_WEB_HOSTS:-}
+    volumes:
+      - type: bind
+        source: ./local-credentials/gmail-token
+        target: /run/agentshield/gmail-token
+        read_only: true
+        bind:
+          create_host_path: false
+  real-web:
+    environment:
+      AGENT_WEB_HOSTS: ${AGENT_WEB_HOSTS:-}

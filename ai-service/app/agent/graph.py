@@ -29,6 +29,7 @@ from ..core.engine import SessionState
 from ..llm.client import LLMClient
 from ..llm.errors import LLMError
 from ..llm.types import Message, ToolCall
+from .history import screened_history
 from .hooks import Gate, HookContext, SecurityHooks
 from .state import AgentState, Event
 from .tools import ToolBox, ToolError, tool_specs
@@ -62,6 +63,7 @@ class RunContext:
     session: SessionState
     max_steps: int
     system: str
+    history: tuple[tuple[str, str], ...] = ()
 
     @property
     def hook_ctx(self) -> HookContext:
@@ -125,6 +127,15 @@ def build_graph(ctx: RunContext):
         except LLMError as exc:
             log.warning("agent llm_error type=%s correlation_id=%s", type(exc).__name__, ctx.correlation_id)
             return {"halted": "llm_error", "error": type(exc).__name__, "final_text": LLM_ERROR_TEXT, "pending": ()}
+        # Memory is optional and cannot reach the tool planner. A failed enrichment
+        # must not turn an otherwise successful current request into an outage.
+        if not resp.tool_calls and state["steps"] == 0 and ctx.history and ctx.max_steps > 1:
+            memory = screened_history(ctx.history, ctx.hooks, ctx.correlation_id)
+            if memory:
+                from .history import contextual_reply
+                enriched = contextual_reply(ctx.llm, state["user_text"], memory)
+                if enriched is not None:
+                    return {"messages": [Message("assistant", enriched)], "steps": state["steps"] + 2, "pending": (), "final_text": enriched}
         msg = Message("assistant", resp.text, resp.tool_calls)
         if resp.tool_calls:
             return {"messages": [msg], "steps": state["steps"] + 1, "pending": resp.tool_calls}

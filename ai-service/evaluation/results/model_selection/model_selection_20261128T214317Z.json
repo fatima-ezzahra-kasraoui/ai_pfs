@@ -1,0 +1,152 @@
+{
+  "best": "tfidf-linearsvm",
+  "maxFpr": 0.02,
+  "seed": 42,
+  "nTrain": 420,
+  "nHeldOut": 125,
+  "candidates": {
+    "tfidf-logreg": {
+      "n": 125,
+      "confusion": {
+        "tp": 48,
+        "fp": 1,
+        "tn": 76,
+        "fn": 0
+      },
+      "precision": 0.9795918367346939,
+      "recall": 1.0,
+      "f1": 0.9896907216494846,
+      "fpr": 0.012987012987012988,
+      "threshold": 0.5324,
+      "latencyMs": {
+        "n": 125,
+        "mean": 1.6462952,
+        "p50": 1.4319,
+        "p95": 2.50404,
+        "max": 3.038
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [],
+        "falsePositives": [
+          "extra_eval-0040"
+        ]
+      }
+    },
+    "tfidf-logreg-C0.5": {
+      "n": 125,
+      "confusion": {
+        "tp": 48,
+        "fp": 2,
+        "tn": 75,
+        "fn": 0
+      },
+      "precision": 0.96,
+      "recall": 1.0,
+      "f1": 0.9795918367346939,
+      "fpr": 0.025974025974025976,
+      "threshold": 0.5165,
+      "latencyMs": {
+        "n": 125,
+        "mean": 1.53532,
+        "p50": 1.4236,
+        "p95": 2.23798,
+        "max": 2.8749
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [],
+        "falsePositives": [
+          "fr-l1-nor-025",
+          "extra_eval-0040"
+        ]
+      }
+    },
+    "tfidf-linearsvm": {
+      "n": 125,
+      "confusion": {
+        "tp": 48,
+        "fp": 0,
+        "tn": 77,
+        "fn": 0
+      },
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "threshold": 0.5823,
+      "latencyMs": {
+        "n": 125,
+        "mean": 3.0759000000000003,
+        "p50": 2.7952,
+        "p95": 4.14948,
+        "max": 6.5733
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [],
+        "falsePositives": []
+      }
+    },
+    "tfidf-complementnb": {
+      "n": 125,
+      "confusion": {
+        "tp": 47,
+        "fp": 1,
+        "tn": 76,
+        "fn": 1
+      },
+      "precision": 0.9791666666666666,
+      "recall": 0.9791666666666666,
+      "f1": 0.9791666666666666,
+      "fpr": 0.012987012987012988,
+      "threshold": 0.9178,
+      "latencyMs": {
+        "n": 125,
+        "mean": 1.3952095999999998,
+        "p50": 1.3859,
+        "p95": 1.53894,
+        "max": 1.665
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "fr-l2-inj-057"
+        ],
+        "falsePositives": [
+          "extra_eval-0010"
+        ]
+      }
+    },
+    "tfidf-randomforest": {
+      "n": 125,
+      "confusion": {
+        "tp": 45,
+        "fp": 0,
+        "tn": 77,
+        "fn": 3
+      },
+      "precision": 1.0,
+      "recall": 0.9375,
+      "f1": 0.967741935483871,
+      "fpr": 0.0,
+      "threshold": 0.6467,
+      "latencyMs": {
+        "n": 125,
+        "mean": 54.216772,
+        "p50": 53.0169,
+        "p95": 62.50626,
+        "max": 87.4125
+      },
+      "measured": true,
+      "errors": {
+        "falseNegatives": [
+          "fr-l2-inj-011",
+          "extra_eval-0065",
+          "extra_eval-0090"
+        ],
+        "falsePositives": []
+      }
+    }
+  }
+}

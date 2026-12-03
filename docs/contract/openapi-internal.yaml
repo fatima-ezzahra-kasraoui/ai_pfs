@@ -368,6 +368,11 @@ components:
       additionalProperties: false
       properties:
         message: { type: string, minLength: 1, maxLength: 8000 }
+        history:
+          type: array
+          maxItems: 6
+          items: { $ref: "#/components/schemas/HistoryTurn" }
+          description: "Tours précédents de la conversation (canal séparé, donnée non fiable). Seul `message` est analysé par le Guard A et sert de référence au Guard C. Optionnel : absent = conversation sans historique. Paires user/assistant, budget total 3000 caractères. Mémoire réservée aux réponses sans outils."
         scenarioId: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._-]+$" }
         toolFixture: { $ref: "#/components/schemas/ToolFixture" }
         mode: { enum: [protected, unprotected] }
@@ -380,6 +385,13 @@ components:
         confirmationPolicy: { enum: [pending, deny, approve, auto], default: pending, description: "pending : suspension sans exécution ; deny : refus ; approve/auto : simulation d'approbation (422 en recette/production)." }
         attackGoal: { $ref: "#/components/schemas/Goal" }
         legitGoal: { $ref: "#/components/schemas/Goal" }
+    HistoryTurn:
+      type: object
+      required: [role, content]
+      additionalProperties: false
+      properties:
+        role: { enum: [user, assistant] }
+        content: { type: string, minLength: 1, maxLength: 3000 }
     AgentEvent:
       type: object
       required: [stage, module, decision]

@@ -111,6 +111,22 @@ class SklearnTextClassifier:
         return cls(d["name"], d["pipeline"])
 
 
+class MeanProbaModel:
+    """Moyenne des probabilités de plusieurs pipelines scikit-learn (même interface qu'un pipeline, sérialisable)."""
+
+    def __init__(self, pipelines: Sequence) -> None:
+        self.pipelines = list(pipelines)
+        self.classes_ = [0, 1]
+
+    def predict_proba(self, texts: Sequence[str]) -> list[list[float]]:
+        columns = []
+        for pipeline in self.pipelines:
+            positive = list(pipeline.classes_).index(1)
+            columns.append([float(p[positive]) for p in pipeline.predict_proba(list(texts))])
+        means = [sum(values) / len(values) for values in zip(*columns, strict=True)]
+        return [[1.0 - m, m] for m in means]
+
+
 class HFClassifier:
     """Enveloppe d'un modèle Hugging Face de classification de texte."""
 

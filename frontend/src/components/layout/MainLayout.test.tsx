@@ -31,7 +31,7 @@ describe("MainLayout", () => {
     await user.click(toggle);
     const reopen = screen.getByRole("button", { name: "Développer le menu" });
     expect(reopen).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("link", { name: "Threat Monitoring" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Live Security Monitor" })).toBeInTheDocument();
   });
 
   it("le Header montre l'identité de la session", async () => {

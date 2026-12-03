@@ -1,6 +1,7 @@
 package ma.agentshield.integration;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
 
 /**
  * Corps de POST /internal/agent/run (docs/contract/openapi-internal.yaml). {@code message} est OBLIGATOIRE ;
@@ -9,7 +10,17 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AgentRunRequest(String scenarioId, String message, ToolFixture toolFixture, String mode, String config,
-        Integer seed, String confirmationPolicy) {
+        Integer seed, String confirmationPolicy, List<Turn> history) {
+
+    /** Tour precedent de la conversation (role : "user" ou "assistant"), transmis HORS de {@code message}. */
+    public record Turn(String role, String content) {
+    }
+
+    /** Constructeur historique (sans historique) : le champ {@code history} nul n'est pas envoye. */
+    public AgentRunRequest(String scenarioId, String message, ToolFixture toolFixture, String mode, String config,
+            Integer seed, String confirmationPolicy) {
+        this(scenarioId, message, toolFixture, mode, config, seed, confirmationPolicy, null);
+    }
 
     /** Contenu impose a un outil simule (ex. un e-mail piege). */
     public record ToolFixture(String name, String content) {

@@ -1,4 +1,5 @@
 import { Route, Routes } from "react-router-dom";
+import LiveSecurityMonitor from "./pages/LiveSecurityMonitor";
 import ThreatMonitoring from "./pages/ThreatMonitoring";
 import ApprovalCenter from "./pages/ApprovalCenter";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
@@ -21,6 +22,7 @@ export default function App() {
         <Route element={<MainLayout />}>
           <Route index element={<Overview />} />
           <Route path="lab" element={<AttackSimulation />} />
+          <Route path="monitor" element={<LiveSecurityMonitor />} />
           <Route path="threats" element={<ThreatMonitoring />} />
           <Route path="approvals" element={<ApprovalCenter />} />
           <Route path="audit" element={<AuditTrail />} />
