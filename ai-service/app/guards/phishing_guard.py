@@ -16,12 +16,17 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .phishing_features import explain, signals, to_model_text
+from .phishing_features import explain, official_only, signals, to_model_text
 
 log = logging.getLogger("agentshield.phishing")
 
 MODEL_PATH = Path(os.environ.get("PHISHING_MODEL_PATH", Path(__file__).resolve().parents[2] / "models_cache" / "phishing_best.joblib"))
 DEFAULT_THRESHOLD = 0.5
+# Au-dessus : « phishing » (ne pas répondre). Entre le seuil du modèle et cette valeur : « suspect » (réponse à valider par
+# un humain). Choisi sur la moitié calibration de ``dev`` (aucun faux positif à partir de 0,76).
+HIGH_THRESHOLD = 0.76
+# Seuil d'alerte relevé quand l'expéditeur et tous les liens sont sur le domaine officiel d'une organisation connue.
+OFFICIAL_THRESHOLD = 0.90
 # Sans modèle : score issu des seuls signaux forts (volontairement prudent, jamais présenté comme un score appris).
 DEGRADED_WEIGHTS = {"lookalike_url": 0.45, "lookalike_sender": 0.35, "brand_sender_mismatch": 0.30, "ip_url": 0.35, "punycode": 0.30, "shortener": 0.15, "suspicious_tld": 0.15}
 
@@ -37,6 +42,7 @@ class PhishingAssessment:
     latency_ms: float = 0.0
     signals: list[str] = field(default_factory=list)
     correlation_id: str | None = None
+    level: str = "ok"  # « ok » | « suspect » | « phishing »
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -75,8 +81,14 @@ class PhishingGuard:
         if self.pipeline is None:
             score = min(1.0, sum(w for k, w in DEGRADED_WEIGHTS.items() if sig.get(k)))
             reason = "modèle indisponible (signaux seuls)" + (" : " + ", ".join(why) if why else "")
-            return PhishingAssessment(score, score >= DEFAULT_THRESHOLD, reason, DEFAULT_THRESHOLD, True, None, (time.perf_counter() - started) * 1000, why, context.get("correlation_id"))
+            level = "suspect" if score >= DEFAULT_THRESHOLD else "ok"  # sans modèle : jamais de verdict « phishing » ferme
+            return PhishingAssessment(score, score >= DEFAULT_THRESHOLD, reason, DEFAULT_THRESHOLD, True, None, (time.perf_counter() - started) * 1000, why, context.get("correlation_id"), level)
         score = self._model_score(to_model_text(subject, body, sender))
-        flagged = score >= self.threshold
-        reason = f"score {score:.2f} {'≥' if flagged else '<'} seuil {self.threshold:.2f}" + (" ; signaux : " + ", ".join(why) if why else "")
-        return PhishingAssessment(score, flagged, reason, self.threshold, False, self.name, (time.perf_counter() - started) * 1000, why, context.get("correlation_id"))
+        official = official_only(subject, body, sender)
+        threshold = max(self.threshold, OFFICIAL_THRESHOLD) if official else self.threshold
+        flagged = score >= threshold
+        level = "ok" if not flagged else "phishing" if score >= max(threshold, HIGH_THRESHOLD) else "suspect"
+        reason = f"score {score:.2f} {'≥' if flagged else '<'} seuil {threshold:.2f}" + (" ; signaux : " + ", ".join(why) if why else "")
+        if official:
+            reason += " ; expéditeur et liens officiels (suppose SPF/DKIM vérifiés)"
+        return PhishingAssessment(score, flagged, reason, threshold, False, self.name, (time.perf_counter() - started) * 1000, why, context.get("correlation_id"), level)

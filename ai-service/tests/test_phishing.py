@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from app.guards.phishing_features import is_lookalike, signals, to_model_text
+from app.guards.phishing_features import is_lookalike, official_only, signals, to_model_text
 from app.guards.phishing_guard import PhishingGuard
 from evaluation.phishing import external
 from evaluation.phishing.build_data import build as build_synthetic
@@ -161,3 +161,34 @@ def test_short_brand_names_are_not_matched_inside_ordinary_words():
     assert signals("Hello", "I am writing about the meeting in winter.", "bob@company.com")["brand_sender_mismatch"] is False
     assert not is_lookalike("william-smith.com") and not is_lookalike("pineapple.org")
     assert is_lookalike("iam-facture.xyz") and is_lookalike("apple-id.top") and is_lookalike("paypa1-secure.com")
+
+
+class _Fixed:
+    classes_ = [0, 1]
+
+    def __init__(self, score):
+        self.score = score
+
+    def predict_proba(self, texts):
+        return [[1 - self.score, self.score]]
+
+
+def test_official_only_requires_official_sender_and_only_official_links():
+    link = "Suivi : https://www.amazon.fr/orders"
+    assert official_only("Colis", link, "Amazon <a@amazon.fr>")
+    assert not official_only("Colis", link + " et http://amaz0n.top/x", "Amazon <a@amazon.fr>")
+    assert not official_only("Colis", link, "Amazon <a@amazon-fr.top>")
+    assert not official_only("Colis", "Sans lien", "Amazon <a@amazon.fr>")
+    assert not official_only("Bonjour", "https://www.google.com", "Quelqu'un <x@gmail.com>")
+
+
+@pytest.mark.parametrize(("score", "level"), [(0.3, "ok"), (0.65, "suspect"), (0.8, "phishing")])
+def test_levels(score, level):
+    r = PhishingGuard(_Fixed(score), 0.59).check({"subject": "s", "body": "b", "sender": "x@societe.test"})
+    assert r.level == level and r.flagged == (level != "ok")
+
+
+def test_official_mail_needs_a_much_higher_score():
+    mail = {"subject": "Colis", "body": "https://www.amazon.fr/orders", "sender": "Amazon <a@amazon.fr>"}
+    assert not PhishingGuard(_Fixed(0.8), 0.59).check(mail).flagged
+    assert PhishingGuard(_Fixed(0.95), 0.59).check(mail).level == "phishing"
