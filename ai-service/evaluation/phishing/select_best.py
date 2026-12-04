@@ -29,8 +29,9 @@ from .zoo import CANDIDATES, train
 
 HARD_NEGATIVE_KINDS = {"deadline", "bank_notice", "security_awareness", "login_alert", "password_reset", "newsletter", "order_shipped"}
 NO_LINK_PHISHING = {"bec_wire", "gift_cards", "reply_creds", "invoice_attach"}
-# Poids d'un e-mail synthétique face à un e-mail réel (choisi sur la moitié « rapport » de dev).
-SYNTHETIC_WEIGHT = 4.0
+# Poids d'un e-mail synthétique face à un e-mail réel (choisi sur dev : 8 donne moins de faux positifs que 4 depuis
+# l'ajout de phishing_pot).
+SYNTHETIC_WEIGHT = 8.0
 DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "phishing-model-selection.md"
 
 

@@ -9,9 +9,12 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
+from ..core.text import normalize
+
 URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.IGNORECASE)
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-IP_URL_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?$")
+# adresse IP en clair, ou écrite en un seul nombre / en hexadécimal (« http://1370164356/ ») pour la masquer
+IP_URL_RE = re.compile(r"^(?:\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|\d{8,10}|0x[0-9a-f]{8})$")
 
 SHORTENERS = frozenset({"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "cutt.ly", "rb.gy", "shorturl.at", "tiny.cc", "buff.ly"})
 SUSPICIOUS_TLDS = frozenset({"xyz", "top", "click", "live", "icu", "buzz", "support", "gq", "tk", "ml", "cf", "ga", "work", "rest", "country", "monster", "cam"})
@@ -122,8 +125,13 @@ def is_lookalike(host: str) -> bool:
     return False
 
 
+def clean(text: str) -> str:
+    """Défait les évasions courantes (caractères invisibles, lettres pleine chasse, homoglyphes) avant lecture."""
+    return normalize(text or "")[0]
+
+
 def signals(subject: str, body: str, sender: str) -> dict[str, bool | int]:
-    text = f"{subject or ''}\n{body or ''}"
+    text = f"{clean(subject)}\n{clean(body)}"
     urls = extract_urls(text)
     hosts = [url_host(u) for u in urls]
     display, sdomain = sender_parts(sender)
@@ -154,7 +162,7 @@ _MARKERS = (
 def to_model_text(subject: str, body: str, sender: str = "") -> str:
     """Texte donné au modèle : sujet + corps (URL/adresses remplacées par des jetons) + jetons de signaux."""
     sig = signals(subject, body, sender)
-    text = f"{subject or ''}\n{body or ''}"
+    text = f"{clean(subject)}\n{clean(body)}"
     text = URL_RE.sub(" urltoken ", text)
     text = EMAIL_RE.sub(" emailtoken ", text)
     text = re.sub(r"\s+", " ", text).strip().lower()
