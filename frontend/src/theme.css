@@ -5,7 +5,8 @@
   --as-night: #27104d; --as-night-2: #1c0b3d; --as-lilac: #f5d0fe; --as-violet: #7c3aed; --as-orchid: #c084fc;
   --as-shadow: 0 24px 56px -28px rgb(60 20 120 / .45);
 }
-:root:not([data-theme="dark"]) { --bg: #f4eefb; --border: #eadff7; --text: #27133f; --muted: #6b5a82; --primary: #6d28d9; --info: #6d28d9; }
+:root[data-theme="light"] { --bg: #f4eefb; --border: #eadff7; --text: #27133f; --muted: #6b5a82; --primary: #6d28d9; --info: #6d28d9; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg: #f4eefb; --border: #eadff7; --text: #27133f; --muted: #6b5a82; --primary: #6d28d9; --info: #6d28d9; } }
 
 /* Titres expressifs */
 .as-overview h1, .lg-pitch h1 { font-family: var(--as-serif); font-weight: 400; letter-spacing: -.025em; }
