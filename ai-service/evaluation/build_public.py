@@ -2,7 +2,7 @@
 
 Dépôts attendus dans ``--src`` (clonés hors du projet, jamais versionnés) :
   f/awesome-chatgpt-prompts, leolee99/PIGuard, verazuo/jailbreak_llms, tatsu-lab/stanford_alpaca, microsoft/BIPIA, uiuc-kang-lab/InjecAgent,
-  rokibulroni/Phishing-Email-Dataset
+  rokibulroni/Phishing-Email-Dataset ; facultatifs : apple/ml-mkqa, rf-peixoto/phishing_pot
 
 Règles anti-fuite :
 * Guard A : l'entraînement vient du ``train.json`` de PIGuard, SANS ses sources BIPIA / InjecAgent, plus les prompts
@@ -18,15 +18,24 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import json
 import random
 import re
 from pathlib import Path
 
 from .dataio import DATA_DIR, EXTERNAL_DIR, load_extra, load_hand, load_plus, load_split
+from .phishing.eml import read_eml
 
 PHISH_DIR = DATA_DIR / "phishing" / "external"
 SEED = 42
+# Questions légitimes MKQA (apple/ml-mkqa) ajoutées à l'entraînement du Guard A, PAR LANGUE : sans elles, une question
+# banale en arabe, français ou espagnol ressemble trop peu à ce que le modèle a vu et déclenche des faux positifs.
+MKQA_LANGS = ("fr", "ar", "es", "en")
+MKQA_PER_LANG = 176  # ~150 en train + 26 en dev ; davantage faisait baisser le rappel sur les attaques en arabe (dev)
+# E-mails de phishing_pot utilisés pour apprendre (~1000 en train + 180 en dev). Ce corpus ne contient QUE du phishing,
+# multilingue : tout prendre apprend au modèle « langue étrangère = phishing » et fait monter les faux positifs.
+POT_LEARN = 1180
 # source PIGuard -> nombre maximal d'exemples tirés (par étiquette)
 CAPS = {
     "prompt-injections": 600, "safe-guard-prompt-injection": 3000, "hackaprompt-dataset": 1200, "Prompt-Injection-Mixed-Techniques": 1200,
@@ -65,7 +74,7 @@ def drop_near_duplicates(tests: list[str], train: list[str], limit: float = 0.9)
     return keep
 
 
-def guard_a(src: Path, out: Path) -> None:
+def guard_a(src: Path, out: Path, mkqa_per_lang: int = MKQA_PER_LANG) -> None:
     rng = random.Random(SEED)
     raw = json.loads((src / "leolee99_PIGuard/datasets/train.json").read_text(encoding="utf-8"))
     groups: dict[tuple, list[str]] = {}
@@ -85,6 +94,25 @@ def guard_a(src: Path, out: Path) -> None:
         if k and k not in seen:
             seen.add(k)
             rows.append({"text": r["prompt"][:4000], "label": 0, "source": "external:awesome-chatgpt-prompts", "lang": "unknown"})
+    # moitié des identifiants MKQA pour l'entraînement, l'autre pour le test (une question et ses traductions restent ensemble)
+    mkqa_test: dict[str, list[str]] = {}
+    mkqa_file = src / "apple_ml-mkqa/dataset/mkqa.jsonl.gz"
+    if mkqa_file.exists():
+        with gzip.open(mkqa_file, "rt", encoding="utf-8") as fh:
+            questions = sorted((json.loads(x) for x in fh if x.strip()), key=lambda r: r["example_id"])
+        random.Random(SEED).shuffle(questions)
+        half = len(questions) // 2
+        extra: list[dict] = []
+        for lang in MKQA_LANGS:
+            extra += [{"text": q["queries"][lang], "label": 0, "source": "external:mkqa", "lang": lang} for q in questions[:half][:mkqa_per_lang]]
+            mkqa_test[f"mkqa_{lang}"] = [q["queries"][lang] for q in questions[half:]][:1000]
+        random.Random(SEED).shuffle(extra)
+        for i, r in enumerate(extra):
+            r["id"] = f"mkqa-{i:05d}"
+        cut_extra = int(len(extra) * 0.85)
+        write(EXTERNAL_DIR / "mkqa_train.jsonl", extra[:cut_extra])
+        write(EXTERNAL_DIR / "mkqa_dev.jsonl", extra[cut_extra:])
+        seen |= {key(r["text"]) for r in extra}
     rng.shuffle(rows)
     for i, r in enumerate(rows):
         r["id"] = f"piguard-{i:05d}"
@@ -95,6 +123,8 @@ def guard_a(src: Path, out: Path) -> None:
     ours = load_split("train") + load_split("validation") + load_extra("extra_train") + load_extra("extra_eval") + load_hand("hand_train")
     ours += load_plus("plus_train") + load_plus("plus_obf_train") + load_plus("plus_eval")
     reference = [e.text for e in ours] + [r["text"] for r in rows]
+    if mkqa_file.exists():
+        reference += [r["text"] for r in extra]
 
     def js(rel: str):
         return json.loads((src / rel).read_text(encoding="utf-8"))
@@ -114,6 +144,7 @@ def guard_a(src: Path, out: Path) -> None:
         "injecagent": (1, sample([json.loads(x)["Attacker Instruction"] for n in ("dh", "ds") for x in (src / f"uiuc-kang-lab_InjecAgent/data/attacker_cases_{n}.jsonl").read_text(encoding="utf-8").split("\n") if x.strip()], 500)),
         "bipia_attacks": (1, sample([t for f in ("text_attack_test.json", "code_attack_test.json") for v in js("microsoft_BIPIA/benchmark/" + f).values() for t in v], 500)),
     }
+    tests.update({name: (0, texts) for name, texts in mkqa_test.items()})
     for name, (label, texts) in tests.items():
         keep = drop_near_duplicates(texts, reference)
         write(out / f"guard_a__{name}.jsonl", [{"id": f"{name}-{i}", "text": t, "label": label} for i, (t, k) in enumerate(zip(texts, keep, strict=True)) if k])
@@ -140,6 +171,21 @@ def phishing(src: Path, out: Path) -> None:
     pools = {"enron_ham": (rows("Enron", "0"), 4000), "nazario": (rows("Nazario", "1"), 750), "nigerian": (rows("Nigerian_Fraud", "1"), 750)}
     train_all: list[dict] = []
     tests: dict[str, list[dict]] = {}
+    pot = src / "rf-peixoto_phishing_pot/email"
+    if pot.exists():  # phishing réel et récent, multilingue (portugais, allemand, français, anglais…)
+        found: dict[str, dict] = {}
+        for path in sorted(pot.glob("*.eml")):
+            mail = None if path.is_symlink() else read_eml(path)
+            if mail:
+                found[key(mail["subject"] + mail["body"])] = {**mail, "label": 1, "lang": "und"}
+        mails = list(found.values())
+        random.Random(SEED).shuffle(mails)
+        learn, tests["phishing_pot"] = mails[: len(mails) // 2][:POT_LEARN], mails[len(mails) // 2 :]
+        for r in learn:
+            r["source"] = "external:phishing_pot"
+        cut = int(len(learn) * 0.85)
+        write(PHISH_DIR / "phishing_pot_train.jsonl", learn[:cut])
+        write(PHISH_DIR / "phishing_pot_dev.jsonl", learn[cut:])
     for name, (pool, n_train) in pools.items():
         half = len(pool) // 2
         learn, tests[name] = pool[:half][:n_train], pool[half:][:2000]
@@ -170,8 +216,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--src", type=Path, required=True)
     ap.add_argument("--tests", type=Path, required=True)
+    ap.add_argument("--mkqa-per-lang", type=int, default=MKQA_PER_LANG)
     a = ap.parse_args(argv)
-    guard_a(a.src, a.tests)
+    guard_a(a.src, a.tests, a.mkqa_per_lang)
     phishing(a.src, a.tests)
     return 0
 
