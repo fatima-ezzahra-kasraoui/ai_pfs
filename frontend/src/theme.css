@@ -5,8 +5,10 @@
   --as-night: #27104d; --as-night-2: #1c0b3d; --as-lilac: #f5d0fe; --as-violet: #7c3aed; --as-orchid: #c084fc;
   --as-shadow: 0 24px 56px -28px rgb(60 20 120 / .45);
 }
-:root[data-theme="light"] { --bg: #f4eefb; --border: #eadff7; --text: #27133f; --muted: #6b5a82; --primary: #6d28d9; --info: #6d28d9; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg: #f4eefb; --border: #eadff7; --text: #27133f; --muted: #6b5a82; --primary: #6d28d9; --info: #6d28d9; } }
+:root:not([data-theme="dark"]) { /* clair, même si le système est en mode sombre ; le sombre n'est actif que si choisi dans Paramètres */
+  --bg: #f4eefb; --surface: #fff; --text: #27133f; --muted: #6b5a82; --border: #eadff7;
+  --info: #6d28d9; --primary: #6d28d9; --primary-text: #fff; --danger: #b91c1c; --ok: #15803d; --warn: #b45309; color-scheme: light;
+}
 
 /* Titres expressifs */
 .as-overview h1, .lg-pitch h1 { font-family: var(--as-serif); font-weight: 400; letter-spacing: -.025em; }
@@ -59,3 +61,8 @@
 
 /* Connexion : le schéma des Guards occupe déjà la scène, on garde ciel, montagnes et bouclier */
 .lg-scene .bs-agent, .lg-scene .bs-mail { display: none; }
+
+/* Blocs clairs, écriture mauve */
+.stat-value { color: var(--primary); }
+.lg-field input { background: #fff; color: #27133f; }
+.lg-field input::placeholder { color: #9a8bb0; }
