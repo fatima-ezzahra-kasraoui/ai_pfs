@@ -75,11 +75,22 @@ def phishing(tests: Path, model: Path, threshold: float | None) -> dict:
     sets = {p.stem.split("__")[1]: read(p) for p in sorted(tests.glob("phishing__*.jsonl"))}
     sets["interne_synth_test"] = read(DATA_DIR / "phishing" / "test.jsonl")
     sets["defi_modernes"] = read(DATA_DIR / "challenge" / "emails_modern.jsonl")
+    for blind in ("emails_blind", "emails_blind2"):  # inventés « à l'aveugle » : total puis détail par langue
+        path = DATA_DIR / "challenge" / f"{blind}.jsonl"
+        if path.exists():
+            rows = read(path)
+            sets[blind] = rows
+            for lang in sorted({r["lang"] for r in rows}):
+                sets[f"{blind}/{lang}"] = [r for r in rows if r["lang"] == lang]
     out = {}
     for name, rows in sets.items():
-        scores = [guard.check(r).score for r in rows]
-        out[name] = rate(scores, [r["label"] for r in rows], guard.threshold)
-        out[name]["scores"] = [round(s, 4) for s in scores]
+        checks = [guard.check(r) for r in rows]
+        labels = [r["label"] for r in rows]
+        # « alerte » = drapeau levé (modèle OU règle technique, seuil officiel compris) ; « blocage » = niveau « phishing »
+        out[name] = rate([float(c.flagged) for c in checks], labels, 0.5)
+        out[name]["threshold"] = guard.threshold
+        out[name]["block"] = rate([float(c.level == "phishing") for c in checks], labels, 0.5)
+        out[name]["scores"] = [round(c.score, 4) for c in checks]
     return out
 
 

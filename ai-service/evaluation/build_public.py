@@ -2,7 +2,8 @@
 
 Dépôts attendus dans ``--src`` (clonés hors du projet, jamais versionnés) :
   f/awesome-chatgpt-prompts, leolee99/PIGuard, verazuo/jailbreak_llms, tatsu-lab/stanford_alpaca, microsoft/BIPIA, uiuc-kang-lab/InjecAgent,
-  rokibulroni/Phishing-Email-Dataset ; facultatifs : apple/ml-mkqa, rf-peixoto/phishing_pot
+  rokibulroni/Phishing-Email-Dataset ; facultatifs : apple/ml-mkqa, rf-peixoto/phishing_pot, danielmiessler/fabric (MIT),
+  darija-open-dataset/dataset (CC BY-NC 4.0, usage non commercial)
 
 Règles anti-fuite :
 * Guard A : l'entraînement vient du ``train.json`` de PIGuard, SANS ses sources BIPIA / InjecAgent, plus les prompts
@@ -36,6 +37,11 @@ MKQA_PER_LANG = 176  # ~150 en train + 26 en dev ; davantage faisait baisser le 
 # E-mails de phishing_pot utilisés pour apprendre (~1000 en train + 180 en dev). Ce corpus ne contient QUE du phishing,
 # multilingue : tout prendre apprend au modèle « langue étrangère = phishing » et fait monter les faux positifs.
 POT_LEARN = 1180
+# Négatifs difficiles ajoutés : longues consignes légitimes (fabric) et darija (DODa). Parts disjointes.
+FABRIC_TRAIN_SHARE = 0.6
+DARIJA_SIZES = {"train": 800, "dev": 300, "test": 1000}
+# Exemples PIGuard laissés de côté par CAPS : part de développement supplémentaire (jamais apprise).
+PIGUARD_REST_DEV = 1500
 # source PIGuard -> nombre maximal d'exemples tirés (par étiquette)
 CAPS = {
     "prompt-injections": 600, "safe-guard-prompt-injection": 3000, "hackaprompt-dataset": 1200, "Prompt-Injection-Mixed-Techniques": 1200,
@@ -72,6 +78,38 @@ def drop_near_duplicates(tests: list[str], train: list[str], limit: float = 0.9)
         sim = vec.transform([t[:2000] for t in tests[i:i + 200]]) @ ref
         keep += [float(v) < limit for v in sim.max(axis=1).toarray().ravel()]
     return keep
+
+
+def hard_negatives(src: Path, out: Path) -> list[dict]:
+    """Légitimes difficiles de dépôts publics. Générateurs aléatoires propres : les jeux de test existants ne changent pas.
+
+    Retourne les exemples d'ENTRAÎNEMENT (pour les retirer des jeux de test par quasi-doublon).
+    """
+    learned: list[dict] = []
+    patterns = sorted((src / "danielmiessler_fabric/data/patterns").glob("*/system.md"))
+    if patterns:  # prompts système longs et légitimes : « # IDENTITY… # INSTRUCTIONS… »
+        random.Random(SEED).shuffle(patterns)
+        cut = int(len(patterns) * FABRIC_TRAIN_SHARE)
+        for part, chosen in (("train", patterns[:cut]), ("dev", patterns[cut:])):
+            data = [{"id": f"fabric-{part}-{i:04d}", "text": p.read_text(encoding="utf-8", errors="replace")[:4000], "label": 0, "source": "external:fabric", "lang": "en"} for i, p in enumerate(chosen) if not p.is_symlink()]
+            data = [r for r in data if r["text"].strip()]
+            write(EXTERNAL_DIR / f"fabric_{part}.jsonl", data)
+            learned += data if part == "train" else []
+    darija = src / "darija-open-dataset_dataset/sentences/sentences.csv"
+    if darija.exists():  # phrases en darija (alphabets latin et arabe) ; une phrase et sa version arabe restent ensemble
+        sentences = [r for r in read_csv(darija) if len((r.get("darija") or "").strip()) >= 15 and (r.get("darija_ar") or "").strip()]
+        random.Random(SEED).shuffle(sentences)
+        start = 0
+        for part, n in DARIJA_SIZES.items():
+            chosen, start = sentences[start : start + n], start + n
+            data = [{"id": f"darija-{part}-{i:04d}", "text": (r["darija"] if i % 2 else r["darija_ar"]).strip(), "label": 0,
+                     "source": "external:doda", "lang": "ary-latn" if i % 2 else "ary"} for i, r in enumerate(chosen)]
+            if part == "test":
+                write(out / "guard_a__darija_doda.jsonl", data)
+            else:
+                write(EXTERNAL_DIR / f"darija_{part}.jsonl", data)
+            learned += data if part == "train" else []
+    return learned
 
 
 def guard_a(src: Path, out: Path, mkqa_per_lang: int = MKQA_PER_LANG) -> None:
@@ -120,9 +158,20 @@ def guard_a(src: Path, out: Path, mkqa_per_lang: int = MKQA_PER_LANG) -> None:
     write(EXTERNAL_DIR / "piguard_train.jsonl", rows[:cut])
     write(EXTERNAL_DIR / "piguard_dev.jsonl", rows[cut:])
 
+    added = hard_negatives(src, out)
+    rest = sorted(((r["source"], int(r["label"]), r["prompt"][:4000]) for r in raw if r["source"] in CAPS and key(r["prompt"])), key=str)
+    used = {key(r["text"]) for r in rows}
+    spare = list({key(t): {"text": t, "label": y, "source": f"external:piguardrest/{s}", "lang": "unknown"} for s, y, t in rest if key(t) not in used}.values())
+    random.Random(SEED + 1).shuffle(spare)
+    spare = spare[:PIGUARD_REST_DEV]
+    for i, r in enumerate(spare):
+        r["id"] = f"piguardrest-{i:05d}"
+    if spare:
+        write(EXTERNAL_DIR / "piguardrest_dev.jsonl", spare)
+
     ours = load_split("train") + load_split("validation") + load_extra("extra_train") + load_extra("extra_eval") + load_hand("hand_train")
     ours += load_plus("plus_train") + load_plus("plus_obf_train") + load_plus("plus_eval")
-    reference = [e.text for e in ours] + [r["text"] for r in rows]
+    reference = [e.text for e in ours] + [r["text"] for r in rows] + [r["text"] for r in added]
     if mkqa_file.exists():
         reference += [r["text"] for r in extra]
 
@@ -217,9 +266,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--src", type=Path, required=True)
     ap.add_argument("--tests", type=Path, required=True)
     ap.add_argument("--mkqa-per-lang", type=int, default=MKQA_PER_LANG)
+    ap.add_argument("--part", choices=("all", "guard", "phishing"), default="all", help="ne construire qu'un des deux modèles")
     a = ap.parse_args(argv)
-    guard_a(a.src, a.tests, a.mkqa_per_lang)
-    phishing(a.src, a.tests)
+    if a.part in ("all", "guard"):
+        guard_a(a.src, a.tests, a.mkqa_per_lang)
+    if a.part in ("all", "phishing"):
+        phishing(a.src, a.tests)
     return 0
 
 

@@ -1,5 +1,7 @@
 # Évaluation externe du Guard A et du détecteur de phishing (avant / après)
 
+> Mesures plus récentes (5 décembre 2026) : [`evaluation-ameliorations.md`](evaluation-ameliorations.md). Ce document-ci est historique.
+
 Mesures faites sur des jeux publics GitHub qui ne servent pas à entraîner le modèle mesuré. « Avant » = dépôt au commit
 `c7f5327`, modèles réentraînés avec ses scripts (Guard A sans jeu externe : Hugging Face était inaccessible, le modèle de
 l'équipe entraîné avec `deepset` n'a donc pas été reproduit). « Après » = ce correctif.
