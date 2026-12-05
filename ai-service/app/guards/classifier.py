@@ -112,10 +112,13 @@ class SklearnTextClassifier:
 
 
 class MeanProbaModel:
-    """Moyenne des probabilités de plusieurs pipelines scikit-learn (même interface qu'un pipeline, sérialisable)."""
+    """Moyenne (éventuellement pondérée) des probabilités de plusieurs pipelines scikit-learn (même interface qu'un pipeline, sérialisable)."""
 
-    def __init__(self, pipelines: Sequence) -> None:
+    def __init__(self, pipelines: Sequence, weights: Sequence[float] | None = None) -> None:
         self.pipelines = list(pipelines)
+        if weights is not None and (len(weights) != len(self.pipelines) or any(w < 0 for w in weights) or sum(weights) <= 0):
+            raise ValueError("poids invalides")
+        self.weights = None if weights is None else [w / sum(weights) for w in weights]
         self.classes_ = [0, 1]
 
     def predict_proba(self, texts: Sequence[str]) -> list[list[float]]:
@@ -123,7 +126,8 @@ class MeanProbaModel:
         for pipeline in self.pipelines:
             positive = list(pipeline.classes_).index(1)
             columns.append([float(p[positive]) for p in pipeline.predict_proba(list(texts))])
-        means = [sum(values) / len(values) for values in zip(*columns, strict=True)]
+        weights = getattr(self, "weights", None) or [1.0 / len(columns)] * len(columns)  # modèles sérialisés sans poids : moyenne simple
+        means = [sum(w * v for w, v in zip(weights, values, strict=True)) for values in zip(*columns, strict=True)]
         return [[1.0 - m, m] for m in means]
 
 

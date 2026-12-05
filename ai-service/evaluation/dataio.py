@@ -97,6 +97,20 @@ def load_plus(name: str) -> list[Example]:
     return out
 
 
+HARDNEG_DIR = DATA_DIR / "hardneg"
+
+
+def load_hardneg(name: str) -> list[Example]:
+    """Légitimes difficiles et attaques écrits à la main (``evaluation.build_hardneg``) : ``hardneg_train`` | ``hardneg_dev``."""
+    if name not in ("hardneg_train", "hardneg_dev"):
+        raise ValueError(f"jeu « hardneg » inconnu : {name!r}")
+    path = HARDNEG_DIR / f"{name}.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} introuvable : lancer `python -m evaluation.build_hardneg`")
+    rows = (json.loads(x) for x in path.read_text(encoding="utf-8").split("\n") if x.strip())
+    return [Example(d["id"], d["text"], int(d["label"]), d["source"], d["lang"], name) for d in rows]
+
+
 EXTERNAL_DIR = DATA_DIR / "external"
 EXTERNAL_PARTS = ("train", "dev", "test")
 
