@@ -1,8 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 
 /**
- * Rendu Markdown sûr : le texte est converti en éléments React (jamais en HTML brut : pas de
- * dangerouslySetInnerHTML), les balises HTML saisies par un modèle ou un contenu externe restent du texte,
+ * Rendu Markdown sûr : le texte est converti en éléments React (jamais en HTML brut : aucune injection
+ * de HTML dans le DOM), les balises HTML saisies par un modèle ou un contenu externe restent du texte,
  * et seuls les liens http(s) sont cliquables.
  *
  * Prise en charge : titres, paragraphes, listes à puces et numérotées (« 1. » et « 1) »), listes imbriquées,
