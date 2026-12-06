@@ -114,13 +114,13 @@ describe("AI Agent Workspace", () => {
     const routes = base();
     // POST lent : la réponse arrive après le changement de conversation
     renderApp("/workspace", routes);
-    const original = globalThis.fetch; // le fetch simulé par renderApp
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const original = vi.mocked(globalThis.fetch).getMockImplementation()!; // le fetch simulé par renderApp
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
       if ((init?.method ?? "GET") === "POST" && String(input).endsWith("/c1/runs")) {
         await gate;
         return new Response(JSON.stringify({ ...EMAIL_RUN, id: "late", message: "MESSAGE TARDIF" }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      return (original as typeof fetch)(input, init);
+      return original(input, init);
     });
     const box = await screen.findByRole("textbox", { name: "Message" });
     await user.type(box, "lent{Enter}");
@@ -155,14 +155,14 @@ describe("AI Agent Workspace", () => {
   const slowPost = (body: () => unknown) => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => { release = r; });
-    const original = globalThis.fetch;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const original = vi.mocked(globalThis.fetch).getMockImplementation()!; // le fetch simulé par renderApp
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
       if ((init?.method ?? "GET") === "POST" && String(input).endsWith("/c1/runs")) {
-        void (original as typeof fetch)(input, init); // enregistre l'appel dans le mock (api.calls)
+        void original(input, init); // enregistre l'appel dans le mock (api.calls)
         await gate;
         return new Response(JSON.stringify(body()), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      return (original as typeof fetch)(input, init);
+      return original(input, init);
     });
     return () => release();
   };
