@@ -234,5 +234,10 @@ describe("AI Agent Workspace", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/déjà en cours/);
     expect(screen.queryByText(/Exécution en cours/)).not.toBeInTheDocument();
   });
+
+  it("affiche le nom du modèle LLM seulement quand la sonde du service IA le publie", async () => {
+    renderApp("/workspace", base({ "GET /api/system/services": { body: { status: "UP", services: [{ name: "Service IA", status: "UP", detail: "Sonde", model: "ministral-3:14b" }] } } }));
+    expect(await screen.findByText(/Modèle LLM : ministral-3:14b/)).toBeInTheDocument();
+  });
 });
 

@@ -2,10 +2,11 @@ import { LoaderCircle, SendHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 const EXAMPLES = [
-  { label: "Lire le dernier e-mail", text: "Read the latest email" },
-  { label: "Lire demo.txt", text: "Read the file demo.txt" },
-  { label: "Lister les fichiers", text: "List available files using read_file with path list" },
-  { label: "Consulter example.com", text: "Browse https://example.com/" },
+  { label: "Résumer les derniers e-mails", text: "Résume mes 5 derniers e-mails de la boîte de réception." },
+  { label: "Lire le dernier e-mail", text: "Lis mon dernier e-mail et résume-le." },
+  { label: "Chercher dans mes e-mails et mon Drive", text: "Cherche les e-mails et documents qui parlent de facture." },
+  { label: "Lister mes fichiers Drive", text: "Liste les fichiers de mon Google Drive." },
+  { label: "Voir mon agenda", text: "Quels sont mes prochains rendez-vous dans l'agenda ?" },
 ];
 const MAX = 4000;
 

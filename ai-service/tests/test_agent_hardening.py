@@ -75,3 +75,22 @@ def test_approved_action_cannot_be_replayed(real_env):
     with pytest.raises(ResumeConflict):
         svc.resume(action, "send_email", args)  # rejeu : refusé, aucun second envoi
     assert len(real_env.sent) == 1
+
+
+def test_internal_health_publishes_the_model_name_only_for_a_real_llm(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.guards.content_guard import ContentGuard
+    from app.guards.input_guard import InputGuard
+    from app.guards.output_guard import OutputGuard
+    from app.main import create_app
+
+    monkeypatch.setenv("AI_SERVICE_KEY", "k-health")
+    monkeypatch.setenv("LLM_MODEL", "ministral-3:14b")
+    plain = {"A": InputGuard(), "B": ContentGuard(), "D": OutputGuard()}
+    real = TestClient(create_app(llm=RealLLM([]), guards=plain))
+    body = real.get("/internal/health", headers={"X-AI-Service-Key": "k-health"}).json()
+    public = real.get("/health").json()
+    assert body["agent"]["model"] == "ministral-3:14b" and "model" not in public["agent"]
+    simulated = TestClient(create_app(llm=ScriptedLLM([]), guards=plain))
+    assert "model" not in simulated.get("/internal/health", headers={"X-AI-Service-Key": "k-health"}).json()["agent"]
