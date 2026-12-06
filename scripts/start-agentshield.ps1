@@ -11,7 +11,7 @@
   - n'exécute JAMAIS « down -v » : les volumes PostgreSQL et les caches sont conservés.
 
 .EXAMPLE
-  .\scripts\start-agentshield.ps1 -Mode connected -LocalDev
+  .\scripts\start-agentshield.ps1 -Mode connected -LocalDev -DevFrontend
   .\scripts\start-agentshield.ps1 -Mode lab
   .\scripts\start-agentshield.ps1 -Stop
 #>
@@ -19,6 +19,7 @@
 param(
   [ValidateSet("lab", "ollama", "connected")] [string] $Mode = "connected",
   [switch] $LocalDev,      # monte le code Python de l'hôte (docker-compose.local-dev.yml)
+  [switch] $DevFrontend,   # ajoute le frontend Vite de développement (profil dev, http://localhost:5173)
   [switch] $NoBuild,       # n'appelle pas --build
   [switch] $Stop,          # arrête les conteneurs (sans supprimer les volumes)
   [string[]] $ExtraFile = @(),  # fichiers Compose supplémentaires (ex. un overlay local non versionné)
@@ -49,6 +50,7 @@ if ($LocalDev) { $files += "docker-compose.local-dev.yml" }
 $files += $ExtraFile
 foreach ($f in $files) { if (-not (Test-Path $f)) { Fail "Fichier Compose introuvable : $f" } }
 $composeArgs = @(); foreach ($f in $files) { $composeArgs += @("-f", $f) }
+if ($DevFrontend) { $composeArgs += @("--profile", "dev") }
 
 if ($Stop) {
   Info "Arrêt des conteneurs (volumes conservés)…"
@@ -137,5 +139,6 @@ do {
 
 if (-not $ready) { Fail "délai dépassé. Diagnostic : docker compose $($composeArgs -join ' ') ps" }
 Write-Host ""
-Write-Host "AgentShield AI est prêt : http://localhost:3000 (Workspace : /workspace)." -ForegroundColor Green
+$url = if ($DevFrontend) { "http://localhost:5173" } else { "http://localhost:3000" }
+Write-Host "AgentShield AI est prêt : $url (Workspace : /workspace)." -ForegroundColor Green
 Write-Host "Arrêt sans perte de données : .\scripts\start-agentshield.ps1 -Mode $Mode -Stop"
