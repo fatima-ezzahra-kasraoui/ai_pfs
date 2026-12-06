@@ -26,12 +26,18 @@ export function ChatComposer({ disabled, sending, onSend }: Props) {
     el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
   }, [draft]);
 
+  const busy = useRef(false); // verrou synchrone contre le double clic / la double touche Entrée
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     const text = draft.trim();
-    if (!text || disabled || sending) return;
+    if (!text || disabled || sending || busy.current) return;
+    busy.current = true;
     setDraft("");
-    if (!(await onSend(text))) setDraft((current) => current || text); // échec : le message n'est pas perdu
+    try {
+      if (!(await onSend(text))) setDraft((current) => current || text); // échec : le message n'est pas perdu
+    } finally {
+      busy.current = false;
+    }
   }
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -56,7 +62,7 @@ export function ChatComposer({ disabled, sending, onSend }: Props) {
           </button>
         </div>
       </form>
-      <p className="ws-footnote">Réponses rendues en Markdown sécurisé : le HTML brut n'est jamais interprété. Les actions exigeant une confirmation sont refusées tant que la reprise sécurisée n'est pas disponible. Ne saisissez aucun secret réel.</p>
+      <p className="ws-footnote">Réponses rendues en Markdown sécurisé : le HTML brut n'est jamais interprété. Toute action sensible (envoi, partage, modification) est suspendue jusqu'à sa validation dans l'Approval Center. Ne saisissez aucun secret réel.</p>
     </footer>
   );
 }

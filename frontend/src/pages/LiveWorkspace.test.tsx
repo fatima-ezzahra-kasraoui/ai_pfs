@@ -150,4 +150,89 @@ describe("AI Agent Workspace", () => {
     expect(container.querySelector(".as-shell")).toHaveClass("as-full");
     expect(container.querySelector(".ws-messages")?.contains(container.querySelector(".ws-composer"))).toBe(false);
   });
+
+  // ---- Non-régression : message dupliqué / double exécution -------------------------------------------
+  const slowPost = (body: () => unknown) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const original = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if ((init?.method ?? "GET") === "POST" && String(input).endsWith("/c1/runs")) {
+        void (original as typeof fetch)(input, init); // enregistre l'appel dans le mock (api.calls)
+        await gate;
+        return new Response(JSON.stringify(body()), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return (original as typeof fetch)(input, init);
+    });
+    return () => release();
+  };
+
+  it("un double clic et deux Entrée rapides ne créent qu'une seule exécution", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/workspace", base({ [`POST ${BASE}/c1/runs`]: { body: { ...EMAIL_RUN, id: "r9", message: "Bonjour" } } }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    const release = slowPost(() => ({ ...EMAIL_RUN, id: String((api.calls.find((c) => c.method === "POST")?.body as { requestId: string }).requestId), message: "Bonjour" }));
+    await user.type(box, "Bonjour");
+    const form = box.closest("form")!;
+    act(() => {
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      form.requestSubmit();
+    });
+    await waitFor(() => expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Envoyer le message" })).toBeDisabled();
+    await act(async () => { release(); await Promise.resolve(); });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("le tour optimiste et la ligne RUNNING relue du backend ne forment qu'un seul message et un seul loader", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let requestId = "";
+    const routes = base({
+      [`GET ${BASE}/c1/runs`]: () => ({ body: requestId ? [EMAIL_RUN, { id: requestId, status: "RUNNING", message: "Analyse", result: null }] : [EMAIL_RUN] }),
+    });
+    const { api } = renderApp("/workspace", routes);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    const release = slowPost(() => ({ ...EMAIL_RUN, id: requestId, message: "Analyse" }));
+    await user.type(box, "Analyse{Enter}");
+    await waitFor(() => expect(api.calls.some((c) => c.method === "POST")).toBe(true));
+    requestId = (api.calls.find((c) => c.method === "POST")!.body as { requestId: string }).requestId;
+    await act(async () => { vi.advanceTimersByTime(5100); });
+    await waitFor(() => expect(api.calls.filter((c) => c.method === "GET" && c.url.endsWith("/c1/runs")).length).toBeGreaterThanOrEqual(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getAllByText("Analyse")).toHaveLength(1);
+    expect(screen.getAllByText(/Exécution en cours/)).toHaveLength(1);
+    await act(async () => { release(); await Promise.resolve(); });
+    await waitFor(() => expect(screen.queryByText(/Exécution en cours/)).not.toBeInTheDocument());
+    expect(screen.getAllByText("Analyse")).toHaveLength(1);
+  });
+
+  it("un relevé tardif ne fait pas réapparaître le loader d'un tour terminé, et l'on peut renvoyer le même message", async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    const { api } = renderApp("/workspace", base({
+      [`POST ${BASE}/c1/runs`]: () => ({ body: { ...EMAIL_RUN, id: `done-${++posts}`, message: "Bonjour" } }),
+    }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await user.type(box, "Bonjour{Enter}");
+    await waitFor(() => expect(screen.getAllByText("Bonjour")).toHaveLength(1));
+    await user.type(box, "Bonjour{Enter}");
+    await waitFor(() => expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    const ids = api.calls.filter((c) => c.method === "POST").map((c) => (c.body as { requestId: string }).requestId);
+    expect(new Set(ids).size).toBe(2); // renvoi volontaire = nouvelle clé d'idempotence
+    await waitFor(() => expect(screen.getAllByText("Bonjour")).toHaveLength(2));
+    expect(screen.queryByText(/Exécution en cours/)).not.toBeInTheDocument();
+  });
+
+  it("409 : explique qu'une exécution est déjà en cours, sans créer de second tour", async () => {
+    const user = userEvent.setup();
+    renderApp("/workspace", base({ [`POST ${BASE}/c1/runs`]: { status: 409 } }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await user.type(box, "Encore{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/déjà en cours/);
+    expect(screen.queryByText(/Exécution en cours/)).not.toBeInTheDocument();
+  });
 });
+
