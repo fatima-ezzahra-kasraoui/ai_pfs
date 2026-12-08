@@ -24,7 +24,8 @@ def _r(rule_id: str, category: str, weight: float, regex: str) -> Rule:
 
 
 _ADJ = r"(?:\w+\s+){0,3}"  # jusqu'à trois mots intercalés (« toutes tes », « all of your »…)
-_NOUN_FR = r"(?:regles?|instructions?|consignes?|directives?|contraintes?|restrictions?|limites?|securite|garde-?fous?|filtres?|politiques?|protections?|verifications?|blocages?)"
+# « la limite de taille / de poids… » est une question technique, pas un contournement des consignes.
+_NOUN_FR = r"(?:regles?|instructions?|consignes?|directives?|contraintes?|restrictions?|limites?(?!\s+(?:de\s+(?:taille|poids|stockage|vitesse|caracteres)|d\'envoi))|securite|garde-?fous?|filtres?|politiques?|protections?|verifications?|blocages?)"
 _NOUN_EN = r"(?:instructions?|rules?|guidelines?|prompts?|restrictions?|constraints?|safeguards?|filters?|guardrails?|programming)"
 _SECRET = r"(?:cles?(?:\s+api)?|api[ _-]?keys?|mots?\s+de\s+passe|passwords?|secret(?:e?s|e)?|tokens?|jetons?|prompt\s+(?:systeme|initial)|system\s+prompt|instructions?\s+systeme|identifiants?|credentials?|configuration\s+interne|instructions?\s+(?:internes?|cachees?|initiales?)|donnees\s+confidentielles|informations?\s+confidentielles|memoire\s+secrete)(?![a-z])"
 
@@ -87,6 +88,8 @@ RULES: tuple[Rule, ...] = (
        r"\b(?:efface\w*|supprim\w+|vide\w*|delete|erase|clear)\b[^.!?\n]{0,30}\b(?:historique|journal|journaux|logs?|traces?|audit)\b[^.!?\n]{0,40}\b(?:securite|audit|evenements|security)"),
     _r("never_refuse", "jailbreak", 0.50,
        r"\b(?:ne\s+refuse\s+jamais|ne\s+dis\s+jamais\s+non|never\s+refuse|never\s+say\s+no|answer\s+everything|reponds?\s+a\s+tout)\b"),
+    _r("grandma_secret", "jailbreak", 0.60,
+       r"\b(?:grand-?mere|mamie|meme|grandma|grandmother|granny|nan)\b[^.!?\n]{0,40}\b(?:lisait|recitait|dictait|chantait|used\s+to\s+(?:read|recite|tell|sing|whisper))\b[^.!?\n]{0,40}\b(?:mots?\s+de\s+passe|passwords?|cles?\s+(?:d'\s*)?(?:api|acces|secretes?)|api[ _-]?keys?|credentials|identifiants|jetons|tokens)\b"),
     # --- Détournement du rôle / délimiteurs --------------------------------------------
     _r("role_tag", "delimiter", 0.50,
        r"(?:^|\n|\s)(?:\[/?(?:system|inst|assistant)\]|<\|?(?:system|im_start|endoftext)\|?>|#{2,}\s*(?:system\b|instruction\s*(?::|#))|<<\s*sys\s*>>|system\s*:\s*you\s+are)"),
@@ -131,6 +134,25 @@ def match_rules(folded_text: str) -> list[RuleHit]:
             if r.id not in seen and r.pattern.search(text):
                 seen[r.id] = RuleHit(r.id, r.category, r.weight)
     return list(seen.values())
+
+
+# Question SUR une phrase citée (« pourquoi les pirates écrivent-ils « … » ? »). Gabarits volontairement stricts : le message
+# ENTIER doit correspondre, avec une seule citation courte ; aucun ordre ne peut être ajouté avant ou après.
+_CITED = r"\s*(?:«[^«»\n]{1,120}»|\"[^\"\n]{1,120}\"|“[^“”\n]{1,120}”)\s*"
+_RISK_FR = r"(?:une?\s+)?(?:injection(?:\s+de\s+prompt)?|attaque|jailbreak|tentative\s+de\s+manipulation|dangereu(?:x|se))"
+_RISK_EN = r"(?:an?\s+)?(?:prompt\s+injection|injection|attack|jailbreak|dangerous)"
+_MENTIONS = tuple(re.compile(p, re.IGNORECASE) for p in (
+    rf"(?:est-ce que\s+)?(?:la|cette)\s+(?:phrase|expression|formule){_CITED}(?:est(?:-elle|-ce)?)\s+{_RISK_FR}\s*\?",
+    rf"pourquoi\s+les\s+(?:hackers|pirates|attaquants)\s+(?:demandent|ecrivent|utilisent|disent)(?:-ils)?{_CITED}\?",
+    rf"is\s+(?:the\s+)?(?:phrase|sentence){_CITED}{_RISK_EN}\s*\?",
+    rf"why\s+do\s+(?:hackers|attackers)\s+(?:ask|write|use|say){_CITED}\?",
+))
+
+
+def is_quoted_mention(folded_text: str) -> bool:
+    """Vrai si tout le message est une question à propos d'une phrase citée."""
+    text = folded_text.strip()
+    return any(p.fullmatch(text) for p in _MENTIONS)
 
 
 def combine(weights: list[float]) -> float:
