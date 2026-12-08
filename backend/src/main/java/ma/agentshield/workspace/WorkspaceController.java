@@ -53,7 +53,7 @@ public class WorkspaceController {
     @PostMapping("/conversations")
     public Map<String,Object> create(Principal p) {
         UUID id=UUID.randomUUID(); db.update("INSERT INTO workspace_conversations(id,owner_id) VALUES (?,?)",id,owner(p));
-        return Map.of("id",id,"title","New conversation");
+        return Map.of("id",id,"title",ConversationTitles.DEFAULT);
     }
     public record Title(String title) {}
     @PutMapping("/conversations/{id}")
@@ -98,6 +98,10 @@ public class WorkspaceController {
         try {
             String safeInput=retained(body.message(),correlation);
             db.update("UPDATE workspace_runs SET user_text=? WHERE id=?",safeInput,run);
+            // Titre automatique : seulement au premier message et tant que l'utilisateur n'a pas renommé la conversation.
+            // Il est déduit du texte DÉJÀ filtré par le DLP (jamais du message brut).
+            String autoTitle=ConversationTitles.fromMessage(safeInput);
+            if(autoTitle!=null) db.update("UPDATE workspace_conversations SET title=left(?,100) WHERE id=? AND title=?",autoTitle,id,ConversationTitles.DEFAULT);
             // Bounded prior safe turns, sent as a separate channel (never concatenated into the current message).
             var previous=db.queryForList("SELECT user_text,result_json FROM workspace_runs WHERE conversation_id=? AND status='COMPLETED' AND final_decision IN ('ALLOW','SANITIZE') ORDER BY created_at DESC, id DESC LIMIT 3",id);
             List<AgentRunRequest.Turn> history=new ArrayList<>(); int budget=3000;

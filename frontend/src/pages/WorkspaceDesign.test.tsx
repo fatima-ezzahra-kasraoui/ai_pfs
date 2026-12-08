@@ -116,3 +116,21 @@ describe("Nouvelle interface du chat", () => {
     expect(screen.getByRole("complementary", { name: "Security Inspector" })).toHaveClass("is-open");
   });
 });
+
+describe("Titre automatique des conversations", () => {
+  it("affiche « Nouvelle conversation » puis le titre généré par le backend après le premier message", async () => {
+    const user = userEvent.setup();
+    let title = "New conversation";
+    const { api } = renderApp("/workspace", {
+      "GET /api/system/services": { body: { services: [] } },
+      [`GET ${BASE}`]: () => ({ body: [{ id: "c1", title, createdAt: new Date().toISOString() }] }),
+      [`GET ${BASE}/c1/runs`]: { body: [] },
+      [`POST ${BASE}/c1/runs`]: () => { title = "Répondre à l'email de Julie Martin"; return { body: { ...READ_RUN, id: "r5" } }; },
+    });
+    const list = await screen.findByRole("complementary", { name: "Conversations" });
+    expect(await within(list).findByText("Nouvelle conversation", { selector: ".ws-conv-title" })).toBeInTheDocument();
+    await user.type(await screen.findByRole("textbox", { name: "Message" }), "Bonjour, peux-tu répondre à l'email de Julie Martin ?{Enter}");
+    expect(await within(list).findByText("Répondre à l'email de Julie Martin")).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.method === "GET" && c.url === BASE).length).toBeGreaterThanOrEqual(2);
+  });
+});
