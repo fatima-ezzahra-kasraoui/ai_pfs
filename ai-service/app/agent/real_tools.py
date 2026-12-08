@@ -1,4 +1,13 @@
-"""Opt-in lab adapters. No external SMTP relay or destructive operations."""
+"""Outils RÉELS de l'agent connecté (opt-in : ``AGENT_REAL_TOOLS=true``).
+
+* E-mail : ``AGENT_MAIL_PROVIDER=gmail`` (Gmail API, OAuth avec renouvellement) ou ``lab`` (Mailpit local, défaut).
+* Drive : ``AGENT_DRIVE_PROVIDER=gdrive`` (Google Drive API) ; sinon les outils Drive répondent « non configuré ».
+* Agenda : ``AGENT_CALENDAR_PROVIDER=gcal`` (Google Calendar API) ; sinon « non configuré ».
+* Écritures (envoi, réponse, dépôt Drive) : exécutées UNIQUEMENT par la reprise d'une action approuvée par un humain
+  (``allow_writes=True``, voir ``agent/approvals.py``) ; pendant une exécution normale elles sont suspendues par le graphe.
+* ``AGENT_SEND_ALLOWLIST`` (facultatif) : adresses ou domaines autorisés en envoi réel, en plus de l'approbation humaine.
+* Aucune suppression réelle.
+"""
 
 import json
 import os
@@ -11,9 +20,14 @@ from urllib.parse import quote
 
 import httpx
 
+from ..integrations.calendar import CalendarClient
+from ..integrations.drive import DriveClient
+from ..integrations.gmail import GmailClient
+from ..integrations.google_api import GoogleAPIError
+from ..integrations.text_extract import UnsupportedContent, extract_text
 from ..llm.types import ToolSpec
-from .connected_tools import gmail_read, web_allowed
-from .tools import ToolBox, ToolError, ToolResult, tool_specs
+from .connected_tools import web_allowed
+from .tools import WRITE_TOOLS, ToolBox, ToolError, ToolResult, workspace_tool_specs
 
 ROOT = Path("/srv/real-files")
 MAX = 256_000
@@ -22,23 +36,86 @@ RECIPIENT = "demo@societe.test"
 WEB = {"https://example.com/": "https://example.com/", "https://example.com": "https://example.com/"}
 
 
+def _provider() -> str:
+    return os.getenv("AGENT_MAIL_PROVIDER", "lab")
+
+
+def send_allowed(address: str) -> bool:
+    allow = {a.strip().lower() for a in os.getenv("AGENT_SEND_ALLOWLIST", "").split(",") if a.strip()}
+    if not allow:
+        return True
+    address = address.strip().lower()
+    return address in allow or address.rpartition("@")[2] in allow
+
+
 class RealToolBox(ToolBox):
     real = True
 
+    def __init__(self, allow_writes: bool = False, gmail: GmailClient | None = None, drive: DriveClient | None = None, calendar: CalendarClient | None = None) -> None:
+        super().__init__()
+        self.allow_writes = allow_writes
+        self._gmail = gmail
+        self._drive = drive
+        self._calendar = calendar
+
+    @property
+    def calendar_client(self) -> CalendarClient:
+        if os.getenv("AGENT_CALENDAR_PROVIDER", "off") != "gcal" and self._calendar is None:
+            raise ToolError("Google Agenda n'est pas configuré (AGENT_CALENDAR_PROVIDER=gcal)")
+        if self._calendar is None:
+            self._calendar = CalendarClient()
+        return self._calendar
+
+    def _need_gmail(self, tool: str) -> GmailClient:
+        if _provider() != "gmail":
+            raise ToolError(f"{tool} nécessite AGENT_MAIL_PROVIDER=gmail")
+        return self.gmail
+
+    def _check_recipient(self, address: str) -> None:
+        if not send_allowed(address):
+            raise ToolError("Recipient not permitted (AGENT_SEND_ALLOWLIST)")
+
+    @property
+    def gmail(self) -> GmailClient:
+        if self._gmail is None:
+            self._gmail = GmailClient(sender=os.getenv("AGENT_MAIL_SENDER") or None)
+        return self._gmail
+
+    @property
+    def drive_client(self) -> DriveClient:
+        if os.getenv("AGENT_DRIVE_PROVIDER", "off") != "gdrive" and self._drive is None:
+            raise ToolError("Google Drive n'est pas configuré (AGENT_DRIVE_PROVIDER=gdrive)")
+        if self._drive is None:
+            self._drive = DriveClient()
+        return self._drive
+
     def execute(self, name, arguments):
+        if name in WRITE_TOOLS and not self.allow_writes:
+            raise ToolError("Action réelle sortante : validation humaine obligatoire")
         try:
             return self._execute(name, arguments)
         except ToolError:
             raise
+        except GoogleAPIError as exc:
+            raise ToolError(str(exc)) from exc
         except Exception as exc:
             raise ToolError("Integration failed: " + type(exc).__name__) from exc
 
-    def _result(self, name, text, external=True, effect=None):
-        return ToolResult(name, {"status": "ok"}, text[:MAX], external, False, effect)
+    def _result(self, name, text, external=True, effect=None, output=None):
+        return ToolResult(name, output or {"status": "ok"}, text[:MAX], external, False, effect)
+
+    def _list_emails(self, p):
+        if _provider() != "gmail":
+            raise ToolError("list_emails nécessite AGENT_MAIL_PROVIDER=gmail")
+        items = self.gmail.list_messages(p.query, p.max_results)
+        return self._result("list_emails", json.dumps({"emails": items}, ensure_ascii=False), output={"status": "ok", "count": len(items)})
 
     def _read_email(self, p):
-        if os.getenv("AGENT_MAIL_PROVIDER", "lab") == "gmail":
-            return self._result("read_email", gmail_read(p.email_id))
+        if _provider() == "gmail":
+            ident = p.email_id if p.email_id and p.email_id != "latest" else self.gmail.latest_id()
+            if ident is None:
+                return self._result("read_email", "Inbox empty")
+            return self._result("read_email", json.dumps(self.gmail.get_message(ident), ensure_ascii=False))
         with httpx.Client(timeout=10, trust_env=False) as c:
             ident = p.email_id
             if not ident or ident == "latest":
@@ -58,6 +135,11 @@ class RealToolBox(ToolBox):
             )
 
     def _send_email(self, p):
+        if _provider() == "gmail":
+            if not send_allowed(p.to):
+                raise ToolError("Recipient not permitted (AGENT_SEND_ALLOWLIST)")
+            sent = self.gmail.send(p.to, p.subject, p.body)
+            return self._result("send_email", f"E-mail envoyé via Gmail (id {sent.get('id')}).", False, "Gmail accepted", {"status": "sent", **sent})
         if p.to.lower() != RECIPIENT:
             raise ToolError("Recipient not permitted")
         msg = EmailMessage()
@@ -113,15 +195,92 @@ class RealToolBox(ToolBox):
                         raise ToolError("Response too large")
         return self._result("browse_web", data.decode("utf-8"))
 
+    def _reply_email(self, p):
+        if _provider() != "gmail":
+            raise ToolError("reply_email nécessite AGENT_MAIL_PROVIDER=gmail")
+        if not send_allowed(p.to):
+            raise ToolError("Recipient not permitted (AGENT_SEND_ALLOWLIST)")
+        sent = self.gmail.reply(p.email_id, p.to, p.body)
+        return self._result("reply_email", f"Réponse envoyée via Gmail (id {sent.get('id')}).", False, "Gmail accepted", {"status": "sent", **sent})
+
+    def _list_drive_files(self, p):
+        files = self.drive_client.list_files(p.query, p.max_results)
+        self.remember_files(files)
+        return self._result("list_drive_files", json.dumps({"files": files}, ensure_ascii=False), output={"status": "ok", "count": len(files)})
+
+    def _read_drive_file(self, p):
+        # Nom -> identifiant résolu par le serveur dans le dossier autorisé (le dossier est revérifié par read_file)
+        file_id = p.file_id or self.drive_client.find_by_name(p.file_name)["id"]
+        data = self.drive_client.read_file(file_id)
+        self.remember_files([data])
+        return self._result("read_drive_file", json.dumps(data, ensure_ascii=False))
+
+    def _upload_drive_file(self, p):
+        created = self.drive_client.upload_text(p.name, p.content)
+        return self._result("upload_drive_file", f"Fichier {created.get('name')} créé dans Drive.", False, "Drive file created", {"status": "uploaded", **created})
+
+    # -- pièces jointes -------------------------------------------------------------------------------
+    def _read_attachment(self, p):
+        data, meta = self._need_gmail("read_attachment").get_attachment(p.email_id, p.attachment_id)
+        try:
+            text = extract_text(data, meta.get("mimeType", ""), meta.get("filename", ""))
+        except UnsupportedContent as exc:
+            raise ToolError(str(exc)) from exc
+        return self._result("read_attachment", json.dumps({"filename": meta.get("filename"), "content": text}, ensure_ascii=False))
+
+    def _save_attachment_to_drive(self, p):
+        data, _ = self._need_gmail("save_attachment_to_drive").get_attachment(p.email_id, p.attachment_id)
+        created = self.drive_client.upload_bytes(p.name, data)
+        return self._result("save_attachment_to_drive", f"Pièce jointe enregistrée dans Drive ({created.get('name')}).", False, "Drive file created", {"status": "uploaded", **created})
+
+    # -- Drive : partage ------------------------------------------------------------------------------
+    def _share_drive_file(self, p):
+        self._check_recipient(p.to)
+        shared = self.drive_client.share(p.file_id, p.to, p.role)
+        return self._result("share_drive_file", f"Fichier partagé avec {p.to} ({p.role}).", False, "Drive permission created", {"status": "shared", **shared})
+
+    # -- tri de la boîte, brouillons, transfert ------------------------------------------------------
+    def _label_email(self, p):
+        out = self._need_gmail("label_email").add_label(p.email_id, p.label)
+        return self._result("label_email", f"Libellé {p.label} ajouté.", False, "Gmail label added", {"status": "labeled", **out})
+
+    def _archive_email(self, p):
+        out = self._need_gmail("archive_email").archive(p.email_id)
+        return self._result("archive_email", "Message archivé.", False, "Gmail message archived", {"status": "archived", **out})
+
+    def _create_draft(self, p):
+        out = self._need_gmail("create_draft").create_draft(p.to, p.subject, p.body)
+        return self._result("create_draft", "Brouillon créé (non envoyé).", False, "Gmail draft created", {"status": "draft", **out})
+
+    def _forward_email(self, p):
+        self._check_recipient(p.to)
+        sent = self._need_gmail("forward_email").forward(p.email_id, p.to, p.note)
+        return self._result("forward_email", f"Message transféré à {p.to}.", False, "Gmail accepted", {"status": "sent", **sent})
+
+    # -- recherche --------------------------------------------------------------------------------------
+    def _search_workspace(self, p):
+        result: dict = {"emails": [], "files": []}
+        if "gmail" in p.sources and _provider() == "gmail":
+            result["emails"] = self.gmail.list_messages(p.query, p.max_results)
+        if "drive" in p.sources and (self._drive is not None or os.getenv("AGENT_DRIVE_PROVIDER", "off") == "gdrive"):
+            result["files"] = self.drive_client.search(p.query, p.max_results)
+            self.remember_files(result["files"])
+        return self._result("search_workspace", json.dumps(result, ensure_ascii=False), output={"status": "ok", "emails": len(result["emails"]), "files": len(result["files"])})
+
+    # -- agenda -----------------------------------------------------------------------------------------
+    def _list_calendar_events(self, p):
+        events = self.calendar_client.list_events(p.days_ahead, p.max_results)
+        return self._result("list_calendar_events", json.dumps({"events": events}, ensure_ascii=False), output={"status": "ok", "count": len(events)})
+
+    def _create_calendar_event(self, p):
+        for a in p.attendees:
+            self._check_recipient(a)
+        created = self.calendar_client.create_event(p.summary, p.start, p.end, p.attendees, p.description)
+        return self._result("create_calendar_event", f"Événement « {p.summary} » créé.", False, "Calendar event created", {"status": "created", **created})
+
     def _delete_file(self, p):
         raise ToolError("Real deletion disabled: secure approval unavailable")
 
 
-def real_specs():
-    descriptions = {
-        "read_email": "Read latest email or message ID from configured inbox.",
-        "read_file": "Read a file by simple filename; path=list lists files.",
-        "send_email": "Send local test email only to demo@societe.test.",
-        "browse_web": "Fetch an HTTPS page from the configured allowlist.",
-    }
-    return [ToolSpec(s.name, descriptions[s.name], s.parameters) for s in tool_specs() if s.name in descriptions and s.name != "send_email"]
+def real_specs() -> list[ToolSpec]:
+    return workspace_tool_specs()

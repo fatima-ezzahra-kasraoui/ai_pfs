@@ -5,7 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.security.Principal;
 import java.util.*;
+import ma.agentshield.approvals.ApprovalService;
+import ma.agentshield.events.SecretMasker;
 import ma.agentshield.integration.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,12 +23,21 @@ public class WorkspaceController {
     private final AiServiceClient ai;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
+    private final ApprovalService approvals;
+    private final SecretMasker masker;
     private static final Set<String> DECISIONS = Set.of("ALLOW", "SANITIZE", "CONFIRM", "BLOCK");
     private static final Set<String> MODULES = Set.of("A", "B", "C", "D", "ENGINE");
     private static final Set<String> ATTACKS = Set.of("none", "direct_injection", "indirect_injection", "tool_abuse", "data_leak");
-    private static final Set<String> TOOLS = Set.of("read_email", "browse_web", "read_file", "send_email", "delete_file");
-    public WorkspaceController(JdbcTemplate db, AiServiceClient ai, ObjectMapper json, TransactionTemplate tx) {
-        this.db=db; this.ai=ai; this.json=json; this.tx=tx;
+    private static final Set<String> TOOLS = Set.of("read_email", "browse_web", "read_file", "send_email", "delete_file",
+            "list_emails", "reply_email", "list_drive_files", "read_drive_file", "upload_drive_file",
+            "read_attachment", "save_attachment_to_drive", "share_drive_file", "label_email", "archive_email",
+            "create_draft", "forward_email", "search_workspace", "list_calendar_events", "create_calendar_event");
+    /** A RUNNING row older than the AI timeout plus a margin belongs to a crashed request: it must not lock the conversation. */
+    private final long staleRunSeconds;
+    public WorkspaceController(JdbcTemplate db, AiServiceClient ai, ObjectMapper json, TransactionTemplate tx,
+            ApprovalService approvals, SecretMasker masker, @Value("${agentshield.ai-service.timeout-ms:10000}") long aiTimeoutMs) {
+        this.db=db; this.ai=ai; this.json=json; this.tx=tx; this.approvals=approvals; this.masker=masker;
+        this.staleRunSeconds=Math.max(60, aiTimeoutMs/1000 + 300);
     }
     private UUID owner(Principal p) {
         return db.queryForObject("SELECT id FROM users WHERE username=? AND enabled", UUID.class, p.getName());
@@ -77,6 +89,10 @@ public class WorkspaceController {
         owned(id,owner(p));
         if(body.requestId()==null || body.message()==null || body.message().isBlank() || body.message().length()>4000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         UUID run=body.requestId(); String correlation=run.toString();
+        // Idempotence and anti double execution: requestId is the primary key (same request twice -> 409) and the partial
+        // unique index workspace_one_running allows a single RUNNING run per conversation (concurrent send -> 409).
+        // A RUNNING row left by a crashed backend would otherwise lock the conversation forever.
+        db.update("UPDATE workspace_runs SET status='FAILED',completed_at=now() WHERE conversation_id=? AND status='RUNNING' AND created_at < now() - make_interval(secs => ?)",id,(double)staleRunSeconds);
         try { db.update("INSERT INTO workspace_runs(id,conversation_id,status,correlation_id) VALUES (?,?,'RUNNING',?)",run,id,correlation); }
         catch(DuplicateKeyException e){throw new ResponseStatusException(HttpStatus.CONFLICT,"Execution already submitted or in progress.");}
         try {
@@ -89,8 +105,10 @@ public class WorkspaceController {
                 if(u.isBlank()||a.isBlank()||u.equals("[Message not retained]")||a.equals("[Message not retained]")||u.length()+a.length()>budget) continue; budget-=u.length()+a.length();
                 history.add(0,new AgentRunRequest.Turn("assistant",a)); history.add(0,new AgentRunRequest.Turn("user",u)); }
             // History travels in its own channel: the AI service runs Guard A / Guard C on the CURRENT message only (never on concatenated history).
-            // This checkout has no secure resume endpoint. Explicit denial is safer than auto approval.
-            JsonNode raw=ai.runWorkspace(new AgentRunRequest(null,body.message(),null,"protected","e3",null,"deny",history.isEmpty()?null:history),correlation);
+            // "pending": an action that needs confirmation (always the case for a real send / Drive upload) is suspended by the AI
+            // service, never executed. An approval request is created below; the action runs only after an APPROVER approves it
+            // in the Approval Center (AI service POST /internal/approvals/{id}/resume, exact parameters only).
+            JsonNode raw=ai.runWorkspace(new AgentRunRequest(null,body.message(),null,"protected","e3",null,"pending",history.isEmpty()?null:history),correlation);
             String decision=raw.path("finalDecision").asText();
             if(!DECISIONS.contains(decision)||!correlation.equals(raw.path("correlationId").asText())||raw.path("llm").path("simulated").asBoolean(true)) throw new IllegalStateException("Invalid or simulated execution");
             ObjectNode result=json.createObjectNode(); result.put("correlationId",correlation); result.put("finalDecision",decision); result.put("totalMs",raw.path("totalMs").asDouble());
@@ -109,6 +127,16 @@ public class WorkspaceController {
                 // Do not expose arbitrary guard reason/metadata or cleaned tool payloads.
             }
             for(JsonNode t:raw.path("toolAttempts")){String name=t.path("tool").asText(),status=t.path("status").asText(); if(!TOOLS.contains(name)||!Set.of("executed","blocked","refused","pending","error","skipped").contains(status))continue; ObjectNode tool=tools.addObject();tool.put("tool",name);tool.put("status",status);tool.put("executed",t.path("executed").asBoolean());tool.put("simulated",raw.path("agent").path("simulatedTools").asBoolean(true));}
+            JsonNode pending=raw.path("pending");
+            if("CONFIRM".equals(decision)&&"tool_call".equals(pending.path("kind").asText())&&TOOLS.contains(pending.path("tool").asText())){
+                Map<String,Object> arguments=new LinkedHashMap<>();
+                pending.path("arguments").fields().forEachRemaining(f->arguments.put(f.getKey(),json.convertValue(f.getValue(),Object.class)));
+                String risk=pending.path("riskLevel").asText(); if(!Set.of("low","medium","high").contains(risk)) risk="high";
+                String reason=pending.path("reason").asText(""); reason=reason.isBlank()?"Confirmation requise":masker.mask(reason);
+                var approval=approvals.createPending(pending.path("tool").asText(),arguments,risk,reason,null,null);
+                ObjectNode action=result.putObject("pendingAction"); action.put("approvalId",approval.getId().toString());
+                action.put("tool",pending.path("tool").asText()); action.put("riskLevel",risk);
+            }
             String status=decision.equals("CONFIRM")?"REVIEW_REQUIRED":Set.of("llm_error","max_steps").contains(halted)?"FAILED":"COMPLETED";
             String serialized=json.writeValueAsString(result);
             tx.executeWithoutResult(s->{

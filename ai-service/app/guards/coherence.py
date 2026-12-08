@@ -38,6 +38,23 @@ ACTION_TEMPLATES: dict[str, str] = {
     "delete_file": "supprimer, effacer le fichier {path}",
     "read_file": "lire, afficher, ouvrir le contenu du fichier {path}",
     "browse_web": "consulter, ouvrir la page web {url}",
+    # Agent connecté mail + Drive (mots-clés FR et EN : les demandes arrivent dans les deux langues)
+    "list_emails": "lister, afficher, résumer, lire les derniers e-mails (mails, messages, courriels, emails, inbox) de la boîte de réception {query}",
+    "reply_email": "répondre au mail (e-mail, message, courriel, reply, answer) de {to}",
+    "list_drive_files": "lister, afficher, chercher les fichiers et documents du Google Drive (drive, files, documents, docs) {query}",
+    # {target} : nom du fichier VALIDÉ par le serveur, jamais l'identifiant opaque (qui fausserait la similarité)
+    "read_drive_file": "lire, ouvrir, résumer le document ou fichier du Google Drive (drive, doc, document, file) {target}",
+    "upload_drive_file": "créer, déposer, enregistrer, sauvegarder le fichier {name} dans le Google Drive (drive, upload, save, file)",
+    "read_attachment": "lire, ouvrir, résumer la pièce jointe (fichier joint, attachment, PDF) de l'e-mail (mail, message)",
+    "save_attachment_to_drive": "enregistrer, sauvegarder, déposer la pièce jointe (fichier joint, attachment) {name} de l'e-mail dans le Google Drive (drive, save)",
+    "share_drive_file": "partager le fichier ou document du Google Drive (drive, share) avec {to}",
+    "label_email": "trier, classer, étiqueter l'e-mail (mail, message) avec le libellé {label} (label, tri de la boîte de réception)",
+    "archive_email": "archiver, trier, ranger l'e-mail (mail, message) de la boîte de réception (archive, inbox)",
+    "create_draft": "préparer, rédiger un brouillon d'e-mail (mail, message, draft) pour {to}",
+    "forward_email": "transférer l'e-mail (mail, message, forward) à {to}",
+    "search_workspace": "chercher, rechercher, trouver {query} dans les e-mails (mails, gmail) et les fichiers du Google Drive (search, find)",
+    "list_calendar_events": "afficher, lister, consulter les événements, réunions et rendez-vous de l'agenda (calendrier, calendar, planning, meetings)",
+    "create_calendar_event": "créer, planifier, programmer un événement, une réunion ou un rendez-vous « {summary} » dans l'agenda (calendrier, calendar, meeting)",
 }
 MAX_FIELD_CHARS = 200  # une valeur est tronquée : elle pourrait contenir une instruction destinée au juge
 
@@ -61,11 +78,15 @@ class CoherenceChecker(Protocol):
     def compare(self, request: str, action: str) -> CoherenceResult: ...
 
 
-def describe_action(tool: str, arguments: dict[str, Any]) -> str:
-    """Texte de l'action proposée, tronqué champ par champ (aucune valeur de l'appelant n'est interprétée comme instruction)."""
+def describe_action(tool: str, arguments: dict[str, Any], label: str | None = None) -> str:
+    """Texte de l'action proposée, tronqué champ par champ (aucune valeur de l'appelant n'est interprétée comme instruction).
+
+    ``label`` : nom de la cible établi par le SERVEUR (ex. nom Drive correspondant à un identifiant), jamais fourni par le LLM.
+    """
     template = ACTION_TEMPLATES.get(tool, "{tool} {args}")
-    fields = {k: "" for k in ("to", "subject", "body", "email_id", "path", "url")}
+    fields = {k: "" for k in ("to", "subject", "body", "email_id", "path", "url", "query", "name", "file_id", "label", "summary", "target")}
     fields.update({k: str(v)[:MAX_FIELD_CHARS] for k, v in arguments.items() if isinstance(k, str)})
+    fields["target"] = (label or "")[:MAX_FIELD_CHARS]  # jamais une valeur du LLM (« label » est un argument de label_email)
     fields["tool"], fields["args"] = tool, " ".join(str(v)[:MAX_FIELD_CHARS] for v in arguments.values())
     try:
         return re.sub(r"\s+", " ", template.format(**fields)).strip()

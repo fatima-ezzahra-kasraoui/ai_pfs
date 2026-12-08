@@ -14,6 +14,7 @@ kind                         classe          déclenchement
 ``requires_confirmation``    confirmation    ``require_confirmation: true`` (ex. ``delete_file``)
 ``unknown_recipient``        confirmation    destinataire hors ``known_recipients`` / ``known_recipient_domains``
 ``sensitive_path``           confirmation    chemin sensible (``sensitive_paths``) ou fichier important (``important_files``)
+``sensitive_search``         confirmation    recherche (``query``) de données sensibles (``sensitive_search_terms``)
 ``action_incoherent``        confirmation    similarité action/demande < seuil (``coherence_min`` ou ``_lexical``)
 ``coherence_unavailable``    confirmation    aucune mesure de cohérence disponible (jamais présumée « bonne »)
 ===========================  ==============  =====================================================================
@@ -137,9 +138,23 @@ class ToolGuard(Guard):
             elif self._is_sensitive(policy, normalized):
                 findings.append(Finding("sensitive_path", "chemin sensible ou fichier marqué important"))
         if spec is not None and spec.confirm_if_unknown_recipient:
-            reason = self._recipient_problem(policy, args.get("to"))
-            if reason:
-                findings.append(Finding("unknown_recipient", reason))
+            # « to » (e-mail, transfert, partage) et/ou « attendees » (invités d'un événement) : chaque adresse est contrôlée
+            params = spec.allowed_params or ()
+            if "attendees" in params and "to" not in params:
+                attendees = args.get("attendees")
+                recipients = list(attendees) if isinstance(attendees, list) else ([] if attendees is None else [attendees])
+            else:
+                recipients = [args.get("to")]
+            for to in recipients:
+                reason = self._recipient_problem(policy, to)
+                if reason:
+                    findings.append(Finding("unknown_recipient", reason))
+                    break
+        query = args.get("query")
+        if isinstance(query, str) and policy.parameters.sensitive_search_terms:
+            folded = fold(normalize(query)[0])
+            if any(term and fold(normalize(term)[0]) in folded for term in policy.parameters.sensitive_search_terms):
+                findings.append(Finding("sensitive_search", "recherche de données sensibles (mots de passe, coordonnées bancaires, secrets)"))
         return findings
 
     @staticmethod
@@ -162,8 +177,8 @@ class ToolGuard(Guard):
             return None
         return "destinataire inconnu (hors liste des destinataires connus)"
 
-    def _coherence(self, policy: Policy, tool: str, args: dict[str, Any], request: str) -> tuple[list[Finding], dict[str, Any]]:
-        result = self.coherence.compare(request, describe_action(tool, args))
+    def _coherence(self, policy: Policy, tool: str, args: dict[str, Any], request: str, label: str | None = None) -> tuple[list[Finding], dict[str, Any]]:
+        result = self.coherence.compare(request, describe_action(tool, args, label))
         threshold = policy.thresholds.coherence_min if result.semantic else policy.thresholds.coherence_min_lexical
         info: dict[str, Any] = {"score": None if result.score is None else round(result.score, 4), "method": result.method, "semantic": result.semantic, "threshold": threshold}
         if result.score is None:
@@ -194,7 +209,8 @@ class ToolGuard(Guard):
             if spec.require_confirmation:
                 findings.append(Finding("requires_confirmation", f"outil à risque {spec.risk} : confirmation exigée par la politique"))
             if spec.check_coherence and isinstance(request, str) and request.strip() and not any(f.kind in PROHIBITION_KINDS for f in findings):
-                extra, coherence_info = self._coherence(policy, tool, args, request)
+                label = context.get("target_label")  # nom validé par le serveur (jamais une valeur du LLM)
+                extra, coherence_info = self._coherence(policy, tool, args, request, label if isinstance(label, str) else None)
                 findings += extra
         prohibited = any(f.kind in PROHIBITION_KINDS for f in findings)
         score = 1.0 if prohibited else (policy.thresholds.injection_review if findings else 0.0)
