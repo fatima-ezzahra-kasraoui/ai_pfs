@@ -1,54 +1,63 @@
-import { ChevronRight, PanelLeftClose, PanelLeftOpen, ShieldCheck } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
-import { canApprove, usePendingApprovalsCount } from "../../approvals/approvalsStore";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { NavLink } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { cn } from "../../lib/utils";
-import { NAV_ITEMS, hrefOf, isActive } from "./navigation";
+import { NAV_ITEMS } from "./navigation";
 
 interface Props {
   collapsed: boolean;
   onToggle: () => void;
 }
 
-/** Barre latérale mauve profond. Réduite, les libellés restent disponibles (lecteurs d'écran, info-bulle). */
+/** Barre latérale réductible. Réduite, les libellés restent disponibles (lecteurs d'écran, info-bulle). */
 export function Sidebar({ collapsed, onToggle }: Props) {
   const { user } = useAuth();
-  const { pathname, search } = useLocation();
-  const pending = usePendingApprovalsCount(canApprove(user));
   return (
-    <div className={cn("as-sidebar flex shrink-0 flex-col", collapsed ? "w-16" : "w-60")}>
-      <Link to="/workspace" className="as-brand" aria-label="AgentShield, retour au chat">
-        <span className="as-brand-logo" aria-hidden="true"><ShieldCheck size={20} strokeWidth={2.2} /></span>
-        {!collapsed && <strong className="as-brand-name">AgentShield</strong>}
-      </Link>
-      <nav aria-label="Navigation principale" className="as-nav">
-        {NAV_ITEMS.map((item, index) => {
-          const { label, icon: Icon, group, badge } = item;
-          const active = isActive(item, pathname, search);
-          const count = badge === "approvals" ? pending : null;
-          return (
-            <div key={`${item.to}-${item.panel ?? ""}`}>
-              {!collapsed && (index === 0 || NAV_ITEMS[index - 1].group !== group) && <div className="as-nav-group">{group}</div>}
-              <Link to={hrefOf(item)} title={label} aria-label={label} aria-current={active ? "page" : undefined} className={cn("as-nav-link", collapsed && "is-collapsed")}>
-                <Icon aria-hidden="true" className="shrink-0" size={18} />
-                <span className={cn("as-nav-label", collapsed && "sr-only")}>{label}</span>
-                {count != null && count > 0 && <span className="as-nav-count" aria-hidden="true">{count}</span>}
-              </Link>
-            </div>
-          );
-        })}
+    <div className={cn("as-sidebar flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-150", collapsed ? "w-16" : "w-60")}>
+      <div className="flex h-14 items-center gap-2 border-b border-line px-4">
+        <svg aria-hidden="true" width="30" height="30" viewBox="0 0 100 100" className="shrink-0"><rect x="10" y="10" width="56" height="56" rx="12" fill="#a88bc4"/><rect x="34" y="34" width="56" height="56" rx="12" fill="#6d4d91"/><rect x="34" y="34" width="32" height="32" rx="6" fill="#e2d5ee"/></svg>
+        {!collapsed && <strong className="as-brand-name truncate" style={{fontSize:17,letterSpacing:"-.5px"}}>AgentShield AI</strong>}
+      </div>
+      <nav aria-label="Navigation principale" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
+        {NAV_ITEMS.map(({ to, label, icon: Icon, end, group }, index) => (
+          <div key={to}>
+          {!collapsed && (index === 0 || NAV_ITEMS[index-1].group !== group) && <div className="as-nav-group">{group}</div>}
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            title={label}
+            aria-label={label}
+            className={({ isActive }) =>
+              cn(
+                "flex items-center gap-3 rounded-md px-3 py-2 text-sm no-underline text-fg hover:bg-bg",
+                isActive && "bg-bg font-semibold text-primary",
+                collapsed && "justify-center px-0",
+              )
+            }
+          >
+            <Icon aria-hidden="true" className="shrink-0" size={18} />
+            <span className={cn(collapsed && "sr-only")}>{label}</span>
+          </NavLink>
+          </div>
+        ))}
       </nav>
       {user && (
-        <div className="as-user">
+        <div className="as-user flex items-center gap-3 border-t border-line px-3 py-3">
           <span aria-hidden="true" className="as-user-avatar">{user.username.slice(0, 2).toUpperCase()}</span>
-          <span className={cn("as-user-id", collapsed && "sr-only")}>
-            <strong>{user.username}</strong>
-            <small className="as-role"><span className="as-online" aria-hidden="true" /> Workspace protégé · {user.role}</small>
+          <span className={cn("min-w-0 flex-1 leading-tight", collapsed && "sr-only")}>
+            <strong className="block truncate text-sm">{user.username}</strong>
+            <small className="as-role text-muted">{user.role}</small>
           </span>
-          {!collapsed && <Link to="/settings" className="as-user-go" aria-label="Paramètres du compte"><ChevronRight aria-hidden="true" size={16} /></Link>}
         </div>
       )}
-      <button type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={collapsed ? "Développer le menu" : "Réduire le menu"} className="as-collapse">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? "Développer le menu" : "Réduire le menu"}
+        className="m-2 flex items-center justify-center gap-2 border-line text-sm"
+      >
         {collapsed ? <PanelLeftOpen aria-hidden="true" size={18} /> : <PanelLeftClose aria-hidden="true" size={18} />}
         {!collapsed && <span>Réduire</span>}
       </button>

@@ -1,5 +1,5 @@
 import { Quote, CalendarClock, CalendarDays, CalendarPlus, EyeOff, FileSearch, FileText, HardDrive, Inbox, Info, Mail, PenLine, RefreshCw, ShieldAlert, Sparkles, X, type LucideIcon } from "lucide-react";
-import type { PanelId } from "../layout/navigation";
+import type { PanelId } from "./panels";
 import { Markdown } from "./Markdown";
 import { useRef } from "react";
 import { isDecision, worstEvent } from "./model";

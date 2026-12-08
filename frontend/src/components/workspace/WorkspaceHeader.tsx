@@ -1,5 +1,5 @@
 import { Cpu, History, PanelRight, PanelRightClose, ScanSearch, ShieldCheck } from "lucide-react";
-import type { PanelId } from "../layout/navigation";
+import type { PanelId } from "./panels";
 import { useAsync } from "../../hooks";
 import { systemService } from "../../services/api";
 
@@ -25,7 +25,10 @@ export function WorkspaceHeader({ onToggleList, onToggleInspector, listOpen, ins
   return (
     <header className="ws-agent">
       <button type="button" className="ws-toggle ws-toggle-list" aria-label="Afficher les conversations" aria-pressed={listOpen} onClick={onToggleList}><History aria-hidden="true" size={17} /><span>Historique</span></button>
-      <h1 className="sr-only">Chat avec votre agent IA</h1>
+      <div className="ws-agent-id">
+        <h1>Assistant AgentShield</h1>
+        <p>E-mails, documents et agenda sous contrôle des quatre Guards</p>
+      </div>
       <ul className="ws-chips" aria-label="État de l'agent">
         <li className="ws-chip ws-chip-protect"><ShieldCheck aria-hidden="true" size={13} /> Protégé · E3</li>
         {ai?.model
@@ -35,7 +38,6 @@ export function WorkspaceHeader({ onToggleList, onToggleInspector, listOpen, ins
           <span className="ws-dot" aria-hidden="true" /> Service IA : {ai ? SERVICE_LABEL[ai.status] : state.status === "loading" ? "vérification…" : "indisponible"}
         </li>
       </ul>
-      <span className="ws-agent-spacer" />
       <button type="button" className="ws-toggle ws-toggle-inspector" aria-label="Afficher le Security Inspector" aria-pressed={inspectorOpen} onClick={onToggleInspector} title="Détails de sécurité"><ScanSearch aria-hidden="true" size={17} /></button>
       <button type="button" className="ws-toggle ws-toggle-panel" aria-label={panel ? "Fermer le panneau Emails, Drive, Agenda" : "Ouvrir le panneau Emails, Drive, Agenda"} aria-pressed={!!panel} onClick={onTogglePanel} title="Emails · Drive · Agenda">
         {panel ? <PanelRightClose aria-hidden="true" size={17} /> : <PanelRight aria-hidden="true" size={17} />}
