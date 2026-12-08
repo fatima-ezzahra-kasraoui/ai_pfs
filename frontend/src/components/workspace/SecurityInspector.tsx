@@ -1,4 +1,4 @@
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import { useState } from "react";
 import { DecisionSummary } from "./DecisionSummary";
 import { ExecutionTimeline } from "./ExecutionTimeline";
@@ -10,9 +10,10 @@ interface Props {
   run: Run | undefined;
   position: number;
   open: boolean;
+  onClose?: () => void;
 }
 
-export function SecurityInspector({ run, position, open }: Props) {
+export function SecurityInspector({ run, position, open, onClose }: Props) {
   const result = run?.result ?? null;
   const [copied, setCopied] = useState(false);
   async function copyId() {
@@ -29,6 +30,7 @@ export function SecurityInspector({ run, position, open }: Props) {
       <header className="ws-inspector-head">
         <h2>Security Inspector</h2>
         {result && <span className="ws-tag" title="Rang de l'exécution dans cette conversation">Exécution n°{position}</span>}
+        {onClose && <button type="button" className="ws-icon" onClick={onClose} aria-label="Fermer le Security Inspector"><X aria-hidden="true" size={17} /></button>}
       </header>
       {!result ? (
         <div className="ws-inspector-empty">

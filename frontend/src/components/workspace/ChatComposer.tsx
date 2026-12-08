@@ -14,12 +14,22 @@ interface Props {
   disabled: boolean;
   sending: boolean;
   onSend: (text: string) => Promise<boolean>;
+  /** Texte proposé par une action rapide (panneau droit, suggestions) : placé dans le champ, jamais envoyé seul. */
+  prefill?: { text: string; nonce: number } | null;
 }
 
 /** Composer : Entrée envoie, Maj+Entrée ajoute une ligne. Aucune pièce jointe : l'API ne les prend pas en charge. */
-export function ChatComposer({ disabled, sending, onSend }: Props) {
+export function ChatComposer({ disabled, sending, onSend, prefill }: Props) {
   const [draft, setDraft] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
+  const [seen, setSeen] = useState(0);
+  if (prefill && prefill.nonce !== seen) {
+    setSeen(prefill.nonce);
+    setDraft(prefill.text);
+  }
+  useEffect(() => {
+    if (prefill?.nonce) area.current?.focus();
+  }, [prefill?.nonce]);
   useEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -50,7 +60,7 @@ export function ChatComposer({ disabled, sending, onSend }: Props) {
   return (
     <footer className="ws-composer-zone">
       <form className="ws-composer" onSubmit={(e) => void submit(e)}>
-        <textarea ref={area} rows={1} aria-label="Message" placeholder="Écrivez à l'agent…" maxLength={MAX} disabled={disabled || sending} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} />
+        <textarea ref={area} rows={1} aria-label="Message" placeholder="Écrivez une demande à votre agent…" maxLength={MAX} disabled={disabled || sending} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} />
         <div className="ws-composer-bar">
           <select aria-label="Exemples de demandes" disabled={disabled || sending} value="" onChange={(e) => { setDraft(e.target.value); area.current?.focus(); }}>
             <option value="">Exemples de demandes</option>
