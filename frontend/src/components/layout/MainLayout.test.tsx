@@ -5,8 +5,8 @@ import { renderApp } from "../../test/utils";
 import { NAV_ITEMS } from "./navigation";
 
 describe("MainLayout", () => {
-  it("expose 12 entrées de navigation (4 vers le chat et ses panneaux)", () => {
-    expect(NAV_ITEMS).toHaveLength(12);
+  it("expose 9 routes protégées", () => {
+    expect(NAV_ITEMS).toHaveLength(9);
   });
 
   // Toutes les routes sont de vraies pages branchées sur l'API ; les anciennes pages « aperçu » statiques ont été retirées.
@@ -25,7 +25,7 @@ describe("MainLayout", () => {
     await user.click(toggle);
     const reopen = screen.getByRole("button", { name: "Développer le menu" });
     expect(reopen).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("link", { name: "Guards (Sécurité)" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Live Security Monitor" })).toBeInTheDocument();
   });
 
   it("le Header montre l'identité de la session", async () => {

@@ -319,3 +319,21 @@
 .ws-approval-guard > div { display: grid; gap: 6px; font-size: 12.5px; min-width: 0; }
 .ws-approval-guard .ws-link-btn { justify-self: start; }
 @media (max-width: 860px) { .ws-explain-grid { grid-template-columns: 1fr; } }
+
+/* Variables locales au Workspace : le thème global (barre latérale, en-tête, palette) reste celui de Houda. */
+.ws { --as-radius-card: 12px; --as-radius-btn: 8px; --as-lavender: #ede6fa; --as-neutral: #64748b; --as-ease: 200ms cubic-bezier(.2, .7, .2, 1);
+  --as-shadow: 0 1px 2px rgb(48 32 79 / .04), 0 8px 24px -12px rgb(48 32 79 / .14); }
+.ws-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 16px; border-radius: var(--as-radius-btn); font-weight: 600; font-size: 13px; }
+.ws-btn-primary { background: var(--primary); border: 1px solid var(--primary); color: var(--primary-text); }
+.ws-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.ws-btn-ghost { background: var(--surface); border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); color: var(--primary); }
+.ws-btn-ghost:hover:not(:disabled) { background: var(--as-lavender); }
+
+/* Bulles : vos messages à droite (mauve), l'agent à gauche (lavande) */
+.ws-turn { gap: 12px; }
+.ws-user { align-self: flex-end; width: auto; max-width: min(78%, 640px); flex-direction: row-reverse; gap: 10px; padding: 0; border: 0; background: transparent; }
+.ws-user p { padding: 10px 16px; background: var(--primary); color: var(--primary-text); border-radius: 18px 18px 4px 18px; box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--primary) 80%, transparent); }
+.ws-assistant { align-self: flex-start; max-width: min(88%, 760px); }
+.ws-assistant-body { background: #f3eefb; border: 1px solid #e6dcf6; border-radius: 4px 18px 18px 18px; box-shadow: none; }
+.ws-assistant-body .ws-checklist, .ws-assistant-body .ws-approval, .ws-assistant-body .ws-verdict { background: var(--surface); }
+:root[data-theme="dark"] .ws-assistant-body { background: color-mix(in srgb, var(--primary) 14%, var(--surface)); border-color: var(--border); }

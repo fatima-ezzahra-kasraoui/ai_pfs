@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { canApprove } from "../approvals/approvalsStore";
 import { useAuth } from "../auth/AuthContext";
-import { panelFrom, type PanelId } from "../components/layout/navigation";
+import { panelFrom, type PanelId } from "../components/workspace/panels";
 import { ChatComposer } from "../components/workspace/ChatComposer";
 import { ChatPanel } from "../components/workspace/ChatPanel";
 import { ConversationSidebar } from "../components/workspace/ConversationSidebar";
