@@ -1,6 +1,7 @@
-import { CalendarClock, CalendarDays, CalendarPlus, EyeOff, FileSearch, FileText, HardDrive, Inbox, Info, Mail, PenLine, RefreshCw, ShieldAlert, Sparkles, X, type LucideIcon } from "lucide-react";
+import { Quote, CalendarClock, CalendarDays, CalendarPlus, EyeOff, FileSearch, FileText, HardDrive, Inbox, Info, Mail, PenLine, RefreshCw, ShieldAlert, Sparkles, X, type LucideIcon } from "lucide-react";
 import type { PanelId } from "../layout/navigation";
 import { Markdown } from "./Markdown";
+import { useRef } from "react";
 import { isDecision, worstEvent } from "./model";
 import type { Run } from "./types";
 
@@ -67,15 +68,31 @@ interface Props {
   onClose: () => void;
   onSend: (text: string) => void;
   onPrefill: (text: string) => void;
+  /** Ajoute une référence (extrait sélectionné ou dernière lecture) au message en cours, sans l'envoyer. */
+  onReference: (text: string) => void;
 }
 
-export function RightPanel({ panel, runs, canSend, sending, onPanel, onClose, onSend, onPrefill }: Props) {
+const MAX_REF = 300;
+
+export function RightPanel({ panel, runs, canSend, sending, onPanel, onClose, onSend, onPrefill, onReference }: Props) {
+  const cardRef = useRef<HTMLElement>(null);
   const tab = TABS.find((t) => t.id === panel) ?? TABS[0];
   const last = [...runs].reverse().find((r) => r.result?.tools.some((t) => t.executed && tab.tools.includes(t.tool)));
   const result = last?.result;
   const b = result ? worstEvent(result.events.filter((e) => e.module === "B")) : undefined;
   const risk = b && isDecision(b.decision) ? RISK[b.decision] : undefined;
   const masked = result?.events.some((e) => e.module === "D" && e.decision === "SANITIZE");
+
+  /** Extrait sélectionné dans la carte (texte déjà contrôlé par les Guards), sinon la dernière lecture entière. */
+  function reference() {
+    const sel = window.getSelection?.();
+    const inCard = sel && !sel.isCollapsed && cardRef.current && sel.anchorNode && cardRef.current.contains(sel.anchorNode);
+    const picked = inCard ? sel.toString().replace(/\s+/g, " ").trim() : "";
+    const snippet = picked.length > MAX_REF ? `${picked.slice(0, MAX_REF)}…` : picked;
+    onReference(snippet
+      ? `[Référence ${tab.label} : « ${snippet} »] `
+      : `[Référence : ta dernière lecture ${tab.label.toLowerCase()} (« ${last?.message ?? ""} »)] `);
+  }
 
   return (
     <aside className="ws-panel" aria-label={`Panneau ${tab.label}`}>
@@ -100,7 +117,7 @@ export function RightPanel({ panel, runs, canSend, sending, onPanel, onClose, on
         <p className="ws-panel-info"><Info aria-hidden="true" size={14} /> AgentShield ne lit pas vos comptes directement : ce panneau montre ce que l'agent a lu, après contrôle des Guards.</p>
 
         {result ? (
-          <section className="ws-panel-card" aria-label="Dernière lecture de l'agent">
+          <section ref={cardRef} className="ws-panel-card" aria-label="Dernière lecture de l'agent">
             <header>
               <div>
                 <p className="ws-kicker">Dernière lecture de l'agent</p>
@@ -120,6 +137,14 @@ export function RightPanel({ panel, runs, canSend, sending, onPanel, onClose, on
               </div>
             )}
             {result.response ? <Markdown text={result.response} /> : <p className="ws-muted">Aucune réponse délivrée pour ce tour : voir la décision dans le chat.</p>}
+            {result.response && (
+              <div className="ws-ref">
+                <button type="button" className="ws-btn ws-btn-ghost" disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={reference}>
+                  <Quote aria-hidden="true" size={15} /> Référencer dans le message
+                </button>
+                <small>Sélectionnez un email ou un fichier dans la liste ci-dessus pour ne référencer que lui.</small>
+              </div>
+            )}
           </section>
         ) : (
           <div className="ws-panel-empty">

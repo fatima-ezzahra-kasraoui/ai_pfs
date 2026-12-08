@@ -273,3 +273,14 @@
 }
 @media (max-width: 1100px) { .as-header-sub { display: none; } }
 @media (max-width: 700px) { .as-guards-pill { padding: 0 10px; font-size: 0; gap: 0; } .as-guards-pill svg { width: 18px; height: 18px; } .as-logout { font-size: 0; gap: 0; } }
+
+/* Suggestions avec étiquette, référence, indicateur unique */
+.ws-suggestions button span, .ws-suggestion-link span { display: grid; gap: 1px; }
+.ws-suggestions small, .ws-suggestion-link small { font-size: 10.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--primary); }
+.ws-suggestion-link { display: flex; align-items: center; gap: 8px; padding: 10px 14px; min-height: 44px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; color: var(--text); text-decoration: none; font-weight: 500; }
+.ws-suggestion-link svg { color: var(--primary); flex: none; } .ws-suggestion-link:hover { border-color: #cbbbe9; background: #fbf9ff; }
+.ws-ref { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.ws-ref small { color: var(--muted); font-size: 11.5px; flex: 1; min-width: 180px; }
+.ws-composer-bar .ws-send { margin-left: auto; }
+.ws-working { padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--as-radius-card); flex-wrap: wrap; color: var(--text); }
+.ws-working svg { color: var(--primary); }

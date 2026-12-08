@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { canApprove } from "../approvals/approvalsStore";
+import { useAuth } from "../auth/AuthContext";
 import { panelFrom, type PanelId } from "../components/layout/navigation";
 import { ChatComposer } from "../components/workspace/ChatComposer";
 import { ChatPanel } from "../components/workspace/ChatPanel";
@@ -17,11 +19,12 @@ import "./LiveWorkspace.css";
  */
 export default function LiveWorkspace() {
   const ws = useWorkspace();
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const panel = panelFrom(`?${params.toString()}`);
   const [listOpen, setListOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [prefill, setPrefill] = useState<{ text: string; nonce: number } | null>(null);
+  const [prefill, setPrefill] = useState<{ text: string; nonce: number; append?: boolean } | null>(null);
   const selected = ws.runs.find((r) => r.id === ws.selectedId);
   const position = ws.runs.filter((r) => !r.pending).findIndex((r) => r.id === ws.selectedId) + 1;
 
@@ -31,7 +34,7 @@ export default function LiveWorkspace() {
     else next.delete("panel");
     setParams(next, { replace: true });
   };
-  const fill = (text: string) => setPrefill((old) => ({ text, nonce: (old?.nonce ?? 0) + 1 }));
+  const fill = (text: string, append = false) => setPrefill((old) => ({ text, append, nonce: (old?.nonce ?? 0) + 1 }));
 
   return (
     <section className={`ws${panel ? " has-panel" : ""}`} aria-label="AI Agent Workspace">
@@ -56,7 +59,8 @@ export default function LiveWorkspace() {
           </div>
         )}
         <ChatPanel
-          runs={ws.runs} selectedId={ws.selectedId} hasConversation={!!ws.activeId} onSuggest={fill}
+          runs={ws.runs} selectedId={ws.selectedId} hasConversation={!!ws.activeId} onSuggest={(t) => fill(t)}
+          onSend={(t) => void ws.send(t)} panel={panel} approver={canApprove(user)}
           onInspect={(id) => { ws.setSelectedId(id); setInspectorOpen(true); setListOpen(false); }}
         />
         <ChatComposer disabled={!ws.activeId} sending={ws.sending} onSend={ws.send} prefill={prefill} />
@@ -64,7 +68,7 @@ export default function LiveWorkspace() {
       {panel && (
         <RightPanel
           panel={panel} runs={ws.runs} canSend={!!ws.activeId} sending={ws.sending}
-          onPanel={setPanel} onClose={() => setPanel(null)} onSend={(t) => void ws.send(t)} onPrefill={fill}
+          onPanel={setPanel} onClose={() => setPanel(null)} onSend={(t) => void ws.send(t)} onPrefill={(t) => fill(t)} onReference={(t) => fill(t, true)}
         />
       )}
       <SecurityInspector run={selected} position={position} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />

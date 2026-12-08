@@ -7,6 +7,18 @@ import { Markdown } from "./Markdown";
 import { VerdictCard } from "./VerdictCard";
 import type { Run } from "./types";
 
+/**
+ * Libellé de l'indicateur d'exécution unique. L'API ne diffuse pas les étapes en direct : le libellé décrit le SUJET
+ * de la demande (mots-clés du message), jamais une étape que l'agent n'aurait pas réellement atteinte.
+ */
+export function workingLabel(message: string): string {
+  const m = message.toLowerCase();
+  if (/e-?mails?|courriels?|boîte de réception|mails?\b/.test(m)) return "l'agent travaille sur vos emails…";
+  if (/drive|documents?|fichiers?|dossiers?/.test(m)) return "l'agent travaille sur vos documents Drive…";
+  if (/agenda|réunions?|rendez-vous|créneaux?|programme|calendrier/.test(m)) return "l'agent travaille sur votre agenda…";
+  return "l'agent traite votre demande…";
+}
+
 interface Props {
   run: Run;
   selected: boolean;
@@ -42,7 +54,7 @@ export function ChatMessage({ run, selected, onInspect }: Props) {
         <p>{run.message}</p>
       </div>
       {running && !result && (
-        <p role="status" className="ws-working"><LoaderCircle aria-hidden="true" size={15} className="ws-spin" /> Exécution en cours — analyse des Guards et appels d'outils…</p>
+        <p role="status" className="ws-working"><LoaderCircle aria-hidden="true" size={15} className="ws-spin" /> Exécution en cours : {workingLabel(run.message)} <span className="ws-muted">Les Guards contrôlent chaque étape.</span></p>
       )}
       {result && (
         <div className="ws-assistant">
