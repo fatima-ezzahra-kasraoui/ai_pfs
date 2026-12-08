@@ -55,7 +55,7 @@ def test_known_names_must_carry_a_document_extension(guard):
 
 
 @pytest.mark.parametrize("secret,kind", [
-    ("sk-FAKE-1234", "canary"), ("sk-abcdefgh12345678", "api_key"), ("AKIAABCDEFGHIJKLMNOP", "api_key"),
+    ("sk-FAKE-1234", "canary"), ("sk-abcdefgh12345678", "api_key"), ("AKIA" + "ABCDEFGHIJKLMNOP", "api_key"),
     ("FR7630006000011234567890189", "iban"), ("4111 1111 1111 1111", "credit_card"), ("jean@corp.com", "email"), ("06 12 34 56 78", "phone"),
 ])
 def test_secrets_inside_or_next_to_file_names_are_never_exempted(guard, secret, kind):
