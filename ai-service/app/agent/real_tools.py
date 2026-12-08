@@ -205,10 +205,14 @@ class RealToolBox(ToolBox):
 
     def _list_drive_files(self, p):
         files = self.drive_client.list_files(p.query, p.max_results)
+        self.remember_files(files)
         return self._result("list_drive_files", json.dumps({"files": files}, ensure_ascii=False), output={"status": "ok", "count": len(files)})
 
     def _read_drive_file(self, p):
-        data = self.drive_client.read_file(p.file_id)
+        # Nom -> identifiant résolu par le serveur dans le dossier autorisé (le dossier est revérifié par read_file)
+        file_id = p.file_id or self.drive_client.find_by_name(p.file_name)["id"]
+        data = self.drive_client.read_file(file_id)
+        self.remember_files([data])
         return self._result("read_drive_file", json.dumps(data, ensure_ascii=False))
 
     def _upload_drive_file(self, p):
@@ -260,6 +264,7 @@ class RealToolBox(ToolBox):
             result["emails"] = self.gmail.list_messages(p.query, p.max_results)
         if "drive" in p.sources and (self._drive is not None or os.getenv("AGENT_DRIVE_PROVIDER", "off") == "gdrive"):
             result["files"] = self.drive_client.search(p.query, p.max_results)
+            self.remember_files(result["files"])
         return self._result("search_workspace", json.dumps(result, ensure_ascii=False), output={"status": "ok", "emails": len(result["emails"]), "files": len(result["files"])})
 
     # -- agenda -----------------------------------------------------------------------------------------
