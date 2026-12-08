@@ -112,7 +112,7 @@ describe("Nouvelle interface du chat", () => {
     const user = userEvent.setup();
     renderApp("/workspace", routes([READ_RUN]));
     const verdict = await screen.findByRole("region", { name: "Décision du Guard : Contenu sécurisé" });
-    await user.click(within(verdict).getByRole("button", { name: /Voir les détails de sécurité/ }));
+    await user.click(within(verdict).getByRole("button", { name: /Voir les détails techniques/ }));
     expect(screen.getByRole("complementary", { name: "Security Inspector" })).toHaveClass("is-open");
   });
 });

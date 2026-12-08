@@ -2,12 +2,13 @@ import { CalendarPlus, Check, ExternalLink, FileUp, Forward, Mail, PenLine, Shie
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { APPROVAL_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, canApprove, decisionErrorMessage, useApprovalsVersion } from "../../approvals/approvalsStore";
-import { useAuth } from "../../auth/AuthContext";
+import { useOptionalUser } from "../../auth/AuthContext";
 import { SEVERITY_LABEL, formatDateTime } from "../../format";
 import { useAsync } from "../../hooks";
 import { approvalsService } from "../../services/approvals.service";
 import type { Approval } from "../../types";
-import type { PendingAction } from "./types";
+import type { PendingAction, SecurityExplanation } from "./types";
+import { ExplanationBody } from "./VerdictCard";
 
 const ICON: Record<string, LucideIcon> = {
   send_email: Mail, reply_email: Mail, forward_email: Forward, create_draft: PenLine, upload_drive_file: FileUp,
@@ -27,8 +28,8 @@ function paramText(v: unknown): string {
  *  - l'approbation humaine : seul un APPROVER ou un ADMIN peut l'accorder (contrôle réel côté backend).
  * L'état est celui du backend (GET /api/approvals/{id}) et partagé avec l'Approval Center.
  */
-export function ApprovalCard({ action }: { action: PendingAction }) {
-  const { user } = useAuth();
+export function ApprovalCard({ action, explanation, onDetails }: { action: PendingAction; explanation?: SecurityExplanation | null; onDetails?: () => void }) {
+  const user = useOptionalUser();
   const approver = canApprove(user);
   const version = useApprovalsVersion();
   const { state, reload } = useAsync(
@@ -66,12 +67,17 @@ export function ApprovalCard({ action }: { action: PendingAction }) {
 
       <div className="ws-approval-guard">
         <ShieldCheck aria-hidden="true" size={18} />
-        <p>
-          <strong>Décision du Guard : Confirmation nécessaire</strong>
-          <span>
-            Pourquoi ? {approval?.reason ?? "Cette action peut avoir un impact sur vos emails, vos fichiers ou votre agenda."} Elle ne sera exécutée qu'une seule fois, avec ces paramètres exacts, après approbation.
-          </span>
-        </p>
+        <div>
+          <strong>Décision du Guard : {explanation?.title ?? "Confirmation nécessaire"}</strong>
+          {explanation ? (
+            <ExplanationBody explanation={explanation} />
+          ) : (
+            <span>
+              Pourquoi ? {approval?.reason ?? "Cette action peut avoir un impact sur vos emails, vos fichiers ou votre agenda."} Elle ne sera exécutée qu'une seule fois, avec ces paramètres exacts, après approbation.
+            </span>
+          )}
+          {onDetails && <button type="button" className="ws-link-btn" onClick={onDetails}>Voir les détails techniques</button>}
+        </div>
       </div>
 
       {approver && approval ? (

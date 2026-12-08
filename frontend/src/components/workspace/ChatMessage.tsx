@@ -1,10 +1,11 @@
 import { Check, Copy, LoaderCircle, ScanSearch, Sparkles } from "lucide-react";
 import { useState } from "react";
-import { useAuth } from "../../auth/AuthContext";
+import { useOptionalUser } from "../../auth/AuthContext";
 import { ApprovalCard } from "./ApprovalCard";
 import { GuardChecklist } from "./GuardChecklist";
 import { Markdown } from "./Markdown";
 import { VerdictCard } from "./VerdictCard";
+import { chatExplanation } from "./model";
 import type { Run } from "./types";
 
 /**
@@ -30,7 +31,7 @@ interface Props {
  * la décision expliquée (si elle restreint l'exécution), la réponse et, le cas échéant, la carte d'approbation.
  */
 export function ChatMessage({ run, selected, onInspect }: Props) {
-  const { user } = useAuth();
+  const user = useOptionalUser();
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const result = run.result;
@@ -68,7 +69,7 @@ export function ChatMessage({ run, selected, onInspect }: Props) {
                 <p className="ws-muted">Aucune réponse n'a été délivrée pour cette exécution. Voir la décision ci-dessus et les détails de sécurité.</p>
               )}
             </div>
-            {result.pendingAction?.approvalId && <ApprovalCard action={result.pendingAction} />}
+            {result.pendingAction?.approvalId && <ApprovalCard action={result.pendingAction} explanation={chatExplanation(result)} onDetails={onInspect} />}
             <div className="ws-bubble-actions">
               <button type="button" onClick={onInspect} aria-pressed={selected}><ScanSearch aria-hidden="true" size={13} /> Inspecter</button>
               {result.response && (

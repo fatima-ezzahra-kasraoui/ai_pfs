@@ -113,7 +113,7 @@ button[type="submit"] { background: var(--primary); border-color: var(--primary)
 .ac-detail h2 { margin: 8px 0 0; font-size: 18px; } .ac-id { margin: 0 0 12px; font-size: 12px; }
 .ac-close { float: right; }
 .ac-guard { display: grid; gap: 2px; margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: #fbf3e4; border: 1px solid #edd6a8; font-size: 13px; }
-.ac-guard strong { color: var(--warn); }
+.ac-guard > strong { color: var(--warn); } .ac-guard span strong { color: var(--text); }
 .ac-actions { display: flex; gap: 8px; margin-top: 16px; }
 .ac .confirm { margin-top: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); display: grid; gap: 8px; }
 .ac .confirm textarea { min-height: 70px; border: 1px solid var(--border); padding: 8px; font: inherit; }

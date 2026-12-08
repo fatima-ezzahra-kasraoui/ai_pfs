@@ -188,7 +188,8 @@ function ApprovalDetail({ id, onClose, onDecided }: { id: string; onClose: () =>
             <p className="muted ac-id">Demande {a.id}</p>
             <div className="ac-guard">
               <strong>Décision du Guard : Confirmation nécessaire</strong>
-              <span>L'action respecte les règles de sécurité mais exige un accord humain avant exécution.</span>
+              <span><strong>Pourquoi ?</strong> {a.reason}</span>
+              <span><strong>Mesure appliquée :</strong> l'action est suspendue et n'a pas été exécutée. Si vous l'approuvez, elle sera exécutée une seule fois, avec exactement les paramètres ci-dessous. Si vous la refusez, rien ne sera fait.</span>
             </div>
             <dl>
               <dt>Outil</dt>
@@ -199,8 +200,6 @@ function ApprovalDetail({ id, onClose, onDecided }: { id: string; onClose: () =>
               <dd>
                 <StatusBadge status={a.status} />
               </dd>
-              <dt>Justification</dt>
-              <dd>{a.reason}</dd>
               <dt>Politique appliquée</dt>
               <dd>Non fournie par l'API</dd>
               <dt>Paramètres (masqués)</dt>
