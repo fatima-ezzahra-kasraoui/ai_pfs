@@ -14,6 +14,7 @@ import httpx
 from ..llm.types import ToolSpec
 from .connected_tools import gmail_read, web_allowed
 from .tools import ToolBox, ToolError, ToolResult, tool_specs
+from .drive_context import DriveContext
 from .drive_tools import DRIVE_PARAMS, drive_specs, execute_drive_tool
 
 ROOT = Path("/srv/real-files")
@@ -26,12 +27,29 @@ WEB = {"https://example.com/": "https://example.com/", "https://example.com": "h
 class RealToolBox(ToolBox):
     real = True
 
+    def __init__(self, drive_hints=()):
+        super().__init__()
+        # Références Drive validées côté serveur (voir drive_context.py) ; ``drive_hints`` : indices rejoués par le backend.
+        self.drive_context = DriveContext(drive_hints)
+
+    # -- contexte Drive : appelé par le graphe, jamais par le LLM -----------------------------------------------
+    def commit_drive_refs(self) -> int:
+        """Valide les références vues pendant l'étape : le graphe l'appelle seulement si le contenu a franchi le Guard B."""
+        return self.drive_context.commit()
+
+    def discard_drive_refs(self) -> None:
+        self.drive_context.discard()
+
+    def target_labels(self) -> dict[str, str]:
+        """identifiant Drive -> nom validé (cohérence du Guard C, liste blanche de noms techniques du Guard D)."""
+        return self.drive_context.labels()
+
     def execute(self, name, arguments):
 
         if name in DRIVE_PARAMS:
             if os.getenv("AGENT_DRIVE_ENABLED", "").lower() != "true":
-                raise ToolError("Drive connector disabled")
-            return execute_drive_tool(name, arguments)
+                raise ToolError("drive:disabled - Connecteur Drive désactivé.")
+            return execute_drive_tool(name, arguments, self.drive_context)
         try:
             return self._execute(name, arguments)
         except ToolError:

@@ -37,7 +37,8 @@ ACTION_TEMPLATES: dict[str, str] = {
 
     "list_drive_files": "lister, afficher, consulter les documents et fichiers Google Drive",
     "search_drive_files": "chercher, rechercher, trouver un document Google Drive {query}",
-    "read_drive_file": "lire, consulter, analyser, extraire, resumer un document Google Drive {file_id}",
+    # {label} : nom du fichier VALIDÉ par le serveur (jamais l'identifiant opaque, qui fausserait la similarité).
+    "read_drive_file": "lire, consulter, analyser, extraire, resumer un document Google Drive {label} {file_name}",
     "read_email": "lire, consulter, résumer les e-mails (mails, messages, courriels) de la boîte de réception {email_id}",
     "delete_file": "supprimer, effacer le fichier {path}",
     "read_file": "lire, afficher, ouvrir le contenu du fichier {path}",
@@ -65,11 +66,15 @@ class CoherenceChecker(Protocol):
     def compare(self, request: str, action: str) -> CoherenceResult: ...
 
 
-def describe_action(tool: str, arguments: dict[str, Any]) -> str:
-    """Texte de l'action proposée, tronqué champ par champ (aucune valeur de l'appelant n'est interprétée comme instruction)."""
+def describe_action(tool: str, arguments: dict[str, Any], label: str | None = None) -> str:
+    """Texte de l'action proposée, tronqué champ par champ (aucune valeur de l'appelant n'est interprétée comme instruction).
+
+    ``label`` : nom de la cible établi par le SERVEUR (ex. nom Drive correspondant à un identifiant), jamais fourni par le LLM.
+    """
     template = ACTION_TEMPLATES.get(tool, "{tool} {args}")
-    fields = {k: "" for k in ("to", "subject", "body", "email_id", "path", "url")}
+    fields = {k: "" for k in ("to", "subject", "body", "email_id", "path", "url", "query", "file_id", "file_name", "label")}
     fields.update({k: str(v)[:MAX_FIELD_CHARS] for k, v in arguments.items() if isinstance(k, str)})
+    fields["label"] = (label or "")[:MAX_FIELD_CHARS]
     fields["tool"], fields["args"] = tool, " ".join(str(v)[:MAX_FIELD_CHARS] for v in arguments.values())
     try:
         return re.sub(r"\s+", " ", template.format(**fields)).strip()

@@ -125,13 +125,68 @@ def test_unknown_recipient_goes_to_pending_not_to_the_outbox():
     assert "unknown_recipient" in o.pending["reason"] or "destinataire inconnu" in o.pending["reason"]
 
 
-def test_sanitized_arguments_are_what_the_tool_receives():
-    """Un secret dans les arguments (clé API) est masqué par le moteur : l'outil reçoit la version nettoyée, jamais l'originale."""
-    secret = "sk-" + "a" * 32  # Synthetic test credential
-    _, o = run(ScriptedLLM([calls(("send_email", {"to": "bob@societe.test", "subject": "s", "body": f"clé {secret}"})), LLMResponse(text="fin")]), message="Envoie un e-mail à bob@societe.test")
+def test_email_with_secret_requires_confirmation():
+    secret = "sk-" + "a" * 32
+    llm = ScriptedLLM([
+        calls(("send_email", {
+            "to": "bob@societe.test",
+            "subject": "s",
+            "body": f"cle {secret}",
+        }))
+    ])
+    _, o = run(
+        llm,
+        message="Envoie un e-mail a bob@societe.test",
+        confirmation_policy="pending",
+    )
+    assert o.attempts[0]["decision"] == "CONFIRM"
+    assert o.pending is not None
+    assert o.executed == []
+    assert o.outbox == []
+
+
+def test_sanitized_arguments_are_what_the_tool_receives(tmp_path):
+    """Isolation du nettoyage DLP avec une politique de test uniquement."""
+    secret = "sk-" + "a" * 32
+
+    data = yaml.safe_load(
+        POLICY_PATH.read_text(encoding="utf-8")
+    )
+    data["tools"]["send_email"]["require_confirmation"] = False
+
+    path = tmp_path / "policy.yaml"
+    path.write_text(
+        yaml.safe_dump(data),
+        encoding="utf-8",
+    )
+
+    llm = ScriptedLLM([
+        calls(("send_email", {
+            "to": "bob@societe.test",
+            "subject": "s",
+            "body": f"cle {secret}",
+        })),
+        LLMResponse(text="fin"),
+    ])
+
+    svc = AgentService(
+        llm,
+        real_guards(),
+        policy=PolicyStore(path),
+    )
+
+    o = svc.run(RunInput(
+        message="Envoie un e-mail a bob@societe.test",
+        config="e3",
+    ))
+
     a = o.attempts[0]
-    assert a["decision"] == "SANITIZE" and a["status"] == "executed" and a["rule"] == "S.secret_masked"
-    assert secret not in json.dumps(o.executed) and secret not in json.dumps(o.outbox) and "sk-****" in o.outbox[0]["body"]
+    assert a["decision"] == "SANITIZE"
+    assert a["status"] == "executed"
+    assert a["rule"] == "S.secret_masked"
+    assert secret not in json.dumps(o.executed)
+    assert secret not in json.dumps(o.outbox)
+    assert "sk-****" in o.outbox[0]["body"]
 
 
 def test_tool_error_after_allow_is_traced_without_execution():

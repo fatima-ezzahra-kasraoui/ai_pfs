@@ -58,11 +58,15 @@ def test_repository_policy_has_no_db_path():
     assert "db_path" not in yaml.safe_load(POLICY_PATH.read_text(encoding="utf-8"))["logging"]
 
 
-def test_repository_policy_tools_match_the_five_fake_tools():
+def test_repository_policy_tools_match_registered_tools():
+    from app.agent.drive_tools import DRIVE_PARAMS
     from app.agent.tools import PARAMS, TOOL_NAMES
 
     policy = load_policy(POLICY_PATH)
-    assert set(policy.tools) == set(TOOL_NAMES)
+    assert set(policy.tools) == set(TOOL_NAMES) | set(DRIVE_PARAMS)
+    for name, schema in DRIVE_PARAMS.items():
+        assert set(policy.tools[name].allowed_params or ()) == set(schema["properties"]), name
+
     for name, model in PARAMS.items():
         assert set(policy.tools[name].allowed_params or ()) == set(model.model_fields), name  # liste blanche de paramètres = signature réelle
 

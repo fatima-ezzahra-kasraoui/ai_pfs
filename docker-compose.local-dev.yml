@@ -1,5 +1,5 @@
-﻿services:
+services:
   ai-service:
     volumes:
       - ./ai-service/models_cache:/srv/models_cache:ro
-      - ./ai-service/app/agent/service.py:/srv/app/agent/service.py:ro
+      - ./ai-service/app:/srv/app:ro

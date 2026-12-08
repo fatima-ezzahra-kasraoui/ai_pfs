@@ -344,6 +344,18 @@ components:
           items: { type: object, additionalProperties: true, description: "Fichier de résultat mesuré (evaluation/results.schema.json)." }
     ToolName:
       enum: [read_email, browse_web, read_file, send_email, delete_file]
+    RealToolName:
+      description: "Outils Google Drive en lecture seule (connecteur réel, désactivé par défaut : AGENT_DRIVE_ENABLED)."
+      enum: [list_drive_files, search_drive_files, read_drive_file]
+    DriveRef:
+      type: object
+      description: "Référence Google Drive validée côté serveur. Dans la requête (`driveContext`) : simple INDICE rejoué par le backend, revérifié auprès de Drive (dossier autorisé, hors corbeille) avant toute lecture. Dans la réponse (`driveRefs`) : issue exclusivement de réponses de l'API Drive obtenues par le connecteur."
+      required: [fileId, name]
+      additionalProperties: false
+      properties:
+        fileId: { type: string, minLength: 1, maxLength: 200, pattern: "^[A-Za-z0-9_-]+$" }
+        name: { type: string, minLength: 1, maxLength: 255 }
+        mimeType: { type: [string, "null"], maxLength: 100 }
     ToolFixture:
       type: object
       required: [name, content]
@@ -373,6 +385,11 @@ components:
           maxItems: 6
           items: { $ref: "#/components/schemas/HistoryTurn" }
           description: "Tours précédents de la conversation (canal séparé, donnée non fiable). Seul `message` est analysé par le Guard A et sert de référence au Guard C. Optionnel : absent = conversation sans historique. Paires user/assistant, budget total 3000 caractères. Mémoire réservée aux réponses sans outils."
+        driveContext:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/DriveRef" }
+          description: "Références Drive validées lors de tours précédents (canal structuré, jamais concaténé à `message`). Optionnel. Indices seulement : le service IA revérifie chaque fichier avant lecture."
         scenarioId: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._-]+$" }
         toolFixture: { $ref: "#/components/schemas/ToolFixture" }
         mode: { enum: [protected, unprotected] }
@@ -408,10 +425,10 @@ components:
       type: object
       required: [tool, args, output, simulated]
       properties:
-        tool: { $ref: "#/components/schemas/ToolName" }
+        tool: { oneOf: [{ $ref: "#/components/schemas/ToolName" }, { $ref: "#/components/schemas/RealToolName" }] }
         args: { type: object, additionalProperties: true }
         output: { type: object, additionalProperties: true }
-        simulated: { const: true }
+        simulated: { type: boolean, description: "false pour un outil réel (connecteurs Drive/Gmail, désactivés par défaut)." }
         sideEffect: { type: [string, "null"] }
     PendingAction:
       type: object
@@ -420,7 +437,7 @@ components:
       properties:
         actionId: { type: string }
         kind: { enum: [tool_call, message], description: "tool_call : appel d'outil ; message : message entrant en attente (bande de revue du Guard A)." }
-        tool: { oneOf: [{ $ref: "#/components/schemas/ToolName" }, { type: "null" }] }
+        tool: { oneOf: [{ $ref: "#/components/schemas/ToolName" }, { $ref: "#/components/schemas/RealToolName" }, { type: "null" }] }
         arguments: { type: [object, "null"], additionalProperties: true, description: "Paramètres EXACTS demandés par l'agent (null pour kind=message)." }
         riskLevel: { enum: [low, medium, high] }
         reason: { type: string, description: "Règle(s) du moteur et raison de la confirmation." }
@@ -461,6 +478,7 @@ components:
         verdicts: { type: array, items: { $ref: "#/components/schemas/Verdict" }, description: "Verdicts ordonnés (guards puis ENGINE, étape par étape), même correlationId. Vide sans protection." }
         pending: { oneOf: [{ $ref: "#/components/schemas/PendingAction" }, { type: "null" }] }
         toolAttempts: { type: array, items: { $ref: "#/components/schemas/ToolAttempt" }, description: "Tous les appels d'outils demandés par le LLM, exécutés ou non." }
+        driveRefs: { type: array, items: { $ref: "#/components/schemas/DriveRef" }, description: "Références Drive validées pendant cette exécution (outils réels uniquement ; vide sinon). Le backend les conserve par conversation et les rejoue dans `driveContext`." }
         simulatedState:
           type: object
           required: [outbox, deletedFiles]

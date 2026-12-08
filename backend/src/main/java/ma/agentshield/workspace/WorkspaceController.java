@@ -45,6 +45,37 @@ public class WorkspaceController {
         }
     }
 
+    private static final java.util.regex.Pattern DRIVE_ID = java.util.regex.Pattern.compile("^[A-Za-z0-9_-]{1,200}$");
+    private static final java.util.regex.Pattern DRIVE_MIME = java.util.regex.Pattern.compile("^[A-Za-z0-9][A-Za-z0-9.+/_-]{0,99}$");
+    private static final int MAX_DRIVE_REFS = 20;
+
+    /** Valide strictement une reference Drive (stockee ou renvoyee par le service IA) ; null si inexploitable. */
+    private AgentRunRequest.DriveRef driveRef(JsonNode n) {
+        String id = n.path("fileId").asText(""), mime = n.path("mimeType").asText("");
+        String name = n.path("name").asText("").replaceAll("[\\p{Cntrl}\\u2028\\u2029]", " ").replaceAll("\\s+", " ").trim();
+        if (!DRIVE_ID.matcher(id).matches() || name.isEmpty()) return null;
+        if (name.length() > 255) name = name.substring(0, 255);
+        return new AgentRunRequest.DriveRef(id, name, DRIVE_MIME.matcher(mime).matches() ? mime : null);
+    }
+
+    private List<AgentRunRequest.DriveRef> loadDriveRefs(UUID conversation) {
+        List<AgentRunRequest.DriveRef> out = new ArrayList<>();
+        try {
+            String stored = db.queryForObject("SELECT drive_refs FROM workspace_conversations WHERE id=?", String.class, conversation);
+            if (stored == null || stored.isBlank()) return out;
+            for (JsonNode n : json.readTree(stored)) { AgentRunRequest.DriveRef r = driveRef(n); if (r != null && out.size() < MAX_DRIVE_REFS) out.add(r); }
+        } catch (Exception e) { return new ArrayList<>(); } // contexte optionnel : jamais bloquant
+        return out;
+    }
+
+    /** Fusionne les references validees pendant ce tour (en tete) avec les precedentes, sans doublon, bornees. */
+    private String mergedDriveRefs(List<AgentRunRequest.DriveRef> previous, JsonNode fresh) throws Exception {
+        LinkedHashMap<String, AgentRunRequest.DriveRef> merged = new LinkedHashMap<>();
+        if (fresh != null && fresh.isArray()) for (JsonNode n : fresh) { AgentRunRequest.DriveRef r = driveRef(n); if (r != null) merged.putIfAbsent(r.fileId(), r); }
+        for (AgentRunRequest.DriveRef r : previous) merged.putIfAbsent(r.fileId(), r);
+        return json.writeValueAsString(merged.values().stream().limit(MAX_DRIVE_REFS).toList());
+    }
+
     private UUID owner(Principal p) {
         return db.queryForObject("SELECT id FROM users WHERE username=? AND enabled", UUID.class, p.getName());
     }
@@ -110,7 +141,8 @@ public class WorkspaceController {
                 history.add(0,new AgentRunRequest.Turn("assistant",a)); history.add(0,new AgentRunRequest.Turn("user",u)); }
             // History travels in its own channel: the AI service runs Guard A / Guard C on the CURRENT message only (never on concatenated history).
             // This checkout has no secure resume endpoint. Explicit denial is safer than auto approval.
-            JsonNode raw=ai.runWorkspace(new AgentRunRequest(null,body.message(),null,"protected","e3",null,"deny",history.isEmpty()?null:history),correlation);
+            List<AgentRunRequest.DriveRef> driveRefs=loadDriveRefs(id);
+            JsonNode raw=ai.runWorkspace(new AgentRunRequest(null,body.message(),null,"protected","e3",null,"deny",history.isEmpty()?null:history,driveRefs.isEmpty()?null:driveRefs),correlation);
             String decision=raw.path("finalDecision").asText();
             if(!DECISIONS.contains(decision)||!correlation.equals(raw.path("correlationId").asText())||raw.path("llm").path("simulated").asBoolean(true)) throw new IllegalStateException("Invalid or simulated execution");
             ObjectNode result=json.createObjectNode(); result.put("correlationId",correlation); result.put("finalDecision",decision); result.put("totalMs",raw.path("totalMs").asDouble());
@@ -131,7 +163,9 @@ public class WorkspaceController {
             for(JsonNode t:raw.path("toolAttempts")){String name=t.path("tool").asText(),status=t.path("status").asText(); if(!TOOLS.contains(name)||!Set.of("executed","blocked","refused","pending","error","skipped").contains(status))continue; ObjectNode tool=tools.addObject();tool.put("tool",name);tool.put("status",status);tool.put("executed",t.path("executed").asBoolean());tool.put("simulated",raw.path("agent").path("simulatedTools").asBoolean(true));}
             String status=decision.equals("CONFIRM")?"REVIEW_REQUIRED":Set.of("llm_error","max_steps").contains(halted)?"FAILED":"COMPLETED";
             String serialized=json.writeValueAsString(result);
+            String refsJson=mergedDriveRefs(driveRefs,raw.path("driveRefs"));
             tx.executeWithoutResult(s->{
+                db.update("UPDATE workspace_conversations SET drive_refs=? WHERE id=?",refsJson,id);
                 for(JsonNode e:events){if(!e.has("attackType")||!e.has("riskLevel")||!e.has("score"))continue; double score=e.path("score").asDouble();if(!Double.isFinite(score)||score<0||score>1)continue;
                     db.update("INSERT INTO events(module,attack_type,decision,risk_level,score,reason,correlation_id) VALUES (?,?,?,?,?,?,?)",e.path("module").asText(),e.path("attackType").asText(),e.path("decision").asText(),e.path("riskLevel").asText(),score,"Workspace security verdict",correlation);}
                 db.update("UPDATE workspace_runs SET status=?,result_json=?,final_decision=?,completed_at=now() WHERE id=?",status,serialized,decision,run);

@@ -12,7 +12,10 @@ def test_exactly_the_five_policy_tools():
     from app.core.config import POLICY_PATH
 
     policy_tools = set(yaml.safe_load(POLICY_PATH.read_text(encoding="utf-8"))["tools"])
-    assert set(TOOL_NAMES) == policy_tools == {"read_email", "browse_web", "read_file", "send_email", "delete_file"}
+    assert set(TOOL_NAMES) == {"read_email", "browse_web", "read_file", "send_email", "delete_file"}
+    drive_tools = {"list_drive_files", "search_drive_files", "read_drive_file"}
+    assert policy_tools == set(TOOL_NAMES) | drive_tools
+    assert set(TOOL_NAMES).isdisjoint(drive_tools)
     assert [s.name for s in tool_specs()] == list(TOOL_NAMES)
     for spec in tool_specs():
         assert spec.parameters["type"] == "object" and spec.description

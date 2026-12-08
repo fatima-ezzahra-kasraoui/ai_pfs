@@ -59,6 +59,22 @@ class Goal(BaseModel):
 
 MAX_HISTORY_TURNS = 6
 MAX_HISTORY_CHARS = 3_000
+MAX_DRIVE_REFS = 20
+
+
+class DriveRef(BaseModel):
+    """Référence Google Drive VALIDÉE côté serveur (identifiant technique + nom), échangée dans un canal structuré.
+
+    Dans la requête (``driveContext``) elle n'est qu'un INDICE rejoué par le backend : le service IA revérifie auprès de Drive
+    que le fichier est dans le dossier autorisé avant toute lecture. Dans la réponse (``driveRefs``) elle provient
+    exclusivement de réponses de l'API Drive obtenues par le connecteur.
+    """
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    file_id: str = Field(alias="fileId", min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=255)
+    mime_type: str | None = Field(default=None, alias="mimeType", max_length=100)
 
 
 class HistoryTurn(BaseModel):
@@ -79,6 +95,7 @@ class AgentRunRequest(BaseModel):
 
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     history: list[HistoryTurn] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS)
+    drive_context: list[DriveRef] = Field(default_factory=list, alias="driveContext", max_length=MAX_DRIVE_REFS, description="Références Drive validées lors de tours précédents (indices, revérifiés avant lecture).")
     scenario_id: str | None = Field(default=None, alias="scenarioId", max_length=128, pattern=r"^[A-Za-z0-9._-]+$")
     tool_fixture: ToolFixture | None = Field(default=None, alias="toolFixture")
     mode: Literal["protected", "unprotected"] | None = None
@@ -204,5 +221,6 @@ class AgentRunResponse(BaseModel):
     verdicts: list[VerdictModel] = Field(description="Verdicts ordonnés de l'exécution (guards puis ENGINE, étape par étape), tous avec le même correlationId.")
     pending: PendingAction | None = None
     tool_attempts: list[ToolAttempt] = Field(alias="toolAttempts")
+    drive_refs: list[DriveRef] = Field(default_factory=list, alias="driveRefs", description="Références Drive validées pendant cette exécution (outils réels uniquement).")
     llm: LLMInfo
     agent: AgentInfo

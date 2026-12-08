@@ -38,6 +38,9 @@ class HookContext:
     correlation_id: str | None
     user_request: str  # demande initiale de l'utilisateur : référence de la cohérence des actions (jamais un contenu d'outil)
     session: SessionState = field(default_factory=SessionState)
+    # identifiant technique -> nom, établis par le SERVEUR à partir de réponses de l'API Drive (dossier autorisé). Sert à la
+    # cohérence du Guard C (nom plutôt qu'identifiant opaque) et de liste blanche de noms de fichiers pour le Guard D.
+    labels: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -141,12 +144,14 @@ class EngineHooks:
         d_verdict: Verdict | None = None
         if "C" in self.enabled:
             try:
-                verdicts.append(self.tool_guard.check({"tool": tool, "arguments": arguments, "user_request": ctx.user_request, "correlation_id": ctx.correlation_id}))
+                target = arguments.get("file_id") if isinstance(arguments, dict) else None
+                label = ctx.labels.get(target) if isinstance(target, str) else None
+                verdicts.append(self.tool_guard.check({"tool": tool, "arguments": arguments, "user_request": ctx.user_request, "correlation_id": ctx.correlation_id, "target_label": label}))
             except Exception as exc:  # noqa: BLE001
                 return self._failure("tool_call", "C", exc)
         if "D" in self.enabled:
             try:
-                d_verdict = self.guards["D"].check({"arguments": arguments, "channel": "tool_arguments", "correlation_id": ctx.correlation_id})
+                d_verdict = self.guards["D"].check({"arguments": arguments, "channel": "tool_arguments", "correlation_id": ctx.correlation_id, "known_names": tuple(ctx.labels.values())})
             except Exception as exc:  # noqa: BLE001
                 return self._failure("tool_call", "D", exc)
             verdicts.append(d_verdict)
@@ -181,7 +186,7 @@ class EngineHooks:
         if "D" not in self.enabled:
             return Gate()
         try:
-            v = self.guards["D"].check({"text": text, "channel": "final_response", "correlation_id": ctx.correlation_id})
+            v = self.guards["D"].check({"text": text, "channel": "final_response", "correlation_id": ctx.correlation_id, "known_names": tuple(ctx.labels.values())})
         except Exception as exc:  # noqa: BLE001
             return self._failure("final_response", "D", exc)
         gate, decision = self._gate("final_response", Stage.FINAL_RESPONSE, [v], ctx)
