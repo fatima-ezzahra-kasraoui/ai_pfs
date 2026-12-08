@@ -76,7 +76,7 @@ describe("Approval Center", () => {
   it("approuve après confirmation explicite, avec l'empreinte lue dans la demande", async () => {
     const { api } = renderApp("/approvals", routes([approval()], { "POST /api/approvals/ap-1/approve": { body: approval({ status: "APPROVED", decidedBy: "valideur" }) } }));
     await userEvent.click(await screen.findByRole("button", { name: "Voir la demande ap-1" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approuver" }));
 
     const dialog = screen.getByRole("alertdialog", { name: "Confirmation de la décision" });
     expect(dialog).toHaveTextContent("sera exécuté avec ces paramètres exacts");
@@ -95,7 +95,7 @@ describe("Approval Center", () => {
   it("refuse (Reject) sans jamais appeler approve", async () => {
     const { api } = renderApp("/approvals", routes([approval()], { "POST /api/approvals/ap-1/reject": { body: approval({ status: "REJECTED" }) } }));
     await userEvent.click(await screen.findByRole("button", { name: "Voir la demande ap-1" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Refuser" }));
     expect(screen.getByRole("alertdialog")).toHaveTextContent("ne sera pas exécuté");
     await userEvent.click(screen.getByRole("button", { name: "Confirmer le refus" }));
 
@@ -106,7 +106,7 @@ describe("Approval Center", () => {
   it("annuler la confirmation n'envoie rien", async () => {
     const { api } = renderApp("/approvals", routes([approval()]));
     await userEvent.click(await screen.findByRole("button", { name: "Voir la demande ap-1" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approuver" }));
     await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(api.calls.some((c) => c.method === "POST")).toBe(false);
@@ -120,7 +120,7 @@ describe("Approval Center", () => {
   ])("erreur %i : message clair, sans détail interne, la demande reste affichée", async (status, message) => {
     renderApp("/approvals", routes([approval()], { "POST /api/approvals/ap-1/approve": { status, body: { status, code: "X", message: "trace interne secrète" } } }));
     await userEvent.click(await screen.findByRole("button", { name: "Voir la demande ap-1" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approuver" }));
     await userEvent.click(screen.getByRole("button", { name: "Confirmer l'approbation" }));
 
     const alert = await screen.findByRole("alert");
@@ -129,13 +129,13 @@ describe("Approval Center", () => {
     expect(screen.getByRole("complementary", { name: "Détail de la demande" })).toBeInTheDocument();
   });
 
-  it("une demande déjà décidée n'offre ni Approve ni Reject et montre l'auteur", async () => {
+  it("une demande déjà décidée n'offre ni Approuver ni Refuser et montre l'auteur", async () => {
     const decided = approval({ status: "APPROVED", decidedBy: "valideur", decidedAt: "2026-12-01T10:05:00Z" });
     renderApp("/approvals", routes([decided]));
     await userEvent.click(await screen.findByRole("button", { name: "Voir la demande ap-1" }));
     const panel = await screen.findByRole("complementary", { name: "Détail de la demande" });
-    expect(within(panel).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Approuver" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Refuser" })).not.toBeInTheDocument();
     expect(within(panel).getByText(/valideur/)).toBeInTheDocument();
   });
 });

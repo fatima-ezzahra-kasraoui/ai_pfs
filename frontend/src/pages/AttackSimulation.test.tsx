@@ -52,7 +52,7 @@ describe("intégration au layout de Houda", () => {
   it("conserve la navigation : on quitte le Lab pour une autre page du layout et on y revient", async () => {
     renderApp("/lab", {});
     const nav = await screen.findByRole("navigation", { name: /principale/i });
-    await userEvent.click(within(nav).getByRole("link", { name: "Live Security Monitor" }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Guards (Sécurité)" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Live Security Monitor" })).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole("navigation", { name: /principale/i })).getByRole("link", { name: "Attack Simulation Lab" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Attack Simulation Lab" })).toBeInTheDocument();
