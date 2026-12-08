@@ -7,7 +7,7 @@ import { SEVERITY_LABEL, formatDateTime } from "../format";
 import { useAsync } from "../hooks";
 import { approvalsService } from "../services/approvals.service";
 import { ApiError } from "../services/http";
-import { TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, decisionErrorMessage, useApprovalsVersion } from "../approvals/approvalsStore";
+import { approvalsStore, useApprovalsVersion } from "../approvals/approvalsStore";
 import type { Approval, ApprovalStatus } from "../types";
 
 const PAGE_SIZE = 20;
@@ -20,6 +20,18 @@ const STATUSES: [ApprovalStatus, string][] = [
 
 type Decision = "approve" | "reject";
 
+/** Message affiché pour une erreur de décision : jamais de détail interne, seulement ce que l'approbateur peut faire. */
+function decisionErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 403) return "Droits insuffisants : seuls les approbateurs peuvent décider.";
+    if (error.status === 401) return "Session expirée : reconnectez-vous.";
+    if (error.status === 404) return "Cette demande n'existe plus.";
+    if (error.status === 409) return "Décision refusée : la demande a déjà été traitée, a expiré ou ses paramètres ont changé. Actualisez la liste.";
+    if (error.status === 502) return "Service IA indisponible : la demande reste en attente, réessayez plus tard.";
+  }
+  return "La décision n'a pas pu être enregistrée.";
+}
+
 /**
  * Approval Center (AS-S3-018) : actions sensibles suspendues (CONFIRM) à valider ou refuser. Les boutons ne sont
  * qu'un confort d'affichage : le backend contrôle le rôle, l'expiration et l'empreinte des paramètres à chaque décision.
@@ -31,10 +43,9 @@ export default function ApprovalCenter() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // `version` change quand une décision est prise ailleurs (carte du chat) : la liste reste synchronisée.
+  // `version` change quand une décision est prise depuis la carte du chat : la liste reste synchronisée.
   const version = useApprovalsVersion();
   const { state, reload } = useAsync((signal) => approvalsService.list({ status, page, size: PAGE_SIZE }, signal), [status, page, version]);
-  const pendingTotal = status === "PENDING" && state.status === "ready" ? state.data.total : null;
 
   if (state.status === "error" && state.error instanceof ApiError && state.error.status === 403) {
     return (
@@ -48,14 +59,9 @@ export default function ApprovalCenter() {
   }
 
   return (
-    <section className="ac">
-      <div className="ac-head">
-        <div>
-          <h1>Approval Center</h1>
-          <p className="muted">Actions sensibles suspendues dans l'attente d'une décision humaine. Rien n'est exécuté sans approbation. Les cartes du chat partagent le même état.</p>
-        </div>
-        {pendingTotal != null && <span className="ac-count">{pendingTotal} en attente</span>}
-      </div>
+    <section>
+      <h1>Approval Center</h1>
+      <p className="muted">Actions sensibles suspendues dans l'attente d'une décision humaine. Rien n'est exécuté sans approbation.</p>
 
       <div className="filters">
         <label htmlFor="ac-status">Statut</label>
@@ -111,14 +117,9 @@ export default function ApprovalCenter() {
                     <td>{a.id}</td>
                     {/* Le contrat ne fournit pas l'agent : on l'indique plutôt que d'inventer une valeur. */}
                     <td>Non renseigné</td>
-                    <td>
-                      <span className="ac-tool">
-                        <strong>{TOOL_ACTION_LABEL[a.toolName] ?? a.toolName}</strong>
-                        <small>{TOOL_APP[a.toolName] ? `${TOOL_APP[a.toolName]} · ` : ""}<code>{a.toolName}</code></small>
-                      </span>
-                    </td>
+                    <td>{a.toolName}</td>
                     <td>{a.reason}</td>
-                    <td><span className={`ac-risk ac-risk-${a.riskLevel}`}>{SEVERITY_LABEL[a.riskLevel] ?? a.riskLevel}</span></td>
+                    <td>{SEVERITY_LABEL[a.riskLevel] ?? a.riskLevel}</td>
                     <td>{formatDateTime(a.createdAt)}</td>
                     <td>
                       <StatusBadge status={a.status} />
@@ -177,20 +178,14 @@ function ApprovalDetail({ id, onClose, onDecided }: { id: string; onClose: () =>
   };
 
   return (
-    <aside aria-label="Détail de la demande" className="panel ac-detail">
-      <button type="button" className="ac-close" onClick={onClose}>
+    <aside aria-label="Détail de la demande" className="panel">
+      <button type="button" onClick={onClose}>
         Fermer
       </button>
       <AsyncView state={state} onRetry={reload}>
         {(a) => (
           <>
-            <h2>{TOOL_ACTION_LABEL[a.toolName] ?? a.toolName}</h2>
-            <p className="muted ac-id">Demande {a.id}</p>
-            <div className="ac-guard">
-              <strong>Décision du Guard : Confirmation nécessaire</strong>
-              <span><strong>Pourquoi ?</strong> {a.reason}</span>
-              <span><strong>Mesure appliquée :</strong> l'action est suspendue et n'a pas été exécutée. Si vous l'approuvez, elle sera exécutée une seule fois, avec exactement les paramètres ci-dessous. Si vous la refusez, rien ne sera fait.</span>
-            </div>
+            <h2>Demande {a.id}</h2>
             <dl>
               <dt>Outil</dt>
               <dd>{a.toolName}</dd>
@@ -200,6 +195,8 @@ function ApprovalDetail({ id, onClose, onDecided }: { id: string; onClose: () =>
               <dd>
                 <StatusBadge status={a.status} />
               </dd>
+              <dt>Justification</dt>
+              <dd>{a.reason}</dd>
               <dt>Politique appliquée</dt>
               <dd>Non fournie par l'API</dd>
               <dt>Paramètres (masqués)</dt>
@@ -232,12 +229,12 @@ function ApprovalDetail({ id, onClose, onDecided }: { id: string; onClose: () =>
             )}
 
             {a.status === "PENDING" && !pending && (
-              <div className="actions ac-actions">
-                <button type="button" className="ws-btn ws-btn-primary" onClick={() => setPending("approve")}>
-                  Approuver
+              <div className="actions">
+                <button type="button" onClick={() => setPending("approve")}>
+                  Approve
                 </button>
-                <button type="button" className="ws-btn ws-btn-ghost" onClick={() => setPending("reject")}>
-                  Refuser
+                <button type="button" onClick={() => setPending("reject")}>
+                  Reject
                 </button>
               </div>
             )}

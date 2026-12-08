@@ -1,7 +1,7 @@
 import { CalendarDays, ClipboardCheck, HardDrive, Mail, ShieldAlert, Sparkles, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import type { PanelId } from "../layout/navigation";
+import type { PanelId } from "./panels";
 import { ChatMessage } from "./ChatMessage";
 import type { Run } from "./types";
 

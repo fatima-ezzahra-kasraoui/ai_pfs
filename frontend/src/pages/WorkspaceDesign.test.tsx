@@ -45,21 +45,22 @@ afterEach(() => {
 });
 
 describe("Nouvelle interface du chat", () => {
-  it("l'en-tête montre l'état réel des Guards", async () => {
-    renderApp("/workspace", routes([]));
-    expect(await screen.findByText("Guards actifs")).toBeInTheDocument();
-  });
-
-  it("le lien Emails ouvre le panneau, marqué actif, avec la dernière lecture réelle et le verdict du Guard B", async () => {
+  it("?panel=emails ouvre le panneau avec la dernière lecture réelle et le verdict du Guard B", async () => {
     renderApp("/workspace?panel=emails", routes([READ_RUN]));
-    const nav = await screen.findByRole("navigation", { name: "Navigation principale" });
-    expect(within(nav).getByRole("link", { name: "Emails" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Chat" })).not.toHaveAttribute("aria-current");
     const panel = await screen.findByRole("complementary", { name: "Panneau Emails" });
     const card = await within(panel).findByRole("region", { name: "Dernière lecture de l'agent" });
     expect(within(card).getByText("Nettoyé")).toBeInTheDocument(); // SANITIZE du Guard B, pas un calcul du frontend
     expect(within(card).getByText("Données sensibles masquées")).toBeInTheDocument(); // SANITIZE du Guard D
     expect(within(card).getByText(/Julie Martin/)).toBeInTheDocument();
+  });
+
+  it("le bouton de l'en-tête ouvre et ferme le panneau sans quitter la conversation", async () => {
+    const user = userEvent.setup();
+    renderApp("/workspace", routes([READ_RUN]));
+    await user.click(await screen.findByRole("button", { name: "Ouvrir le panneau Emails, Drive, Agenda" }));
+    expect(await screen.findByRole("complementary", { name: "Panneau Emails" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fermer le panneau" }));
+    expect(screen.queryByRole("complementary", { name: "Panneau Emails" })).not.toBeInTheDocument();
   });
 
   it("une action rapide du panneau envoie la demande à l'agent", async () => {
