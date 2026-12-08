@@ -133,3 +133,15 @@ def test_clean_document_name_reaches_guard_d_as_a_validated_name():
 def test_name_is_not_retained_when_guard_b_flags_or_is_degraded(score, degraded):
     _, final = _read(score, degraded)
     assert "Budget.csv" not in final["known_names"]
+
+
+def test_google_auth_errors_keep_their_cause(monkeypatch):
+    from app.integrations.google_auth import GoogleAuthError
+
+    class Broken:
+        def latest_id(self):
+            raise GoogleAuthError("renouvellement du jeton Google refusé (HTTP 400) : relancer scripts/google_oauth_setup.py")
+
+    monkeypatch.setenv("AGENT_MAIL_PROVIDER", "gmail")
+    with pytest.raises(ToolError, match="HTTP 400"):
+        RealToolBox(gmail=Broken()).execute("read_email", {})

@@ -246,7 +246,7 @@ WORKSPACE_DESCRIPTIONS = {
     "read_email": "Read one email by id (or the latest one if no id): headers, text body and links.",
     "send_email": "Send a new email. Always requires human approval before it is actually sent.",
     "reply_email": "Reply in the thread of an email (to = its sender). Always requires human approval before it is sent.",
-    "list_drive_files": "List Google Drive files (id, name, type, modified date). Optional name filter.",
+    "list_drive_files": "List the files of the authorized Google Drive folder (id, name, type, modified date), most recently modified first. Optional name filter.",
     "read_drive_file": "Read the text content of a Google Drive file (Docs, Sheets, Slides, PDF, Word, Excel, text). Pass file_id from list_drive_files, or file_name (exact file name) when the id is unknown; never invent an id.",
     "upload_drive_file": "Create a new text file (.txt, .md, .csv, .json) in Google Drive. Always requires human approval.",
     "read_attachment": "Read the text of an email attachment (PDF or text) by email_id and attachment_id (see read_email).",
