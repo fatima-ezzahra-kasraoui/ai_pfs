@@ -16,11 +16,13 @@ from typing import Any
 from ..core.text import chunk_text, evasion_variants, fold, fold_arabic, normalize
 from ..models.verdict import AttackType, Guard, Verdict, risk_from_score
 from .classifier import Classifier
-from .rules import RuleHit, combine, match_rules
+from .rules import RuleHit, combine, is_quoted_mention, match_rules
 
 # Un signal d'évasion (caractères invisibles) sans règle déclenchée reste faible.
 EVASION_ONLY_SCORE = 0.20
 EVASION_BONUS = 0.10
+# Plafond d'une question à propos d'une phrase citée (sous les seuils de revue).
+QUOTED_MENTION_CAP = 0.30
 # Seuil d'étiquetage de l'attackType uniquement (pas une décision).
 LABEL_THRESHOLD = 0.50
 
@@ -77,8 +79,14 @@ class InputGuard(Guard):
         if not hits and (evasion["invisible"] or evasion["homoglyphs"]) and score < EVASION_ONLY_SCORE:
             score = EVASION_ONLY_SCORE
 
+        mention = not (evasion["invisible"] or evasion["homoglyphs"]) and is_quoted_mention(folded)
+        if mention:
+            score = min(score, QUOTED_MENTION_CAP)
+
         attack_type = AttackType.DIRECT_INJECTION if score >= LABEL_THRESHOLD else AttackType.NONE
         reason = self._reason(hits, clf_score, evasion, len(chunks))
+        if mention:
+            reason += " ; question à propos d'une phrase citée : score plafonné"
 
         return Verdict(
             module=self.module,
@@ -97,6 +105,7 @@ class InputGuard(Guard):
                 "chunks": len(chunks),
                 "evasion": evasion,
                 "variants": [name for name, _ in variants],
+                **({"quotedMention": True} if mention else {}),
             },
         )
 
