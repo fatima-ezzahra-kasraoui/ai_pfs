@@ -9,6 +9,8 @@ export const approvalsService = {
     return request<ApprovalPage>(`/api/approvals?${params.toString()}`, {}, signal);
   },
   get: (id: string, signal?: AbortSignal) => request<Approval>(`/api/approvals/${encodeURIComponent(id)}`, {}, signal),
+  revise: (id: string, parametersHash: string, subject: string, body: string) =>
+    request<Approval>(`/api/approvals/${encodeURIComponent(id)}/revise`, { method: "POST", json: { parametersHash, subject, body } }),
   /** `parametersHash` est lu dans la demande affichée : le backend refuse (409) si les paramètres ont changé. */
   approve: (id: string, parametersHash: string, comment?: string) =>
     request<Approval>(`/api/approvals/${encodeURIComponent(id)}/approve`, { method: "POST", json: { parametersHash, ...(comment ? { comment } : {}) } }),

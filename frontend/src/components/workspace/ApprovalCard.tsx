@@ -1,5 +1,5 @@
 import { CalendarPlus, Check, ExternalLink, FileUp, Forward, Mail, PenLine, ShieldCheck, Trash2, X, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { APPROVAL_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, canApprove, decisionErrorMessage, useApprovalsVersion } from "../../approvals/approvalsStore";
 import { useOptionalUser } from "../../auth/AuthContext";
@@ -36,6 +36,11 @@ export function ApprovalCard({ action, explanation, onDetails }: { action: Pendi
     (signal) => (approver ? approvalsService.get(action.approvalId, signal) : Promise.resolve(null)),
     [action.approvalId, approver, version],
   );
+  useEffect(() => {
+    if (!approver) return;
+    const timer = window.setInterval(reload, 15000);
+    return () => window.clearInterval(timer);
+  }, [approver, reload]);
   const approval: Approval | null = state.status === "ready" ? state.data : null;
   const status = approval?.status ?? "PENDING";
   const Icon = ICON[action.tool] ?? ShieldCheck;
@@ -47,7 +52,7 @@ export function ApprovalCard({ action, explanation, onDetails }: { action: Pendi
       <header className="ws-approval-head">
         <span className="ws-approval-icon" aria-hidden="true"><Icon size={17} /></span>
         <div className="ws-approval-title">
-          <strong>Action à approuver : {label}</strong>
+          <strong>{status === "PENDING" ? "Action à approuver" : "Décision enregistrée"} : {label}</strong>
           <small>Action sensible{app ? ` · ${app}` : ""}{action.riskLevel ? ` · risque ${(SEVERITY_LABEL[action.riskLevel] ?? action.riskLevel).toLowerCase()}` : ""}</small>
         </div>
         <span className={`ws-pill ws-pill-${status.toLowerCase()}`}>{approver ? APPROVAL_STATUS_LABEL[status] ?? status : "Soumise à un approbateur"}</span>
@@ -70,7 +75,7 @@ export function ApprovalCard({ action, explanation, onDetails }: { action: Pendi
         <div>
           <strong>Décision du Guard : {explanation?.title ?? "Confirmation nécessaire"}</strong>
           {explanation ? (
-            <ExplanationBody explanation={explanation} />
+            <ExplanationBody explanation={explanation} historical={status !== "PENDING"} />
           ) : (
             <span>
               Pourquoi ? {approval?.reason ?? "Cette action peut avoir un impact sur vos emails, vos fichiers ou votre agenda."} Elle ne sera exécutée qu'une seule fois, avec ces paramètres exacts, après approbation.
@@ -81,11 +86,12 @@ export function ApprovalCard({ action, explanation, onDetails }: { action: Pendi
       </div>
 
       {approver && approval ? (
-        <Decide approval={approval} />
+        <Decide key={approval.parametersHash} approval={approval} />
       ) : !approver ? (
         <p className="ws-approval-note">Seul un approbateur (rôle APPROVER ou ADMIN) peut approuver ou refuser cette action. Elle reste suspendue d'ici là.</p>
       ) : null}
 
+      {status === "APPROVED" && <p className="ws-approval-note">Approbation enregistrée. Ce statut ne confirme pas le succès de l’exécution.</p>}
       {approval?.decidedBy && (
         <p className="ws-muted ws-approval-note">Décidée par {approval.decidedBy}{approval.decidedAt ? ` le ${formatDateTime(approval.decidedAt)}` : ""}.</p>
       )}
@@ -100,7 +106,21 @@ function Decide({ approval }: { approval: Approval }) {
   const [pending, setPending] = useState<"approve" | "reject" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [subject, setSubject] = useState(paramText(approval.parameters?.subject));
+  const [body, setBody] = useState(paramText(approval.parameters?.body));
+  const [saved, setSaved] = useState(false);
   if (approval.status !== "PENDING") return null;
+  const editable = approval.toolName === "send_email" && !approval.simulationId && typeof approval.parameters?.subject === "string" && typeof approval.parameters?.body === "string";
+  async function save() {
+    setBusy(true); setError(null);
+    try {
+      await approvalsService.revise(approval.id, approval.parametersHash, subject, body);
+      setSaved(true);
+      approvalsStore.changed();
+    } catch (e) { setError(decisionErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
 
   async function confirm() {
     if (!pending) return;
@@ -121,8 +141,16 @@ function Decide({ approval }: { approval: Approval }) {
   return (
     <div className="ws-approval-actions">
       {error && <p role="alert" className="ws-approval-error">{error}</p>}
-      {!pending ? (
+      {saved ? <p>Modification enregistrée. Rechargez la demande avant de l’approuver.</p> : editing ? (
+        <div className="ws-approval-confirm" style={{ width: "100%" }}>
+          <label>Objet<input style={{ width: "100%" }} value={subject} maxLength={200} disabled={busy} onChange={e => setSubject(e.target.value)} /></label>
+          <label>Contenu<textarea style={{ width: "100%", minHeight: 220 }} value={body} maxLength={20000} disabled={busy} onChange={e => setBody(e.target.value)} /></label>
+          <button type="button" className="ws-btn ws-btn-primary" disabled={busy || !subject.trim() || !body.trim()} onClick={() => void save()}>Enregistrer les modifications</button>
+          <button type="button" className="ws-btn ws-btn-ghost" disabled={busy} onClick={() => { setEditing(false); setSubject(paramText(approval.parameters?.subject)); setBody(paramText(approval.parameters?.body)); }}>Annuler</button>
+        </div>
+      ) : !pending ? (
         <>
+          {editable && <button type="button" className="ws-btn ws-btn-ghost" onClick={() => setEditing(true)}><PenLine size={15} /> Modifier</button>}
           <button type="button" className="ws-btn ws-btn-primary" onClick={() => setPending("approve")}><Check aria-hidden="true" size={15} /> Approuver</button>
           <button type="button" className="ws-btn ws-btn-ghost" onClick={() => setPending("reject")}><X aria-hidden="true" size={15} /> Refuser</button>
         </>

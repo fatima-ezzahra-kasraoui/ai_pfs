@@ -12,8 +12,8 @@ const META: Record<string, { title: string; icon: LucideIcon }> = {
 };
 
 const LABELS = {
-  fr: { guard: "Guard responsable", threat: "Menace détectée", why: "Pourquoi ?", measure: "Mesure de protection appliquée", alternative: "Alternative proposée", external: "Aucune action externe n'a été exécutée.", externalDone: "Une action externe a été exécutée." },
-  en: { guard: "Responsible guard", threat: "Detected threat", why: "Why?", measure: "Protection applied", alternative: "Suggested alternative", external: "No external action was executed.", externalDone: "An external action was executed." },
+  fr: { guard: "Guard responsable", threat: "Menace détectée", why: "Pourquoi ?", measure: "Mesure de protection appliquée", alternative: "Alternative proposée", external: "Aucun envoi ni modification externe n'a été exécuté.", externalDone: "Une action externe a été exécutée." },
+  en: { guard: "Responsible guard", threat: "Detected threat", why: "Why?", measure: "Protection applied", alternative: "Suggested alternative", external: "No external send or modification was executed.", externalDone: "An external action was executed." },
 };
 
 /**
@@ -22,7 +22,7 @@ const LABELS = {
  * Les textes viennent de la couche d'explication DÉTERMINISTE (verdicts réels et statut d'exécution réel, filtrés par le
  * backend), jamais du LLM. Pour une exécution antérieure sans explication, les messages génériques déduits des verdicts restent.
  */
-export function ExplanationBody({ explanation }: { explanation: SecurityExplanation }) {
+export function ExplanationBody({ explanation, historical = false }: { explanation: SecurityExplanation; historical?: boolean }) {
   const t = explanation.language === "en" ? LABELS.en : LABELS.fr;
   return (
     <div className="ws-explain-body">
@@ -34,9 +34,9 @@ export function ExplanationBody({ explanation }: { explanation: SecurityExplanat
         <div><dt>{t.measure}</dt><dd>{explanation.enforcementAction}</dd></div>
         {explanation.safeAlternative && <div><dt>{t.alternative}</dt><dd>{explanation.safeAlternative}</dd></div>}
       </dl>
-      <p className={`ws-explain-external${explanation.externalActionExecuted ? " is-done" : ""}`}>
+      {!historical && <p className={`ws-explain-external${explanation.externalActionExecuted ? " is-done" : ""}`}>
         {explanation.externalActionExecuted ? t.externalDone : t.external}
-      </p>
+      </p>}
     </div>
   );
 }

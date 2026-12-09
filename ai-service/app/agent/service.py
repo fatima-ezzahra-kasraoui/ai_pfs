@@ -248,6 +248,26 @@ class AgentService:
         return outcome
 
     # -- reprise d'une action approuvée (AS-S3-002) ------------------------------------------------------
+    def revise(self, approval_id: str, tool: str, old: dict, new: dict, correlation_id: str | None = None) -> None:
+        from .tools import SendEmailParams
+        from pydantic import ValidationError
+        if tool != "send_email" or set(old) != {"to", "subject", "body"} or set(new) != set(old) or old["to"] != new["to"]:
+            raise ResumeConflict("seuls objet et contenu sont modifiables")
+        try:
+            parsed = SendEmailParams.model_validate(new)
+        except ValidationError as exc:
+            raise ResumeConflict("parametres invalides") from exc
+        if not parsed.subject.strip() or not parsed.body.strip() or "\r" in parsed.subject or "\n" in parsed.subject:
+            raise ResumeConflict("objet ou contenu invalide")
+        def validate(entry):
+            hooks = self._engine_hooks().with_enabled({"A", "B", "C", "D"})
+            from .hooks import HookContext
+            ctx = HookContext(correlation_id or entry.correlation_id, entry.user_request)
+            gate = hooks.check_tool_call(tool, new, ctx)
+            if gate.decision not in {"ALLOW", "CONFIRM"} or (gate.arguments is not None and gate.arguments != new):
+                raise ResumeConflict("modification refusee par les controles de securite")
+        self.pending.revise(approval_id, tool, old, new, validate)
+
     def resume(self, approval_id: str, tool: str, arguments: dict[str, Any] | None, correlation_id: str | None = None) -> dict[str, Any]:
         """Reprend une action suspendue après approbation humaine. Lève ``ResumeConflict`` (HTTP 409) si rien ne correspond.
 

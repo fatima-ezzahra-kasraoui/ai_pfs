@@ -29,6 +29,21 @@ class ResumeRequest(BaseModel):
     correlation_id: str | None = Field(default=None, alias="correlationId", max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
 
 
+class RevisionRequest(ResumeRequest):
+    previous: dict[str, Any]
+
+
+@router.post("/{id}/revise")
+def revise(body: RevisionRequest, request: Request, id: str = Path(max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")) -> dict:
+    try:
+        _agent(request).revise(id, body.tool, body.previous, body.arguments, body.correlation_id)
+        return {"revised": True}
+    except ResumeConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PolicyUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="politique indisponible") from exc
+
+
 class ResumeResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

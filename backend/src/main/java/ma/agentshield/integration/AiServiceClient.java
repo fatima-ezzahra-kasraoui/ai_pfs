@@ -81,6 +81,16 @@ public class AiServiceClient {
         }
     }
 
+    public void reviseApproval(String approvalId, String tool, java.util.Map<String, Object> previous,
+            java.util.Map<String, Object> arguments, String correlationId) {
+        var result = post("/internal/approvals/" + approvalId + "/revise",
+                java.util.Map.of("tool", tool, "previous", previous, "arguments", arguments, "correlationId", correlationId),
+                com.fasterxml.jackson.databind.JsonNode.class, correlationId);
+        if (!result.path("revised").asBoolean(false)) {
+            throw new AiServiceException(new IllegalStateException("revision non confirmee"));
+        }
+    }
+
     /** Full internal response; callers must project safe fields before exposing it. */
     public com.fasterxml.jackson.databind.JsonNode runWorkspace(AgentRunRequest request, String correlationId) {
         return post("/internal/agent/run", request, com.fasterxml.jackson.databind.JsonNode.class, correlationId);

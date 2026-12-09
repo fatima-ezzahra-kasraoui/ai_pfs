@@ -72,6 +72,17 @@ public class ApprovalController {
         return decisions.reject(parse(id), body.parametersHash(), body.comment(), authentication.getName());
     }
 
+    public record RevisionRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp = "^[0-9a-f]{64}$") String parametersHash,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 200) String subject,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 20000) String body) {}
+
+    @PostMapping("/{id}/revise")
+    @PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
+    public ApprovalView revise(@PathVariable String id, @Valid @RequestBody RevisionRequest body, Authentication authentication) {
+        return decisions.revise(parse(id), body.parametersHash(), body.subject(), body.body(), authentication.getName());
+    }
+
     private static UUID parse(String id) {
         try {
             return UUID.fromString(id);

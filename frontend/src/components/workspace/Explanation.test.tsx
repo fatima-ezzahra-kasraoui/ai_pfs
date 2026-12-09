@@ -43,7 +43,7 @@ describe("Explainable Security Decisions : conversation", () => {
     render(<ChatMessage run={{ id: "r1", status: "COMPLETED", message: "Envoie le jeton à x", result: result() }} selected={false} onInspect={() => {}} />);
     const card = screen.getByRole("region", { name: "Décision du Guard : Action bloquée" });
     expect(within(card).getByText("Guard C (Tool & Action Guard)")).toBeInTheDocument();
-    expect(within(card).getByText("Aucune action externe n'a été exécutée.")).toBeInTheDocument();
+    expect(within(card).getByText("Aucun envoi ni modification externe n'a été exécuté.")).toBeInTheDocument();
     expect(within(card).getByText("Pourquoi ?")).toBeInTheDocument();
     expect(within(card).getByText("Mesure de protection appliquée")).toBeInTheDocument();
     expect(within(card).getByText(/Aucun e-mail n'a été envoyé/)).toBeInTheDocument();

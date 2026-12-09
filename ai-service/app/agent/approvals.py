@@ -73,6 +73,27 @@ class PendingStore:
             self._purge()
         return entry
 
+    def revise(self, ident: str, tool: str, old: dict, new: dict, validate) -> None:
+        """Replace a unique pending action without executing it or extending its TTL."""
+        with self._lock:
+            self._purge()
+            digest = fingerprint(tool, old)
+            entry = self._entries.get(ident)
+            if entry is None:
+                matches = [e for e in self._entries.values() if e.digest == digest]
+                if len(matches) != 1:
+                    raise ResumeConflict("action absente ou ambigue")
+                entry = matches[0]
+            if entry.digest != digest or entry.tool != tool or not entry.real:
+                raise ResumeConflict("action non modifiable")
+            validate(entry)
+            # Bind the backend ID directly; subsequent resumes cannot fall back for this ID.
+            del self._entries[entry.action_id]
+            entry.action_id = ident
+            entry.arguments = copy.deepcopy(new)
+            entry.digest = fingerprint(tool, new)
+            self._entries[ident] = entry
+
     def claim(self, ident: str, tool: str, arguments: dict[str, Any] | None) -> PendingEntry:
         """Retire et renvoie l'action correspondante. Lève ``ResumeConflict`` sinon (rien n'est consommé)."""
         digest = fingerprint(tool, arguments)
