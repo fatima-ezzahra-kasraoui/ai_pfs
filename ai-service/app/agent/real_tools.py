@@ -24,6 +24,7 @@ from ..integrations.calendar import CalendarClient
 from ..integrations.drive import DriveClient
 from ..integrations.gmail import GmailClient
 from ..integrations.google_api import GoogleAPIError
+from ..integrations.google_auth import GoogleAuthError
 from ..integrations.text_extract import UnsupportedContent, extract_text
 from ..llm.types import ToolSpec
 from .connected_tools import web_allowed
@@ -96,7 +97,7 @@ class RealToolBox(ToolBox):
             return self._execute(name, arguments)
         except ToolError:
             raise
-        except GoogleAPIError as exc:
+        except (GoogleAPIError, GoogleAuthError) as exc:  # messages sans secret : la cause (jeton expiré, API désactivée...) reste lisible
             raise ToolError(str(exc)) from exc
         except Exception as exc:
             raise ToolError("Integration failed: " + type(exc).__name__) from exc

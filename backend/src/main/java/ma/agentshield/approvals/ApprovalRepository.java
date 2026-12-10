@@ -27,6 +27,27 @@ public interface ApprovalRepository extends JpaRepository<Approval, UUID>, org.s
             @org.springframework.data.repository.query.Param("comment") String comment,
             @org.springframework.data.repository.query.Param("pending") ApprovalStatus pending);
 
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Query("update Approval a set a.status = :status, a.decidedBy = :by, "
+            + "a.decidedAt = :at, a.decisionComment = :comment where a.id = :id and a.status = :pending and a.expiresAt > :at and a.parametersHash = :hash")
+    int claimVersion(@org.springframework.data.repository.query.Param("id") UUID id,
+            @org.springframework.data.repository.query.Param("status") ApprovalStatus status,
+            @org.springframework.data.repository.query.Param("by") UUID by,
+            @org.springframework.data.repository.query.Param("at") java.time.Instant at,
+            @org.springframework.data.repository.query.Param("comment") String comment,
+            @org.springframework.data.repository.query.Param("pending") ApprovalStatus pending,
+            @org.springframework.data.repository.query.Param("hash") String hash);
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("update Approval a set a.parametersJson = :json, a.parametersHash = :next where a.id = :id and a.status = :pending and a.expiresAt > :at and a.parametersHash = :old")
+    int reviseVersion(@org.springframework.data.repository.query.Param("id") UUID id,
+            @org.springframework.data.repository.query.Param("json") String json,
+            @org.springframework.data.repository.query.Param("next") String next,
+            @org.springframework.data.repository.query.Param("old") String old,
+            @org.springframework.data.repository.query.Param("at") java.time.Instant at,
+            @org.springframework.data.repository.query.Param("pending") ApprovalStatus pending);
+
     /** Annule une approbation dont la reprise n'a pas pu avoir lieu (service IA indisponible) : la demande redevient PENDING. */
     @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
     @org.springframework.transaction.annotation.Transactional

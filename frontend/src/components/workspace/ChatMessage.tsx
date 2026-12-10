@@ -65,7 +65,7 @@ export function ChatMessage({ run, selected, onInspect }: Props) {
             <GuardChecklist result={result} />
             {result.finalDecision !== "ALLOW" && !result.pendingAction?.approvalId && <VerdictCard result={result} onDetails={onInspect} detailsOpen={selected} />}
             <div className="ws-bubble">
-              {result.response ? <Markdown text={result.response} /> : (
+              {result.response ? (/^\d+ e-mail\(s\) disponible\(s\) sur \d+ demandé\(s\) :/.test(result.response) ? <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{result.response}</p> : <Markdown text={result.response} />) : (
                 <p className="ws-muted">Aucune réponse n'a été délivrée pour cette exécution. Voir la décision ci-dessus et les détails de sécurité.</p>
               )}
             </div>

@@ -64,6 +64,36 @@ public class ApprovalDecisionService {
         return decide(id, false, parametersHash, comment, username);
     }
 
+    @org.springframework.transaction.annotation.Transactional
+    public ApprovalView revise(UUID id, String hash, String subject, String body, String username) {
+        users.findByUsername(username).orElseThrow(() -> new AccessDeniedException("Compte inconnu"));
+        Approval a = approvals.findById(id).orElseThrow(ApprovalController::notFound);
+        Instant now = clock.instant();
+        if (ApprovalReadService.effectiveStatus(a, now) != ApprovalStatus.PENDING || !a.getParametersHash().equals(hash)
+                || !"send_email".equals(a.getToolName()) || a.getSimulationId() != null) {
+            throw conflict("Demande non modifiable ou version obsolete.");
+        }
+        Map<String, Object> previous = verifiedArguments(a);
+        Map<String, Object> next = new java.util.HashMap<>(previous);
+        next.put("subject", subject);
+        next.put("body", body);
+        String json = approvalService.canonicalJson(next);
+        if (!json.equals(masker.mask(json))) throw conflict("Contenu non conservable sans masquage.");
+        String nextHash = approvalService.fingerprint(next);
+        if (nextHash.equals(hash)) return reads.find(id).orElseThrow(ApprovalController::notFound);
+        // CAS obtains the database row lock before contacting Python. Failure rolls back the DB update.
+        if (approvals.reviseVersion(id, json, nextHash, hash, now, ApprovalStatus.PENDING) != 1)
+            throw conflict("Version obsolete.");
+        String correlation = CorrelationIds.newId();
+        try {
+            ai.reviseApproval(id.toString(), a.getToolName(), previous, next, correlation);
+        } catch (AiServiceException e) {
+            throw conflict("Revision non confirmee. Ne pas approuver; recreer la demande si necessaire.");
+        }
+        log.info("Approbation revisee id={} par={} correlationId={}", id, username, correlation);
+        return reads.find(id).orElseThrow(ApprovalController::notFound);
+    }
+
     private ApprovalView decide(UUID id, boolean approve, String parametersHash, String comment, String username) {
         UUID approver = users.findByUsername(username).map(u -> u.getId())
                 .orElseThrow(() -> new AccessDeniedException("Compte inconnu"));
@@ -88,7 +118,7 @@ public class ApprovalDecisionService {
 
         String safeComment = comment == null ? null : masker.mask(comment);
         ApprovalStatus target = approve ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
-        if (approvals.claim(id, target, approver, now, safeComment, ApprovalStatus.PENDING) == 0) {
+        if (approvals.claimVersion(id, target, approver, now, safeComment, ApprovalStatus.PENDING, parametersHash) == 0) {
             throw conflict("Demande deja traitee ou expiree.");
         }
 
