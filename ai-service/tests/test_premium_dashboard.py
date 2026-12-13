@@ -21,7 +21,7 @@ from tests.test_connected_agent import _read_with
 
 KEY = "test-key-not-a-secret"
 H = {"X-AI-Service-Key": KEY}
-SECRET = "SECRET-refresh-token-value"
+REFRESH_VALUE = "REFRESH_VALUE-refresh-token-value"
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def client(tmp_path):
 @pytest.fixture
 def token(tmp_path, monkeypatch):
     path = tmp_path / "token.json"
-    path.write_text(json.dumps({"client_id": "cid", "client_secret": "csecret", "refresh_token": SECRET, "token": "tok",
+    path.write_text(json.dumps({"client_id": "cid", "client_secret": "csecret", "refresh_token": REFRESH_VALUE, "token": "tok",
                                 "expiry": "2999-01-01T00:00:00Z", "scopes": ["https://www.googleapis.com/auth/gmail.readonly",
                                                                              "https://www.googleapis.com/auth/drive.file"]}))
     monkeypatch.setenv("GOOGLE_TOKEN_FILE", str(path))
@@ -63,7 +63,7 @@ def test_configured_service_is_never_announced_connected_without_a_probe(client,
     assert by_id["calendar"]["status"] == "NOT_CONFIGURED"
     assert by_id["gmail"]["scopes"] == ["gmail.readonly"] and by_id["drive"]["scopes"] == ["drive.file"]
     raw = json.dumps(body)
-    assert SECRET not in raw and "csecret" not in raw and "moi@exemple.test" not in raw and "tok" not in raw.replace("token", "")
+    assert REFRESH_VALUE not in raw and "csecret" not in raw and "moi@exemple.test" not in raw and "tok" not in raw.replace("token", "")
     assert body["restrictions"]["senderConfigured"] is True and body["restrictions"]["humanApprovalForWrites"] is True
 
 
@@ -86,7 +86,7 @@ def test_probe_reports_connected_only_when_google_answers(client, token, monkeyp
     by_id = {i["id"]: i for i in body["items"]}
     assert by_id["gmail"]["status"] == "CONNECTED" and by_id["gmail"]["checkedAt"]
     assert by_id["drive"]["status"] == "ERROR" and "403" in by_id["drive"]["detail"]
-    assert SECRET not in json.dumps(body)
+    assert REFRESH_VALUE not in json.dumps(body)
     # le résultat mémorisé est relu sans nouvel appel Google
     before = len(calls)
     again = {i["id"]: i for i in client.get("/internal/integrations", headers=H).json()["items"]}
