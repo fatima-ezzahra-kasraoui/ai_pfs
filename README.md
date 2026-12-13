@@ -136,6 +136,8 @@ ai_pfs/
 
 ## Getting started
 
+Detailed guides: [`docs/INSTALL.md`](docs/INSTALL.md) (installation), [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) (usage) and [`docs/recette/R6_R8_R9.md`](docs/recette/R6_R8_R9.md) (platform acceptance tests).
+
 ### Prerequisites
 
 - Git
