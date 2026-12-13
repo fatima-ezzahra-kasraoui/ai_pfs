@@ -133,7 +133,7 @@ export function BarList({ rows, empty }: { rows: { key: string; label: ReactNode
       {rows.map((r) => (
         <div className="ds-bar-row" key={r.key}>
           <span className="label">{r.label}{r.sub && <small>{r.sub}</small>}</span>
-          <span className="ds-bar-track" aria-hidden="true"><span className="ds-bar-fill" style={{ width: `${(r.value / max) * 100}%`, background: r.color }} /></span>
+          <span className="ds-bar-track" aria-hidden="true">{r.value > 0 && <span className="ds-bar-fill" style={{ width: `${(r.value / max) * 100}%`, background: r.color }} />}</span>
           <span className="value">{formatCount(r.value)}</span>
         </div>
       ))}

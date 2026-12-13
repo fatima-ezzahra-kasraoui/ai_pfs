@@ -74,7 +74,7 @@ body { background: var(--ds-bg); color: var(--ds-ink); font-feature-settings: "c
 .ds-topbar .ds-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ds-ink-2); }
 .ds-topbar .ds-crumbs strong { color: var(--ds-ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds-topbar-spacer { flex: 1; }
-.ds-menu-btn { display: none; }
+.ds-topbar .ds-menu-btn { display: none; }
 .ds-health-pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--ds-line);
   background: var(--ds-surface); font-size: 12px; color: var(--ds-ink-2); text-decoration: none; white-space: nowrap; }
 .ds-health-pill:hover { border-color: var(--ds-brand-2); }
@@ -296,13 +296,14 @@ body { background: var(--ds-bg); color: var(--ds-ink); font-feature-settings: "c
 .ds-stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--ds-line-2); }
 .ds-stack span { height: 100%; }
 .c-allow { background: #16a34a; } .c-sanitize { background: #d97706; } .c-confirm { background: #2563eb; } .c-block { background: #dc2626; } .c-brand { background: var(--ds-brand); }
-.ds-donut-wrap { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 18px; }
+.ds-donut-wrap { display: grid; grid-template-columns: 150px minmax(150px, 1fr); align-items: center; gap: 18px; }
 .ds-donut-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
 .ds-donut-center strong { display: block; font-size: 22px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .ds-donut-center small { font-size: 11px; color: var(--ds-ink-2); }
 .ds-legend-table { display: grid; gap: 8px; font-size: 12.5px; }
 .ds-legend-table div { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 48px; gap: 8px; align-items: center; }
 .ds-legend-table i { width: 10px; height: 10px; border-radius: 3px; }
+.ds-legend-table span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds-legend-table b { font-variant-numeric: tabular-nums; text-align: right; } .ds-legend-table em { font-style: normal; color: var(--ds-ink-3); text-align: right; font-variant-numeric: tabular-nums; }
 
 /* listes compactes */
@@ -347,7 +348,7 @@ body { background: var(--ds-bg); color: var(--ds-ink); font-feature-settings: "c
   .ds-shell.nav-open .ds-sidebar { transform: none; }
   .ds-shell.nav-open .ds-scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgb(23 14 41 / .35); }
   .ds-collapse { display: none; }
-  .ds-menu-btn { display: inline-flex; }
+  .ds-topbar .ds-menu-btn { display: inline-flex; }
   .ds-grid.kpis-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ds-grid.cols-12 > [class*="span-"] { grid-column: span 12; }
   .ds-user-meta { display: none; }
@@ -361,6 +362,7 @@ body { background: var(--ds-bg); color: var(--ds-ink); font-feature-settings: "c
   .ds-donut-wrap { grid-template-columns: 1fr; justify-items: center; }
   .ds-dl { grid-template-columns: 1fr; } .ds-dl dt { border-bottom: 0; padding-bottom: 2px; }
   .ds-health-pill span.txt { display: none; }
+  .ds-topbar .ds-crumbs > span:first-child, .ds-topbar .ds-crumbs > svg { display: none; }
   .ds-bar-row { grid-template-columns: minmax(90px, 120px) minmax(0, 1fr) 44px; }
 }
 @media (max-width: 420px) { .ds-grid.kpis, .ds-grid.kpis-3, .ds-grid.kpis-4 { grid-template-columns: 1fr; } }
