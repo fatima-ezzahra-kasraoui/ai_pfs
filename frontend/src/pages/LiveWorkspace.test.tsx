@@ -157,7 +157,7 @@ describe("AI Agent Workspace", () => {
   it("le composer reste hors du fil défilant et le Workspace occupe le cadre", async () => {
     const { container } = renderApp("/workspace", base());
     await screen.findByRole("textbox", { name: "Message" });
-    expect(container.querySelector(".as-shell")).toHaveClass("as-full");
+    expect(container.querySelector(".ds-shell")).toHaveClass("as-full");
     expect(container.querySelector(".ws-messages")?.contains(container.querySelector(".ws-composer"))).toBe(false);
   });
 

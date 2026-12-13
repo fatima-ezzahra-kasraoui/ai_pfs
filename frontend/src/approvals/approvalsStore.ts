@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { invalidate } from "../lib/dataVersion";
 import { approvalsService } from "../services/approvals.service";
 import { ApiError } from "../services/http";
 import type { SessionUser } from "../types";
@@ -28,6 +29,7 @@ export const approvalsStore = {
   /** À appeler après toute décision (chat ou Approval Center) : les deux vues se rechargent. */
   changed() {
     set({ version: state.version + 1 });
+    invalidate("approvals", "events");
     void refreshPendingCount();
   },
 };
