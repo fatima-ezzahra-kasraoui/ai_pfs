@@ -21,7 +21,7 @@ export function mockApi(routes: Routes): ApiMock {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
-    mock.calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined, headers: (init?.headers ?? {}) as Record<string, string> });
+    mock.calls.push({ method, url, body: init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined, headers: (init?.headers ?? {}) as Record<string, string> });
     const path = url.split("?")[0];
     const reply = routes[`${method} ${path}`];
     if (!reply) return new Response("not found", { status: 404 });
@@ -42,3 +42,7 @@ export function renderApp(path: string, routes: Routes, { loggedIn = true }: { l
   );
   return { api, ...utils };
 }
+
+export const APPROVER_USER: SessionUser = { username: "valideur", role: "APPROVER", email: "valideur@exemple.test" };
+export const ADMIN_USER: SessionUser = { username: "admin", role: "ADMIN", email: "admin@exemple.test" };
+export const as = (u: SessionUser) => ({ "GET /api/auth/me": { body: u } });

@@ -85,7 +85,7 @@ describe("Nouvelle interface du chat", () => {
   it("analyste : la carte d'approbation s'affiche mais sans boutons de décision", async () => {
     renderApp("/workspace", routes([SEND_RUN]));
     const card = await screen.findByRole("region", { name: "Action à approuver : Envoyer un email" });
-    expect(within(card).getByText("Soumise à un approbateur")).toBeInTheDocument();
+    expect(within(card).getByText("En attente d'approbation")).toBeInTheDocument(); // état réel, lu via l'API du demandeur
     expect(within(card).queryByRole("button", { name: /Approuver/ })).not.toBeInTheDocument();
     expect(within(card).getByText(/rôle APPROVER ou ADMIN/)).toBeInTheDocument();
   });
@@ -109,11 +109,12 @@ describe("Nouvelle interface du chat", () => {
     expect(within(card).queryByRole("button", { name: /Approuver/ })).not.toBeInTheDocument();
   });
 
-  it("explique la décision en langage simple et renvoie aux détails techniques", async () => {
+  it("SANITIZE : indication courte sans justification détaillée, détails techniques à la demande", async () => {
     const user = userEvent.setup();
     renderApp("/workspace", routes([READ_RUN]));
-    const verdict = await screen.findByRole("region", { name: "Décision du Guard : Contenu sécurisé" });
-    await user.click(within(verdict).getByRole("button", { name: /Voir les détails techniques/ }));
+    expect(await screen.findByText("Des données sensibles ont été masquées et une partie du contenu lu a été filtrée par sécurité.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Décision du Guard|Demande bloquée/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Détails de sécurité" }));
     expect(screen.getByRole("complementary", { name: "Security Inspector" })).toHaveClass("is-open");
   });
 });

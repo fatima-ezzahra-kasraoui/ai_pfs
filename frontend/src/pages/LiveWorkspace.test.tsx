@@ -48,10 +48,18 @@ describe("AI Agent Workspace", () => {
     expect(await screen.findByRole("heading", { name: "Aujourd'hui" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Précédentes" })).toBeInTheDocument();
     expect(await screen.findByText("read_email")).toBeInTheDocument();
-    expect(screen.getByText(/Contenu externe traité par le Guard B/)).toBeInTheDocument();
-    expect(container.querySelector(".ws-bubble ol li strong")?.textContent).toBe("Réunion budget");
-    expect(container.querySelector(".ws-bubble script")).toBeNull();
-    expect(container.querySelector(".ws-bubble")?.textContent).toContain("<script>alert(1)</script>");
+    // SANITIZE : une seule ligne discrète, fondée sur le verdict réel du Guard B ; le détail des contrôles reste replié.
+    expect(screen.getByText("Une partie du contenu lu a été filtrée par sécurité.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Décision du Guard/ })).not.toBeInTheDocument();
+    const actions = container.querySelector("details.ws-actions") as HTMLDetailsElement;
+    expect(actions.open).toBe(false);
+    expect(within(actions).getByText("1 action effectuée")).toBeInTheDocument();
+    expect(within(actions).getByText("Contenu externe vérifié")).toBeInTheDocument(); // verdict du Guard B toujours consultable
+    expect(container.querySelector(".ws-answer ol li strong")?.textContent).toBe("Réunion budget");
+    expect(container.querySelector(".ws-answer script")).toBeNull();
+    expect(container.querySelector(".ws-answer")?.textContent).toContain("<script>alert(1)</script>");
+    // La réponse précède les détails techniques (hiérarchie visuelle).
+    expect(container.querySelector(".ws-answer")!.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("n'invente ni modèle, ni nombre d'outils ; le service IA vient de l'API", async () => {
@@ -141,7 +149,7 @@ describe("AI Agent Workspace", () => {
     await user.type(screen.getByRole("searchbox", { name: "Rechercher une conversation" }), "page");
     expect(screen.queryByRole("button", { name: "Résumé des mails" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Test d'une page web" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Archiver Test d'une page web" }));
+    await user.click(screen.getByRole("button", { name: "Supprimer Test d'une page web" }));
     expect(confirm).toHaveBeenCalled();
     await waitFor(() => expect(api.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/c2"))).toBe(true));
   });
@@ -149,7 +157,7 @@ describe("AI Agent Workspace", () => {
   it("le composer reste hors du fil défilant et le Workspace occupe le cadre", async () => {
     const { container } = renderApp("/workspace", base());
     await screen.findByRole("textbox", { name: "Message" });
-    expect(container.querySelector(".as-shell")).toHaveClass("as-full");
+    expect(container.querySelector(".ds-shell")).toHaveClass("as-full");
     expect(container.querySelector(".ws-messages")?.contains(container.querySelector(".ws-composer"))).toBe(false);
   });
 

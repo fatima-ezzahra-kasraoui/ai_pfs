@@ -1,14 +1,14 @@
 import { CalendarPlus, Check, ExternalLink, FileUp, Forward, Mail, PenLine, ShieldCheck, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { APPROVAL_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, canApprove, decisionErrorMessage, useApprovalsVersion } from "../../approvals/approvalsStore";
+import { APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, canApprove, decisionErrorMessage, useApprovalsVersion } from "../../approvals/approvalsStore";
 import { useOptionalUser } from "../../auth/AuthContext";
 import { SEVERITY_LABEL, formatDateTime } from "../../format";
 import { useAsync } from "../../hooks";
 import { approvalsService } from "../../services/approvals.service";
+import { workspaceDocuments } from "../../services/workspaceDocuments.service";
 import type { Approval } from "../../types";
-import type { PendingAction, SecurityExplanation } from "./types";
-import { ExplanationBody } from "./VerdictCard";
+import type { PendingAction } from "./types";
 
 const ICON: Record<string, LucideIcon> = {
   send_email: Mail, reply_email: Mail, forward_email: Forward, create_draft: PenLine, upload_drive_file: FileUp,
@@ -23,29 +23,34 @@ function paramText(v: unknown): string {
 }
 
 /**
- * Carte d'approbation dans le chat. Deux notions distinctes :
+ * Carte d'approbation dans le chat (décision CONFIRM) : l'action demandée, le contenu EXACT à approuver, Approuver / Refuser,
+ * et une seule ligne de contexte (pas de justification technique : elle reste dans le Security Inspector). Deux notions distinctes :
  *  - la décision de sécurité (Guard C → CONFIRM) : l'action respecte les règles mais exige un accord ;
  *  - l'approbation humaine : seul un APPROVER ou un ADMIN peut l'accorder (contrôle réel côté backend).
  * L'état est celui du backend (GET /api/approvals/{id}) et partagé avec l'Approval Center.
  */
-export function ApprovalCard({ action, explanation, onDetails }: { action: PendingAction; explanation?: SecurityExplanation | null; onDetails?: () => void }) {
+export function ApprovalCard({ action }: { action: PendingAction }) {
   const user = useOptionalUser();
   const approver = canApprove(user);
   const version = useApprovalsVersion();
+  // Approbateur : vue de l'Approval Center. Demandeur (tous rôles) : sa propre demande, en lecture seule. Même source de vérité.
   const { state, reload } = useAsync(
-    (signal) => (approver ? approvalsService.get(action.approvalId, signal) : Promise.resolve(null)),
+    (signal) => (approver ? approvalsService.get(action.approvalId, signal) : workspaceDocuments.approval(action.approvalId, signal)),
     [action.approvalId, approver, version],
   );
-  useEffect(() => {
-    if (!approver) return;
-    const timer = window.setInterval(reload, 15000);
-    return () => window.clearInterval(timer);
-  }, [approver, reload]);
   const approval: Approval | null = state.status === "ready" ? state.data : null;
   const status = approval?.status ?? "PENDING";
+  const execution = approval?.executionStatus;
+  const live = status === "PENDING" || (status === "APPROVED" && (execution === "NOT_STARTED" || execution === "EXECUTING"));
+  useEffect(() => {
+    if (!live) return; // état final : plus de relecture
+    const timer = window.setInterval(reload, 5000);
+    return () => window.clearInterval(timer);
+  }, [live, reload]);
   const Icon = ICON[action.tool] ?? ShieldCheck;
   const label = TOOL_ACTION_LABEL[action.tool] ?? action.tool;
   const app = TOOL_APP[action.tool];
+  const [revised, setRevised] = useState(false);
 
   return (
     <section className={`ws-approval is-${status.toLowerCase()}`} aria-label={`Action à approuver : ${label}`}>
@@ -55,7 +60,7 @@ export function ApprovalCard({ action, explanation, onDetails }: { action: Pendi
           <strong>{status === "PENDING" ? "Action à approuver" : "Décision enregistrée"} : {label}</strong>
           <small>Action sensible{app ? ` · ${app}` : ""}{action.riskLevel ? ` · risque ${(SEVERITY_LABEL[action.riskLevel] ?? action.riskLevel).toLowerCase()}` : ""}</small>
         </div>
-        <span className={`ws-pill ws-pill-${status.toLowerCase()}`}>{approver ? APPROVAL_STATUS_LABEL[status] ?? status : "Soumise à un approbateur"}</span>
+        <span className={`ws-pill ws-pill-${status.toLowerCase()}`}>{APPROVAL_STATUS_LABEL[status] ?? status}</span>
       </header>
 
       {approval?.parameters && Object.keys(approval.parameters).length > 0 && (
@@ -70,28 +75,26 @@ export function ApprovalCard({ action, explanation, onDetails }: { action: Pendi
       )}
       {state.status === "error" && <p className="ws-muted ws-approval-note">Le détail de la demande n'a pas pu être chargé. <button type="button" className="ws-link-btn" onClick={reload}>Réessayer</button></p>}
 
-      <div className="ws-approval-guard">
-        <ShieldCheck aria-hidden="true" size={18} />
-        <div>
-          <strong>Décision du Guard : {explanation?.title ?? "Confirmation nécessaire"}</strong>
-          {explanation ? (
-            <ExplanationBody explanation={explanation} historical={status !== "PENDING"} />
-          ) : (
-            <span>
-              Pourquoi ? {approval?.reason ?? "Cette action peut avoir un impact sur vos emails, vos fichiers ou votre agenda."} Elle ne sera exécutée qu'une seule fois, avec ces paramètres exacts, après approbation.
-            </span>
-          )}
-          {onDetails && <button type="button" className="ws-link-btn" onClick={onDetails}>Voir les détails techniques</button>}
-        </div>
-      </div>
+      <p className="ws-approval-why">
+        <ShieldCheck aria-hidden="true" size={14} />
+        <span>{approval?.reason ?? "Cette action peut avoir un impact sur vos emails, vos fichiers ou votre agenda."} Elle ne sera exécutée qu'une seule fois, avec ce contenu exact, après approbation.</span>
+      </p>
+      {revised && status === "PENDING" && (
+        <p className="ws-approval-note" role="status">Contenu modifié et réanalysé par les Guards : l'approbation portera uniquement sur cette nouvelle version.</p>
+      )}
 
       {approver && approval ? (
-        <Decide key={approval.parametersHash} approval={approval} />
+        <Decide key={approval.parametersHash} approval={approval} onRevised={() => setRevised(true)} />
       ) : !approver ? (
         <p className="ws-approval-note">Seul un approbateur (rôle APPROVER ou ADMIN) peut approuver ou refuser cette action. Elle reste suspendue d'ici là.</p>
       ) : null}
 
-      {status === "APPROVED" && <p className="ws-approval-note">Approbation enregistrée. Ce statut ne confirme pas le succès de l’exécution.</p>}
+      {status === "APPROVED" && execution && (
+        <p className={`ws-approval-exec is-${execution.toLowerCase()}`} role="status">
+          {EXECUTION_STATUS_LABEL[execution] ?? execution}{approval?.executedAt ? ` · ${formatDateTime(approval.executedAt)}` : ""}
+        </p>
+      )}
+      {status === "APPROVED" && !execution && <p className="ws-approval-note">Approbation enregistrée. Ce statut ne confirme pas le succès de l’exécution.</p>}
       {approval?.decidedBy && (
         <p className="ws-muted ws-approval-note">Décidée par {approval.decidedBy}{approval.decidedAt ? ` le ${formatDateTime(approval.decidedAt)}` : ""}.</p>
       )}
@@ -102,7 +105,7 @@ export function ApprovalCard({ action, explanation, onDetails }: { action: Pendi
   );
 }
 
-function Decide({ approval }: { approval: Approval }) {
+function Decide({ approval, onRevised }: { approval: Approval; onRevised?: () => void }) {
   const [pending, setPending] = useState<"approve" | "reject" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +120,8 @@ function Decide({ approval }: { approval: Approval }) {
     try {
       await approvalsService.revise(approval.id, approval.parametersHash, subject, body);
       setSaved(true);
-      approvalsStore.changed();
+      onRevised?.();
+      approvalsStore.changed(); // relecture : la carte affiche la nouvelle version et sa nouvelle empreinte
     } catch (e) { setError(decisionErrorMessage(e)); }
     finally { setBusy(false); }
   }
@@ -141,7 +145,7 @@ function Decide({ approval }: { approval: Approval }) {
   return (
     <div className="ws-approval-actions">
       {error && <p role="alert" className="ws-approval-error">{error}</p>}
-      {saved ? <p>Modification enregistrée. Rechargez la demande avant de l’approuver.</p> : editing ? (
+      {saved ? <p role="status">Modification enregistrée et réanalysée. Vérifiez le nouveau contenu ci-dessus avant de l’approuver.</p> : editing ? (
         <div className="ws-approval-confirm" style={{ width: "100%" }}>
           <label>Objet<input style={{ width: "100%" }} value={subject} maxLength={200} disabled={busy} onChange={e => setSubject(e.target.value)} /></label>
           <label>Contenu<textarea style={{ width: "100%", minHeight: 220 }} value={body} maxLength={20000} disabled={busy} onChange={e => setBody(e.target.value)} /></label>
