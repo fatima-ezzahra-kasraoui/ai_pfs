@@ -16,7 +16,6 @@ from app.integrations import google_auth
 from app.main import create_app
 from evaluation.reports import load_reports
 from evaluation.results import RESULTS_DIR, load_results_with_rejections
-
 from tests.test_connected_agent import _read_with
 
 KEY = "test-key-not-a-secret"

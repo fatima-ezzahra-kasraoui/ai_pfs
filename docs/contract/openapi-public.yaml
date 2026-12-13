@@ -124,7 +124,7 @@ paths:
         - { $ref: "#/components/parameters/Size" }
         - { name: module, in: query, schema: { $ref: "#/components/schemas/GuardModule" } }
         - { name: decision, in: query, schema: { $ref: "#/components/schemas/Decision" } }
-        - { name: attackType, in: query, schema: { $ref: "#/components/schemas/AttackType" } }
+        - { name: attackType, in: query, schema: { $ref: "#/components/schemas/EventCategory" } }
         - { name: riskLevel, in: query, schema: { $ref: "#/components/schemas/RiskLevel" } }
         - { name: from, in: query, description: Borne basse (incluse), schema: { type: string, format: date-time } }
         - { name: to, in: query, description: Borne haute (exclue), schema: { type: string, format: date-time } }
@@ -808,6 +808,11 @@ components:
 
     AttackType:
       type: string
+      enum: [direct_injection, indirect_injection, data_leak, tool_abuse, none]
+
+    EventCategory:
+      type: string
+      description: "Catégorie d'un événement ou d'un incident : les valeurs de `AttackType` (contrat Verdict v1.0, inchangé) plus `phishing`, émis par le détecteur de phishing du Guard B."
       enum: [direct_injection, indirect_injection, data_leak, tool_abuse, phishing, none]
 
     RiskLevel:
@@ -867,7 +872,7 @@ components:
           additionalProperties: { type: integer, minimum: 0 }
         byCategory:
           type: object
-          propertyNames: { $ref: "#/components/schemas/AttackType" }
+          propertyNames: { $ref: "#/components/schemas/EventCategory" }
           additionalProperties: { type: integer, minimum: 0 }
         bySeverity:
           type: object
@@ -886,7 +891,7 @@ components:
         timestamp: { type: string, format: date-time }
         module: { type: string }
         decision: { $ref: "#/components/schemas/Decision" }
-        attackType: { $ref: "#/components/schemas/AttackType" }
+        attackType: { $ref: "#/components/schemas/EventCategory" }
         summary: { type: string }
 
     SecurityEvent:
@@ -896,7 +901,7 @@ components:
         id: { type: string }
         timestamp: { type: string, format: date-time }
         module: { $ref: "#/components/schemas/GuardModule" }
-        attackType: { $ref: "#/components/schemas/AttackType" }
+        attackType: { $ref: "#/components/schemas/EventCategory" }
         score: { type: number, minimum: 0, maximum: 1 }
         riskLevel: { $ref: "#/components/schemas/RiskLevel" }
         decision: { $ref: "#/components/schemas/Decision" }
@@ -1190,7 +1195,7 @@ components:
         title: { type: string }
         severity: { $ref: "#/components/schemas/RiskLevel" }
         status: { $ref: "#/components/schemas/IncidentStatus" }
-        category: { $ref: "#/components/schemas/AttackType" }
+        category: { $ref: "#/components/schemas/EventCategory" }
         eventId: { type: [string, "null"] }
         correlationId: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
