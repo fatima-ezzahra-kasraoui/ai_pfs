@@ -1,0 +1,124 @@
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { approval, approvalStats, pageOf } from "../test/fixtures";
+import { ADMIN_USER, APPROVER_USER, as, renderApp, type Routes } from "../test/utils";
+import type { Approval } from "../types";
+
+const HASH = "a".repeat(64);
+const routes = (items: Approval[] = [approval()], extra: Routes = {}): Routes => ({
+  ...as(APPROVER_USER),
+  "GET /api/approvals": { body: pageOf(items) },
+  "GET /api/approvals/stats": { body: approvalStats() },
+  "GET /api/approvals/ap-1": { body: items[0] ?? approval() },
+  "GET /api/approvals/ap-1/history": { body: [{ timestamp: "2026-12-13T09:00:00Z", action: "APPROVAL_REQUESTED", actor: "analyste", outcome: "SUCCESS" }] },
+  ...extra,
+});
+const open = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Voir la demande ap-1" }));
+  return screen.findByRole("dialog", { name: "Détail de la demande" });
+};
+
+describe("Approval Center", () => {
+  it("KPI réels : en attente, approuvées, rejetées, expirées, exécutées, échecs", async () => {
+    renderApp("/approvals", routes());
+    const kpi = async (l: string) => (await screen.findByText(l, { selector: ".ds-kpi-label" })).closest(".ds-kpi") as HTMLElement;
+    expect(await within(await kpi("En attente")).findByText("2")).toBeInTheDocument();
+    expect(within(await kpi("Approuvées")).getByText("5")).toBeInTheDocument();
+    expect(within(await kpi("Exécutées")).getByText("4")).toBeInTheDocument();
+    expect(within(await kpi("Échecs d'exécution")).getByText("1")).toBeInTheDocument();
+  });
+
+  it("onglets et recherche filtrent côté serveur", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/approvals", routes());
+    await screen.findByRole("table", { name: "Demandes de validation" });
+    expect(api.calls.find((c) => c.url.startsWith("/api/approvals?"))?.url).toContain("status=PENDING");
+    await user.click(screen.getByRole("tab", { name: /Approuvées/ }));
+    await waitFor(() => expect(api.calls.some((c) => c.url.includes("status=APPROVED") && c.url.includes("page=0"))).toBe(true));
+    await user.type(screen.getByRole("searchbox", { name: "Rechercher une demande" }), "rapport");
+    await waitFor(() => expect(api.calls.some((c) => c.url.includes("search=rapport"))).toBe(true));
+  });
+
+  it("détail : action exacte, destinataire, contenu, conséquences, empreinte et historique", async () => {
+    renderApp("/approvals", routes());
+    const panel = await open();
+    expect(await within(panel).findByText("client@exemple.test")).toBeInTheDocument();
+    expect(within(panel).getByText(/Bonjour, voici le rapport/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Un envoi ne peut pas être annulé/)).toBeInTheDocument();
+    expect(within(panel).getByText(HASH)).toBeInTheDocument();
+    expect(await within(panel).findByText("Demande créée par l'agent")).toBeInTheDocument();
+  });
+
+  it("approuver envoie l'empreinte affichée ; le succès n'est annoncé qu'après confirmation de l'outil", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/approvals", routes([approval()], { "POST /api/approvals/ap-1/approve": { body: approval({ status: "APPROVED", executionStatus: "EXECUTED" }) } }));
+    const panel = await open();
+    await user.click(await within(panel).findByRole("button", { name: "Approuver" }));
+    const modal = await screen.findByRole("alertdialog", { name: "Confirmer l'approbation" });
+    await user.click(within(modal).getByRole("button", { name: "Confirmer l'approbation" }));
+    await waitFor(() => expect(api.calls.find((c) => c.url === "/api/approvals/ap-1/approve")?.body).toEqual({ parametersHash: HASH }));
+    expect(await screen.findByText(/l'outil a confirmé l'exécution/)).toBeInTheDocument();
+  });
+
+  it("approbation sans confirmation de l'outil : aucun message de succès", async () => {
+    const user = userEvent.setup();
+    renderApp("/approvals", routes([approval()], { "POST /api/approvals/ap-1/approve": { body: approval({ status: "APPROVED", executionStatus: "FAILED" }) } }));
+    const panel = await open();
+    await user.click(await within(panel).findByRole("button", { name: "Approuver" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Confirmer l'approbation" }));
+    expect(await screen.findByText(/l'exécution a échoué : rien n'a été confirmé/)).toBeInTheDocument();
+    expect(screen.queryByText(/l'outil a confirmé/)).not.toBeInTheDocument();
+  });
+
+  it("rejeter n'appelle jamais approve", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/approvals", routes([approval()], { "POST /api/approvals/ap-1/reject": { body: approval({ status: "REJECTED" }) } }));
+    const panel = await open();
+    await user.click(await within(panel).findByRole("button", { name: "Rejeter" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Confirmer le refus" }));
+    await waitFor(() => expect(api.calls.some((c) => c.url === "/api/approvals/ap-1/reject")).toBe(true));
+    expect(api.calls.some((c) => c.url.endsWith("/approve"))).toBe(false);
+  });
+
+  it("annuler la confirmation n'envoie rien", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/approvals", routes());
+    const panel = await open();
+    await user.click(await within(panel).findByRole("button", { name: "Approuver" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Annuler" }));
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it.each([[409, "a déjà été traitée"], [403, "Droits insuffisants"], [502, "Service IA indisponible"], [500, "n'a pas pu être enregistrée"]])(
+    "erreur %s : message clair sans détail interne", async (status, text) => {
+      const user = userEvent.setup();
+      renderApp("/approvals", routes([approval()], { "POST /api/approvals/ap-1/approve": { status, body: { message: "java.lang.IllegalStateException" } } }));
+      const panel = await open();
+      await user.click(await within(panel).findByRole("button", { name: "Approuver" }));
+      await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Confirmer l'approbation" }));
+      expect(await within(panel).findByText(new RegExp(text))).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("java.lang");
+    });
+
+  it("une demande décidée n'offre plus de décision et montre l'auteur", async () => {
+    renderApp("/approvals", routes([approval({ status: "APPROVED", decidedBy: "valideur", decidedAt: "2026-12-13T09:10:00Z", executionStatus: "EXECUTED" })]));
+    const panel = await open();
+    expect(await within(panel).findByText(/valideur le/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Approuver" })).not.toBeInTheDocument();
+  });
+
+  it("états vide et erreur", async () => {
+    renderApp("/approvals", routes([]));
+    expect(await screen.findByText("Aucune demande en attente")).toBeInTheDocument();
+    cleanup();
+    renderApp("/approvals", routes([], { "GET /api/approvals": { status: 500 } }));
+    expect(await screen.findByText("Impossible de charger les données.")).toBeInTheDocument();
+  });
+
+  it("l'administrateur peut aussi décider", async () => {
+    renderApp("/approvals", { ...routes(), ...as(ADMIN_USER) });
+    const panel = await open();
+    expect(await within(panel).findByRole("button", { name: "Approuver" })).toBeInTheDocument();
+  });
+});

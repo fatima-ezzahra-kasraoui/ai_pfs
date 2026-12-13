@@ -44,9 +44,26 @@ def build_guards(settings: Settings | None = None) -> dict:
     from ..guards.classifier import load_classifier
     from ..guards.content_guard import ContentGuard
     from ..guards.input_guard import InputGuard
-    from ..guards.output_guard import OutputGuard, try_load_presidio
+    from ..guards.output_guard import OutputGuard, try_load_ner
 
     classifier = load_classifier()
-    detector = try_load_presidio()
+    detector = try_load_ner()
     output = OutputGuard.from_policy(POLICY_PATH, detector) if POLICY_PATH.exists() else OutputGuard(person_detector=detector)
-    return {"A": InputGuard(classifier), "B": ContentGuard(classifier), "D": output}
+    guards = {"A": InputGuard(classifier), "B": ContentGuard(classifier), "D": output}
+    if phishing_enabled():
+        from ..guards.phishing_guard import PhishingGuard
+
+        guards["phishing"] = PhishingGuard.load()
+    return guards
+
+
+def phishing_enabled() -> bool:
+    """Détecteur de phishing sur les e-mails lus : ``AGENT_PHISHING_GUARD=on|off`` ; par défaut actif avec les outils réels."""
+    import os
+
+    value = os.getenv("AGENT_PHISHING_GUARD", "").strip().lower()
+    if value in {"on", "true", "1"}:
+        return True
+    if value in {"off", "false", "0"}:
+        return False
+    return os.getenv("AGENT_REAL_TOOLS") == "true"

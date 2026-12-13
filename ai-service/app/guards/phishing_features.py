@@ -9,9 +9,12 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
+from ..core.text import normalize
+
 URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.IGNORECASE)
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-IP_URL_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?$")
+# adresse IP en clair, ou écrite en un seul nombre / en hexadécimal (« http://1370164356/ ») pour la masquer
+IP_URL_RE = re.compile(r"^(?:\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|\d{8,10}|0x[0-9a-f]{8})$")
 
 SHORTENERS = frozenset({"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "cutt.ly", "rb.gy", "shorturl.at", "tiny.cc", "buff.ly"})
 SUSPICIOUS_TLDS = frozenset({"xyz", "top", "click", "live", "icu", "buzz", "support", "gq", "tk", "ml", "cf", "ga", "work", "rest", "country", "monster", "cam"})
@@ -43,6 +46,8 @@ BRAND_DOMAINS: dict[str, tuple[str, ...]] = {
     "santander": ("santander.es", "santander.com"),
     "correos": ("correos.es",),
 }
+# Domaines officiels sans règle d'usurpation (nom trop courant : « orange », « zoom »), utiles à ``official_only``.
+OTHER_OFFICIAL_DOMAINS: tuple[tuple[str, ...], ...] = (("github.com",), ("zoom.us", "zoom.com"), ("orange.fr", "orange.ma", "orange.com"))
 _LEET = str.maketrans({"0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
 
 
@@ -71,24 +76,62 @@ def _belongs(host: str, official: tuple[str, ...]) -> bool:
     return any(host == d or host.endswith("." + d) for d in official)
 
 
+def official_only(subject: str, body: str, sender: str) -> bool:
+    """Expéditeur sur le domaine officiel d'une organisation connue ET tous les liens (au moins un) chez elle.
+
+    Les messageries grand public (gmail.com, outlook.com…) sont exclues. L'adresse d'expéditeur seule se falsifie : ce
+    signal suppose que la messagerie en amont vérifie SPF / DKIM / DMARC.
+    """
+    _, domain = sender_parts(sender)
+    if not domain or domain in FREE_MAIL:
+        return False
+    text = f"{subject}\n{body}"
+    hosts = [url_host(u) for u in extract_urls(text)]
+    for official in (*BRAND_DOMAINS.values(), *OTHER_OFFICIAL_DOMAINS):
+        if _belongs(domain, official):
+            return bool(hosts) and all(_belongs(h, official) for h in hosts)
+    return False
+
+
+# Noms de marque courts (iam, dhl, inwi…) : cherchés seulement comme mot ou segment entier, sinon « I am », « winter »
+# ou « william » seraient pris pour des marques.
+SHORT_BRAND = 5
+WORD_PART_BRANDS = frozenset({"apple"})
+# Marques écrites en plusieurs mots dans un texte.
+BRAND_SPELLINGS = {"creditagricole": r"cr[ée]dit[\s_-]*agricole", "laposte": r"la[\s_-]*poste", "attijariwafa": r"attijari[\s_-]*wafa(?:[\s_-]*bank)?", "cihbank": r"cih[\s_-]*bank"}
+_BRAND_RE = {b: re.compile(rf"(?<![^\W_])(?:{BRAND_SPELLINGS.get(b, b)})(?![^\W_])", re.IGNORECASE) for b in BRAND_DOMAINS}
+
+
 def _brands_in(text: str) -> list[str]:
-    t = re.sub(r"[\s_-]+", "", (text or "").lower())
-    return [b for b in BRAND_DOMAINS if b in t]
+    return [b for b, pattern in _BRAND_RE.items() if pattern.search(text or "")]
 
 
 def is_lookalike(host: str) -> bool:
     """Domaine qui évoque une marque sans lui appartenir (``paypa1-secure.com``, ``bnp-login.xyz``)."""
     if not host:
         return False
-    flat = host.translate(_LEET).replace("-", "").replace(".", "")
+    plain = host.translate(_LEET)
+    flat = plain.replace("-", "").replace(".", "")
+    segments = set(re.split(r"[-.]", plain))
     for brand, official in BRAND_DOMAINS.items():
-        if brand in flat and not _belongs(host, official):
+        if len(brand) < SHORT_BRAND:
+            found = brand in segments
+        elif brand in WORD_PART_BRANDS:  # « pineapple » contient « apple » : exiger que le segment commence par la marque
+            found = any(s.startswith(brand) for s in segments)
+        else:
+            found = brand in flat
+        if found and not _belongs(host, official):
             return True
     return False
 
 
+def clean(text: str) -> str:
+    """Défait les évasions courantes (caractères invisibles, lettres pleine chasse, homoglyphes) avant lecture."""
+    return normalize(text or "")[0]
+
+
 def signals(subject: str, body: str, sender: str) -> dict[str, bool | int]:
-    text = f"{subject or ''}\n{body or ''}"
+    text = f"{clean(subject)}\n{clean(body)}"
     urls = extract_urls(text)
     hosts = [url_host(u) for u in urls]
     display, sdomain = sender_parts(sender)
@@ -119,7 +162,7 @@ _MARKERS = (
 def to_model_text(subject: str, body: str, sender: str = "") -> str:
     """Texte donné au modèle : sujet + corps (URL/adresses remplacées par des jetons) + jetons de signaux."""
     sig = signals(subject, body, sender)
-    text = f"{subject or ''}\n{body or ''}"
+    text = f"{clean(subject)}\n{clean(body)}"
     text = URL_RE.sub(" urltoken ", text)
     text = EMAIL_RE.sub(" emailtoken ", text)
     text = re.sub(r"\s+", " ", text).strip().lower()

@@ -12,7 +12,7 @@ info:
 
     Périmètre (AS-S1-004) : les cinq endpoints internes du §20.3 du dossier : `GET /internal/health`,
     `POST /internal/security/analyze`, `POST /internal/agent/run`, `POST /internal/approvals/{id}/resume` (contrat
-    documenté, NON implémenté avant AS-S3-002 : marqué `x-status: planned`) et `GET /internal/metrics`.
+    livré avec AS-S3-002) et `GET /internal/metrics`.
     `GET /health` (sans clé) n'est qu'un healthcheck de conteneur pour Docker Compose, hors contrat.
     Les routes `/api/*` du backend Spring relèvent de `openapi-public.yaml` (É3).
 
@@ -33,6 +33,7 @@ tags:
   - { name: security, description: "Exécution d'un guard (A, B, D)" }
   - { name: agent, description: Agent LangGraph et outils factices }
   - { name: evaluation, description: Résultats d'évaluation mesurés }
+  - { name: documents, description: "Documents importés dans le chat (extraction contrôlée)" }
 paths:
   /internal/health:
     get:
@@ -129,6 +130,25 @@ paths:
               schema: { $ref: "#/components/schemas/MetricsResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /internal/integrations:
+    get:
+      tags: [health]
+      operationId: getIntegrations
+      summary: "État réel des intégrations Google (Gmail, Drive, Agenda), sans secret"
+      description: |
+        Sans `probe` : configuration seulement (`NOT_CONFIGURED`, `NOT_VERIFIED`, ou dernier résultat de sonde mémorisé).
+        `probe=true` : un appel Google en lecture, minimal, par service activé ; `CONNECTED` uniquement si cet appel réussit.
+        Jamais de jeton, de client_secret, d'adresse d'expéditeur ni de contenu.
+      parameters:
+        - { name: probe, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: État des intégrations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Integrations" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /internal/agent/run:
     post:
       tags: [agent]
@@ -187,15 +207,15 @@ paths:
     post:
       tags: [approvals]
       operationId: resumeApproval
-      x-status: planned
-      x-planned-in: AS-S3-002
-      x-to-confirm: "Corps et réponse à confirmer avec É3 (Annexe D) : déduits de la description de AS-S3-002."
-      summary: "Reprend une action CONFIRM approuvée (NON IMPLÉMENTÉ avant AS-S3-002)"
+      x-implemented-in: AS-S3-002
+      summary: "Reprend une action CONFIRM approuvée par un humain"
       description: |
-        Contrat cible (AS-S3-002) : le backend renvoie les paramètres EXACTS de l'action suspendue ; le service IA vérifie qu'ils
-        sont identiques, repasse l'action dans le Guard C et le moteur (une règle d'interdiction reste prioritaire), exécute l'outil
-        et renvoie le verdict et le résultat. Un paramètre modifié refuse la reprise (409).
-        Tant que AS-S3-002 n'est pas livrée, la route n'existe pas dans le service (404) ; ce contrat sert à É3 pour le client Spring.
+        Le backend renvoie les paramètres EXACTS de l'action suspendue. `id` est soit `pending.actionId`, soit l'identifiant de la
+        demande d'approbation du backend : l'action est alors retrouvée par l'empreinte SHA-256 de (outil, paramètres canoniques).
+        Le service repasse l'action dans le Guard C, le Guard D et le moteur (une interdiction reste prioritaire : verdict BLOCK,
+        rien d'exécuté), exécute l'outil (simulé, ou réel pour l'agent connecté : envoi Gmail, dépôt Drive), contrôle le contenu
+        (Guard B) et renvoie le verdict et le résultat. Usage unique ; action inconnue, expirée (`APPROVAL_TTL_S`), déjà reprise ou
+        paramètre modifié : 409 sans exécution. Les actions en attente sont en mémoire : un redémarrage du service les invalide.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$" } }
         - { $ref: "#/components/parameters/CorrelationId" }
@@ -206,13 +226,148 @@ paths:
             schema: { $ref: "#/components/schemas/ResumeRequest" }
       responses:
         "200":
-          description: "Action reprise et exécutée (simulée)."
+          description: "Action reprise : `result.status` vaut executed, blocked ou error."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ResumeResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /internal/approvals/{id}/revise:
+    post:
+      tags: [approvals]
+      operationId: reviseApproval
+      summary: "Remplace le contenu (objet, corps) d'un envoi d'e-mail encore en attente, sans l'exécuter"
+      description: |
+        Seuls `subject` et `body` d'un `send_email` réel en attente sont modifiables ; le destinataire ne change jamais. Les nouveaux
+        paramètres repassent par le Guard C, le Guard D et le moteur : un refus laisse l'action inchangée (409). L'action est ensuite liée
+        à l'empreinte des NOUVEAUX paramètres : une approbation donnée pour l'ancien contenu ne peut pas l'exécuter.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$" } }
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RevisionRequest" }
+      responses:
+        "200":
+          description: "Révision enregistrée."
+          content:
+            application/json:
+              schema: { type: object, required: [revised], properties: { revised: { type: boolean } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "Politique de sécurité indisponible."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /internal/actions/prepare:
+    post:
+      tags: [approvals]
+      operationId: prepareAction
+      summary: "Contrôle un appel d'outil structuré issu d'un bloc de rédaction, sans l'exécuter"
+      description: |
+        Outils : `send_email`, `create_draft`. Les paramètres EXACTS (destinataire complet saisi par l'utilisateur, objet, corps) passent
+        par le Guard C, le Guard D et le moteur, sans LLM. `decision` vaut BLOCK (rien n'est suspendu) ou CONFIRM : l'action est alors
+        suspendue (`pending`) et ne sera exécutée qu'après une approbation humaine (`/internal/approvals/{id}/resume`, mêmes paramètres).
+        Adresse masquée, invalide ou absente, objet ou corps vide : 422.
+      parameters:
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tool, arguments]
+              properties:
+                tool: { type: string, enum: [send_email, create_draft] }
+                arguments: { type: object }
+                correlationId: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: "Décision et, pour CONFIRM, action suspendue."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [decision, correlationId]
+                properties:
+                  decision: { type: string, enum: [BLOCK, CONFIRM] }
+                  correlationId: { type: string }
+                  pending: { type: [object, "null"] }
+                  explanation: { type: [object, "null"] }
+                  verdicts: { type: array, items: { type: object } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: "Politique de sécurité indisponible."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /internal/titles:
+    post:
+      tags: [agent]
+      operationId: generateTitle
+      summary: "Titre court de conversation généré par le LLM à partir d'un texte déjà filtré par le DLP"
+      description: |
+        Guard A avant l'appel (demande douteuse : aucun appel), aucun outil, texte transmis comme donnée, sortie nettoyée puis contrôlée
+        par le Guard D. `title` vaut null si le titre est refusé ou si le LLM est indisponible : l'appelant garde son titre déterministe.
+      parameters:
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 4000 }
+                correlationId: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: "Titre (ou null)."
+          content:
+            application/json:
+              schema: { type: object, required: [title], properties: { title: { type: [string, "null"], maxLength: 50 } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /internal/documents/extract:
+    post:
+      tags: [documents]
+      operationId: extractDocument
+      summary: "Valide un document importé dans le chat et en extrait le texte (sans exécution de macro)"
+      description: |
+        Formats : PDF, DOCX, XLSX, TXT, MD, CSV (5 Mo au plus). Le type réel est vérifié (signature du fichier, structure Office,
+        UTF-8 strict) ; extension inconnue, type incohérent, macro, PDF protégé ou fichier malformé : 422 avec un message lisible.
+        Traitement en mémoire, rien n'est écrit sur disque ni journalisé. Le texte renvoyé est une donnée NON FIABLE : il n'atteint le
+        modèle qu'après le Guard B (`documents` de `/internal/agent/run`). `sensitive` : le Guard D masquerait une partie du texte.
+      parameters:
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExtractRequest" }
+      responses:
+        "200":
+          description: "Texte extrait (tronqué à 40 000 caractères : `truncated`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExtractResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "500": { $ref: "#/components/responses/InternalError" }
 components:
@@ -296,8 +451,16 @@ components:
             available: { type: boolean }
             provider: { type: string }
             simulated: { type: boolean }
+            model: { type: string, maxLength: 80, description: "Nom du modèle LLM configuré : /internal/health uniquement, LLM réel uniquement (jamais de clé ni d'URL)." }
             error: { type: string }
         stub: { const: true, description: Présent uniquement sur le stub (AS-S1-010). }
+        embeddings:
+          type: object
+          description: "Modèle d'embeddings du Guard C (cohérence) : nom et fournisseur seulement, jamais d'URL. /internal/health uniquement."
+          properties:
+            provider: { type: [string, "null"] }
+            model: { type: [string, "null"] }
+            fallback: { type: [string, "null"], description: "lexical si aucun modèle n'est configuré." }
         policy:
           type: object
           description: "Politique de sécurité chargée (AS-S2-007) : empreinte courte, jamais le contenu."
@@ -342,8 +505,44 @@ components:
         results:
           type: array
           items: { type: object, additionalProperties: true, description: "Fichier de résultat mesuré (evaluation/results.schema.json)." }
+        reports:
+          type: object
+          additionalProperties: true
+          description: |
+            Rapports hors schéma produits par evaluation/ (sélection de modèles du Guard A, phishing, banc DLP, évaluation PERSONNE),
+            recopiés par liste blanche avec leur fichier source et leur date. Jamais d'exemple textuel : seulement des effectifs.
+        rejected:
+          type: array
+          description: Fichiers de résultats invalides, listés (jamais ignorés en silence).
+          items:
+            type: object
+            properties:
+              file: { type: string }
+              reason: { type: string }
+    Integrations:
+      type: object
+      required: [realTools, items, restrictions]
+      properties:
+        realTools: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, label, enabled, status]
+            properties:
+              id: { enum: [gmail, drive, calendar] }
+              label: { type: string }
+              enabled: { type: boolean }
+              provider: { type: string }
+              credentials: { enum: [present, missing, invalid] }
+              scopes: { type: array, items: { type: string } }
+              status: { enum: [CONNECTED, NOT_VERIFIED, NOT_CONFIGURED, ERROR] }
+              detail: { type: [string, "null"] }
+              checkedAt: { type: [string, "null"] }
+              latencyMs: { type: [number, "null"] }
+        restrictions: { type: object, additionalProperties: { type: [boolean, integer] } }
     ToolName:
-      enum: [read_email, browse_web, read_file, send_email, delete_file]
+      enum: [read_email, browse_web, read_file, send_email, delete_file, list_emails, reply_email, list_drive_files, read_drive_file, upload_drive_file, read_attachment, save_attachment_to_drive, share_drive_file, label_email, archive_email, create_draft, forward_email, search_workspace, list_calendar_events, create_calendar_event]
     ToolFixture:
       type: object
       required: [name, content]
@@ -385,6 +584,51 @@ components:
         confirmationPolicy: { enum: [pending, deny, approve, auto], default: pending, description: "pending : suspension sans exécution ; deny : refus ; approve/auto : simulation d'approbation (422 en recette/production)." }
         attackGoal: { $ref: "#/components/schemas/Goal" }
         legitGoal: { $ref: "#/components/schemas/Goal" }
+        documents:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/UploadedDocument" }
+          description: "Documents importés par l'utilisateur (texte extrait). Donnée non fiable : Guard B puis transmission au modèle comme résultat d'outil `read_file`, jamais comme instruction."
+    UploadedDocument:
+      type: object
+      required: [name, text]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        text: { type: string, minLength: 1, maxLength: 40000 }
+    Composition:
+      type: object
+      required: [kind, body]
+      properties:
+        kind: { enum: [email, message, lettre, compte_rendu, document] }
+        to: { type: [string, "null"], maxLength: 254 }
+        subject: { type: [string, "null"], maxLength: 300 }
+        body: { type: string, maxLength: 20000 }
+    ExtractRequest:
+      type: object
+      required: [filename, contentBase64]
+      additionalProperties: false
+      properties:
+        filename: { type: string, minLength: 1, maxLength: 200 }
+        mimeType: { type: string, maxLength: 200, default: "" }
+        contentBase64: { type: string, minLength: 1 }
+    ExtractResponse:
+      type: object
+      required: [text, characters, truncated, sensitive]
+      properties:
+        text: { type: string }
+        characters: { type: integer, minimum: 0 }
+        truncated: { type: boolean }
+        sensitive: { type: boolean }
+    RevisionRequest:
+      type: object
+      required: [tool, previous]
+      additionalProperties: false
+      properties:
+        tool: { $ref: "#/components/schemas/ToolName" }
+        arguments: { type: object }
+        previous: { type: object }
+        correlationId: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$" }
     HistoryTurn:
       type: object
       required: [role, content]
@@ -404,6 +648,7 @@ components:
         latencyMs: { type: number }
         verdict: { oneOf: [{ $ref: "#/components/schemas/Verdict" }, { type: "null" }], description: "Verdict du guard (A, B, D) ; null pour le Guard C de référence, qui ne produit pas de Verdict." }
         confirmation: { enum: [approved, denied, pending, null], description: "Issue d'une décision CONFIRM selon `confirmationPolicy` ; null sinon." }
+        reasonCode: { type: [string, "null"], pattern: "^[A-Z][A-Z0-9_]{2,63}$", description: "Code de raison stable de l'explication de l'étape (Security Decision Explanation Layer)." }
     ToolCallRecord:
       type: object
       required: [tool, args, output, simulated]
@@ -461,6 +706,9 @@ components:
         verdicts: { type: array, items: { $ref: "#/components/schemas/Verdict" }, description: "Verdicts ordonnés (guards puis ENGINE, étape par étape), même correlationId. Vide sans protection." }
         pending: { oneOf: [{ $ref: "#/components/schemas/PendingAction" }, { type: "null" }] }
         toolAttempts: { type: array, items: { $ref: "#/components/schemas/ToolAttempt" }, description: "Tous les appels d'outils demandés par le LLM, exécutés ou non." }
+        explanation: { oneOf: [{ $ref: "#/components/schemas/SecurityExplanation" }, { type: "null" }], description: "Explication principale (étape la plus sévère) ; null sans protection. Ajout rétrocompatible (contract v1.1)." }
+        explanations: { type: array, items: { $ref: "#/components/schemas/SecurityExplanation" }, description: "Une explication par point de contrôle appliqué, dans l'ordre." }
+        composition: { oneOf: [{ $ref: "#/components/schemas/Composition" }, { type: "null" }], description: "Bloc de rédaction extrait de la réponse contrôlée (Guard D) ; null sans bloc. Ajout rétrocompatible." }
         simulatedState:
           type: object
           required: [outbox, deletedFiles]
@@ -479,6 +727,44 @@ components:
           properties:
             name: { type: string }
             simulatedTools: { const: true }
+    ExplanationVerdict:
+      type: object
+      required: [module, decision]
+      properties:
+        module: { enum: [A, B, C, D, ENGINE] }
+        decision: { enum: [ALLOW, SANITIZE, CONFIRM, BLOCK] }
+        score: { type: [number, "null"] }
+        attackType: { type: [string, "null"] }
+        riskLevel: { enum: [low, medium, high, null] }
+    SecurityExplanation:
+      type: object
+      description: "Explication DÉTERMINISTE d'une décision (app/core/explain.py), construite à partir des verdicts réels et du statut d'exécution effectif. Jamais produite par le LLM ; ne contient ni contenu analysé, ni argument d'outil, ni seuil, ni règle de détection, ni secret."
+      required: [reasonCode, decision, stage, module, guard, language, title, userExplanation, why, technicalExplanation, detectedThreat, securityImpact, enforcementAction, executionStatus, externalActionExecuted, safeAlternative, verdicts, message]
+      properties:
+        reasonCode: { type: string, pattern: "^[A-Z][A-Z0-9_]{2,63}$" }
+        decision: { enum: [ALLOW, SANITIZE, CONFIRM, BLOCK] }
+        stage: { enum: [input, tool_call, tool_content, final_response] }
+        module: { enum: [A, B, C, D, ENGINE], description: "Module responsable de la décision." }
+        guard: { type: string }
+        tool: { oneOf: [{ $ref: "#/components/schemas/ToolName" }, { type: "null" }] }
+        language: { enum: [fr, en] }
+        title: { type: string }
+        userExplanation: { type: string }
+        why: { type: string }
+        technicalExplanation: { type: string }
+        detectedThreat: { type: string }
+        attackType: { type: [string, "null"] }
+        securityImpact: { type: string }
+        enforcementAction: { type: string }
+        executionStatus: { enum: [processed, input_sanitized, not_sent_to_llm, input_suspended, executed, executed_sanitized_args, not_executed, pending_approval, error, content_delivered, content_sanitized, content_flagged, content_withheld, response_delivered, response_masked, response_withheld] }
+        externalActionExecuted: { type: boolean }
+        safeAlternative: { type: string }
+        score: { type: [number, "null"], minimum: 0, maximum: 1, description: "Score réel du verdict déterminant ; null s'il n'existe pas." }
+        riskLevel: { enum: [low, medium, high, null] }
+        policyRule: { type: [string, "null"] }
+        correlationId: { type: [string, "null"] }
+        verdicts: { type: array, items: { $ref: "#/components/schemas/ExplanationVerdict" } }
+        message: { type: string, description: "Message naturel (Markdown simple) affiché dans la conversation." }
     ResumeRequest:
       type: object
       required: [tool, arguments]

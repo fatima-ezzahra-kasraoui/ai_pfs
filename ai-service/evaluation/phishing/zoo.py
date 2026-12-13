@@ -67,7 +67,7 @@ CANDIDATES: dict[str, Callable[[int], object]] = {
 }
 
 
-def train(name: str, texts, labels, seed: int = 42):
+def train(name: str, texts, labels, seed: int = 42, weights=None):
     pipe = CANDIDATES[name](seed)
-    pipe.fit(list(texts), list(labels))
+    pipe.fit(list(texts), list(labels), clf__sample_weight=weights)
     return pipe

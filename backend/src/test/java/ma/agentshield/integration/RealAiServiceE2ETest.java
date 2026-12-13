@@ -1,6 +1,7 @@
 package ma.agentshield.integration;
 
 import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -46,7 +47,7 @@ class RealAiServiceE2ETest {
     private MockMvc mvc;
 
     private String finished(String scenario) throws Exception {
-        String json = mvc.perform(post("/api/simulations/run").with(user("analyste").roles("ANALYST"))
+        String json = mvc.perform(post("/api/simulations/run").with(csrf()).with(user("analyste").roles("ANALYST"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"" + scenario + "\"}"))
                 .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(json, "$.simulationId");

@@ -49,6 +49,99 @@ public class AiServiceClient {
         return post("/internal/agent/run", request, AgentRunResponse.class, id);
     }
 
+    /**
+     * Reprend une action CONFIRM approuvee (AS-S3-002) : le backend renvoie les parametres exacts de l'action suspendue ;
+     * le service refuse (409) s'ils different, repasse l'action dans le Guard C et le moteur, puis l'execute.
+     * @throws ResumeRefusedException si le service repond 409
+     * @throws AiServiceException pour toute autre erreur (service indisponible, reponse inexploitable)
+     */
+    public ResumeResponse resumeApproval(String approvalId, String tool, java.util.Map<String, Object> arguments,
+            String correlationId) {
+        String id = correlationId != null ? correlationId : CorrelationIds.newId();
+        try {
+            ResumeResponse result = client.post()
+                    .uri("/internal/approvals/{id}/resume", approvalId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header(CORRELATION_HEADER, id)
+                    .body(java.util.Map.of("tool", tool, "arguments", arguments == null ? java.util.Map.of() : arguments,
+                            "correlationId", id))
+                    .retrieve()
+                    .body(ResumeResponse.class);
+            if (result == null) {
+                throw new AiServiceException(new IllegalStateException("reponse vide"));
+            }
+            return result;
+        } catch (org.springframework.web.client.HttpClientErrorException.Conflict e) {
+            log.warn("Reprise refusee par le service IA correlationId={}", id);
+            throw new ResumeRefusedException();
+        } catch (RestClientException e) {
+            log.warn("Appel au service IA en echec path=/internal/approvals/{id}/resume correlationId={} erreur={}", id,
+                    e.getClass().getSimpleName());
+            throw new AiServiceException(e);
+        }
+    }
+
+    public void reviseApproval(String approvalId, String tool, java.util.Map<String, Object> previous,
+            java.util.Map<String, Object> arguments, String correlationId) {
+        var result = post("/internal/approvals/" + approvalId + "/revise",
+                java.util.Map.of("tool", tool, "previous", previous, "arguments", arguments, "correlationId", correlationId),
+                com.fasterxml.jackson.databind.JsonNode.class, correlationId);
+        if (!result.path("revised").asBoolean(false)) {
+            throw new AiServiceException(new IllegalStateException("revision non confirmee"));
+        }
+    }
+
+    /**
+     * Valide un document importe et en extrait le texte (service IA, en memoire, sans macro). Le contenu n'est jamais journalise.
+     * @throws DocumentRejectedException document refuse (422) : message destine a l'utilisateur
+     * @throws AiServiceException toute autre erreur
+     */
+    public DocumentExtraction extractDocument(String filename, String mimeType, byte[] content, String correlationId) {
+        String id = correlationId != null ? correlationId : CorrelationIds.newId();
+        var body = java.util.Map.of("filename", filename, "mimeType", mimeType == null ? "" : mimeType,
+                "contentBase64", java.util.Base64.getEncoder().encodeToString(content));
+        try {
+            return post("/internal/documents/extract", body, DocumentExtraction.class, id);
+        } catch (AiServiceException e) {
+            if (e.getCause() instanceof org.springframework.web.client.HttpClientErrorException.UnprocessableEntity rejected) {
+                String message = "Document refuse.";
+                try {
+                    var node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rejected.getResponseBodyAsString());
+                    String detail = node.path("message").asText("");
+                    if (!detail.isBlank() && detail.length() <= 300 && !"Requête invalide".equals(detail)) message = detail;
+                } catch (Exception ignored) { /* message generique */ }
+                throw new DocumentRejectedException(message);
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Controle (Guard C + D + moteur) d'une action structuree issue d'un bloc de redaction, SANS execution. Reponse :
+     * {@code decision} BLOCK ou CONFIRM et, pour CONFIRM, l'action suspendue {@code pending} (parametres exacts).
+     * @throws ActionRejectedException parametres refuses (422)
+     * @throws AiServiceException toute autre erreur
+     */
+    public com.fasterxml.jackson.databind.JsonNode prepareAction(String tool, java.util.Map<String, Object> arguments, String correlationId) {
+        try {
+            return post("/internal/actions/prepare", java.util.Map.of("tool", tool, "arguments", arguments, "correlationId", correlationId),
+                    com.fasterxml.jackson.databind.JsonNode.class, correlationId);
+        } catch (AiServiceException e) {
+            if (e.getCause() instanceof org.springframework.web.client.HttpClientErrorException.UnprocessableEntity) {
+                throw new ActionRejectedException("Destinataire, objet ou contenu invalide.");
+            }
+            throw e;
+        }
+    }
+
+    /** Titre court genere par le LLM a partir d'un texte DEJA filtre par le DLP ; {@code null} si refuse ou indisponible. */
+    public String generateTitle(String safeText, String correlationId) {
+        var node = post("/internal/titles", java.util.Map.of("text", safeText, "correlationId", correlationId),
+                com.fasterxml.jackson.databind.JsonNode.class, correlationId);
+        String title = node.path("title").isTextual() ? node.path("title").asText().strip() : "";
+        return title.isEmpty() || title.length() > 60 ? null : title;
+    }
+
     /** Full internal response; callers must project safe fields before exposing it. */
     public com.fasterxml.jackson.databind.JsonNode runWorkspace(AgentRunRequest request, String correlationId) {
         return post("/internal/agent/run", request, com.fasterxml.jackson.databind.JsonNode.class, correlationId);

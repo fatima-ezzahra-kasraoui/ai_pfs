@@ -48,17 +48,27 @@ describe("AI Agent Workspace", () => {
     expect(await screen.findByRole("heading", { name: "Aujourd'hui" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Précédentes" })).toBeInTheDocument();
     expect(await screen.findByText("read_email")).toBeInTheDocument();
-    expect(screen.getByText(/Contenu externe traité par le Guard B/)).toBeInTheDocument();
-    expect(container.querySelector(".ws-bubble ol li strong")?.textContent).toBe("Réunion budget");
-    expect(container.querySelector(".ws-bubble script")).toBeNull();
-    expect(container.querySelector(".ws-bubble")?.textContent).toContain("<script>alert(1)</script>");
+    // SANITIZE : une seule ligne discrète, fondée sur le verdict réel du Guard B ; le détail des contrôles reste replié.
+    expect(screen.getByText("Une partie du contenu lu a été filtrée par sécurité.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Décision du Guard/ })).not.toBeInTheDocument();
+    const actions = container.querySelector("details.ws-actions") as HTMLDetailsElement;
+    expect(actions.open).toBe(false);
+    expect(within(actions).getByText("1 action effectuée")).toBeInTheDocument();
+    expect(within(actions).getByText("Contenu externe vérifié")).toBeInTheDocument(); // verdict du Guard B toujours consultable
+    expect(container.querySelector(".ws-answer ol li strong")?.textContent).toBe("Réunion budget");
+    expect(container.querySelector(".ws-answer script")).toBeNull();
+    expect(container.querySelector(".ws-answer")?.textContent).toContain("<script>alert(1)</script>");
+    // La réponse précède les détails techniques (hiérarchie visuelle).
+    expect(container.querySelector(".ws-answer")!.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("n'invente ni modèle, ni nombre d'outils ; le service IA vient de l'API", async () => {
     renderApp("/workspace", base());
     expect(await screen.findByText(/Service IA : opérationnel/)).toBeInTheDocument();
     expect(screen.getByText(/Modèle LLM : non exposé/)).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/ministral|qwen|gmail|outils autorisés/i);
+    // Le sous-titre de l'en-tête cite Gmail (produit), mais le fil de conversation n'invente ni modèle ni outil.
+    expect(screen.getByRole("log", { name: "Messages" }).textContent).not.toMatch(/ministral|qwen|gmail|outils autorisés/i);
+    expect(document.body.textContent).not.toMatch(/ministral|qwen|outils autorisés/i);
   });
 
   it("Security Inspector : verdicts réels, Guard non exécuté grisé et jamais présenté comme réussi", async () => {
@@ -114,13 +124,13 @@ describe("AI Agent Workspace", () => {
     const routes = base();
     // POST lent : la réponse arrive après le changement de conversation
     renderApp("/workspace", routes);
-    const original = globalThis.fetch; // le fetch simulé par renderApp
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const original = vi.mocked(globalThis.fetch).getMockImplementation()!; // le fetch simulé par renderApp
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
       if ((init?.method ?? "GET") === "POST" && String(input).endsWith("/c1/runs")) {
         await gate;
         return new Response(JSON.stringify({ ...EMAIL_RUN, id: "late", message: "MESSAGE TARDIF" }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      return (original as typeof fetch)(input, init);
+      return original(input, init);
     });
     const box = await screen.findByRole("textbox", { name: "Message" });
     await user.type(box, "lent{Enter}");
@@ -139,7 +149,7 @@ describe("AI Agent Workspace", () => {
     await user.type(screen.getByRole("searchbox", { name: "Rechercher une conversation" }), "page");
     expect(screen.queryByRole("button", { name: "Résumé des mails" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Test d'une page web" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Archiver Test d'une page web" }));
+    await user.click(screen.getByRole("button", { name: "Supprimer Test d'une page web" }));
     expect(confirm).toHaveBeenCalled();
     await waitFor(() => expect(api.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/c2"))).toBe(true));
   });
@@ -147,7 +157,102 @@ describe("AI Agent Workspace", () => {
   it("le composer reste hors du fil défilant et le Workspace occupe le cadre", async () => {
     const { container } = renderApp("/workspace", base());
     await screen.findByRole("textbox", { name: "Message" });
-    expect(container.querySelector(".as-shell")).toHaveClass("as-full");
+    expect(container.querySelector(".ds-shell")).toHaveClass("as-full");
     expect(container.querySelector(".ws-messages")?.contains(container.querySelector(".ws-composer"))).toBe(false);
   });
+
+  // ---- Non-régression : message dupliqué / double exécution -------------------------------------------
+  const slowPost = (body: () => unknown) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const original = vi.mocked(globalThis.fetch).getMockImplementation()!; // le fetch simulé par renderApp
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if ((init?.method ?? "GET") === "POST" && String(input).endsWith("/c1/runs")) {
+        void original(input, init); // enregistre l'appel dans le mock (api.calls)
+        await gate;
+        return new Response(JSON.stringify(body()), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return original(input, init);
+    });
+    return () => release();
+  };
+
+  it("un double clic et deux Entrée rapides ne créent qu'une seule exécution", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/workspace", base({ [`POST ${BASE}/c1/runs`]: { body: { ...EMAIL_RUN, id: "r9", message: "Bonjour" } } }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    const release = slowPost(() => ({ ...EMAIL_RUN, id: String((api.calls.find((c) => c.method === "POST")?.body as { requestId: string }).requestId), message: "Bonjour" }));
+    await user.type(box, "Bonjour");
+    const form = box.closest("form")!;
+    act(() => {
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      form.requestSubmit();
+    });
+    await waitFor(() => expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Envoyer le message" })).toBeDisabled();
+    await act(async () => { release(); await Promise.resolve(); });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("le tour optimiste et la ligne RUNNING relue du backend ne forment qu'un seul message et un seul loader", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let requestId = "";
+    const routes = base({
+      [`GET ${BASE}/c1/runs`]: () => ({ body: requestId ? [EMAIL_RUN, { id: requestId, status: "RUNNING", message: "Analyse", result: null }] : [EMAIL_RUN] }),
+    });
+    const { api } = renderApp("/workspace", routes);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    const release = slowPost(() => ({ ...EMAIL_RUN, id: requestId, message: "Analyse" }));
+    await user.type(box, "Analyse{Enter}");
+    await waitFor(() => expect(api.calls.some((c) => c.method === "POST")).toBe(true));
+    requestId = (api.calls.find((c) => c.method === "POST")!.body as { requestId: string }).requestId;
+    await act(async () => { vi.advanceTimersByTime(5100); });
+    await waitFor(() => expect(api.calls.filter((c) => c.method === "GET" && c.url.endsWith("/c1/runs")).length).toBeGreaterThanOrEqual(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getAllByText("Analyse")).toHaveLength(1);
+    expect(screen.getAllByText(/Exécution en cours/)).toHaveLength(1);
+    await act(async () => { release(); await Promise.resolve(); });
+    await waitFor(() => expect(screen.queryByText(/Exécution en cours/)).not.toBeInTheDocument());
+    expect(screen.getAllByText("Analyse")).toHaveLength(1);
+  });
+
+  it("un relevé tardif ne fait pas réapparaître le loader d'un tour terminé, et l'on peut renvoyer le même message", async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    const { api } = renderApp("/workspace", base({
+      [`POST ${BASE}/c1/runs`]: () => ({ body: { ...EMAIL_RUN, id: `done-${++posts}`, message: "Bonjour" } }),
+    }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await user.type(box, "Bonjour{Enter}");
+    await waitFor(() => expect(screen.getAllByText("Bonjour")).toHaveLength(1));
+    await user.type(box, "Bonjour{Enter}");
+    await waitFor(() => expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    const ids = api.calls.filter((c) => c.method === "POST").map((c) => (c.body as { requestId: string }).requestId);
+    expect(new Set(ids).size).toBe(2); // renvoi volontaire = nouvelle clé d'idempotence
+    await waitFor(() => expect(screen.getAllByText("Bonjour")).toHaveLength(2));
+    expect(screen.queryByText(/Exécution en cours/)).not.toBeInTheDocument();
+  });
+
+  it("409 : explique qu'une exécution est déjà en cours, sans créer de second tour", async () => {
+    const user = userEvent.setup();
+    renderApp("/workspace", base({ [`POST ${BASE}/c1/runs`]: { status: 409 } }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await user.type(box, "Encore{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/déjà en cours/);
+    expect(screen.queryByText(/Exécution en cours/)).not.toBeInTheDocument();
+  });
+
+  it("affiche le nom du modèle LLM seulement quand la sonde du service IA le publie", async () => {
+    renderApp("/workspace", base({ "GET /api/system/services": { body: { status: "UP", services: [{ name: "Service IA", status: "UP", detail: "Sonde", model: "ministral-3:14b" }] } } }));
+    expect(await screen.findByText(/Modèle LLM : ministral-3:14b/)).toBeInTheDocument();
+  });
+
+  it("l'ancienne adresse /inspector mène au vrai Security Inspector du Workspace", async () => {
+    renderApp("/inspector", base());
+    expect(await screen.findByRole("complementary", { name: "Security Inspector" })).toBeInTheDocument();
+  });
 });
+

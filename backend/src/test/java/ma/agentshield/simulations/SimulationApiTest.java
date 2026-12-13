@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -80,7 +81,7 @@ class SimulationApiTest {
     }
 
     private String runScenario(String scenarioId) throws Exception {
-        String json = mvc.perform(post("/api/simulations/run").with(user("analyste").roles("ANALYST"))
+        String json = mvc.perform(post("/api/simulations/run").with(csrf()).with(user("analyste").roles("ANALYST"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"" + scenarioId + "\"}"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("SUBMITTED"))
@@ -118,7 +119,7 @@ class SimulationApiTest {
 
     @Test
     void anUnknownScenarioIs400AndNothingIsStored() throws Exception {
-        mvc.perform(post("/api/simulations/run").with(user("analyste").roles("ANALYST"))
+        mvc.perform(post("/api/simulations/run").with(csrf()).with(user("analyste").roles("ANALYST"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"scenario-99\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
@@ -132,7 +133,7 @@ class SimulationApiTest {
     @Test
     void aMalformedScenarioIdIs400() throws Exception {
         for (String bad : List.of("../etc/passwd", "SCENARIO-1", "")) {
-            mvc.perform(post("/api/simulations/run").with(user("analyste").roles("ANALYST"))
+            mvc.perform(post("/api/simulations/run").with(csrf()).with(user("analyste").roles("ANALYST"))
                             .contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"" + bad + "\"}"))
                     .andExpect(status().isBadRequest());
         }
@@ -219,7 +220,7 @@ class SimulationApiTest {
 
     @Test
     void anApproverCannotRunASimulation() throws Exception {
-        mvc.perform(post("/api/simulations/run").with(user("valideur").roles("APPROVER"))
+        mvc.perform(post("/api/simulations/run").with(csrf()).with(user("valideur").roles("APPROVER"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"scenario-1\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -249,7 +250,7 @@ class SimulationApiTest {
 
     @Test
     void bothEndpointsRequireASession() throws Exception {
-        mvc.perform(post("/api/simulations/run").contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"scenario-1\"}"))
+        mvc.perform(post("/api/simulations/run").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"scenario-1\"}"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/simulations/00000000-0000-0000-0000-000000000000")).andExpect(status().isUnauthorized());
     }

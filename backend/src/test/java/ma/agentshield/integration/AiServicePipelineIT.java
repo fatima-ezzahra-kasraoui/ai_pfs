@@ -2,6 +2,7 @@ package ma.agentshield.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -128,7 +129,7 @@ class AiServicePipelineIT {
     }
 
     private String run(String scenario) throws Exception {
-        String json = mvc.perform(post("/api/simulations/run").with(user("analyste").roles("ANALYST"))
+        String json = mvc.perform(post("/api/simulations/run").with(csrf()).with(user("analyste").roles("ANALYST"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"scenarioId\":\"" + scenario + "\"}"))
                 .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
         return JsonPath.read(json, "$.simulationId");

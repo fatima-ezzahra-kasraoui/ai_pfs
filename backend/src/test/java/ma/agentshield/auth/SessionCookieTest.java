@@ -44,10 +44,11 @@ class SessionCookieTest {
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         List<String> cookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
-        assertThat(cookies).isNotNull().hasSize(1);
-        assertThat(cookies.get(0))
-                .startsWith("AGENTSHIELD_SESSION=")
-                .contains("HttpOnly")
-                .contains("SameSite=Strict");
+        assertThat(cookies).isNotNull();
+        // Deux cookies : la session (inaccessible a JavaScript) et le jeton CSRF (lisible par le frontend, AS-S3-010).
+        String session = cookies.stream().filter(c -> c.startsWith("AGENTSHIELD_SESSION=")).findFirst().orElseThrow();
+        assertThat(session).contains("HttpOnly").contains("SameSite=Strict");
+        String xsrf = cookies.stream().filter(c -> c.startsWith("XSRF-TOKEN=")).findFirst().orElseThrow();
+        assertThat(xsrf).contains("SameSite=Strict").doesNotContain("HttpOnly");
     }
 }

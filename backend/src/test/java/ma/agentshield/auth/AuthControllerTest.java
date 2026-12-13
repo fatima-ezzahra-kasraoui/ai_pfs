@@ -2,6 +2,7 @@ package ma.agentshield.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -122,7 +123,7 @@ class AuthControllerTest {
     @Test
     void anyOtherApiRouteWithoutSessionIs401() throws Exception {
         mvc.perform(get("/api/dashboard/overview")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/simulations/run").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post("/api/simulations/run").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -141,13 +142,13 @@ class AuthControllerTest {
     void logoutEndsTheSession() throws Exception {
         MockHttpSession session = (MockHttpSession) login("analyste", rawPwd).getRequest().getSession(false);
 
-        mvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/logout").with(csrf()).session(session)).andExpect(status().isNoContent());
         mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
     }
 
     @Test
     void logoutWithoutSessionIs401() throws Exception {
-        mvc.perform(post("/api/auth/logout")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/logout").with(csrf())).andExpect(status().isUnauthorized());
     }
 
     @Test

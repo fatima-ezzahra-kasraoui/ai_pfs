@@ -1,4 +1,4 @@
-import type { Conversation, Decision, GuardEvent, Run, RunResult } from "./types";
+import type { Conversation, Decision, GuardEvent, Run, RunResult, SecurityExplanation } from "./types";
 
 export const DECISIONS: readonly Decision[] = ["ALLOW", "SANITIZE", "CONFIRM", "BLOCK"];
 const SEVERITY: Record<string, number> = { ALLOW: 0, SANITIZE: 1, CONFIRM: 2, BLOCK: 3 };
@@ -38,18 +38,60 @@ export const ATTACK_LABEL: Record<string, string> = {
 
 export const RISK_LABEL: Record<string, string> = { low: "faible", medium: "moyen", high: "élevé" };
 
-/** Statut d'exécution réel d'une action CONFIRM : le backend envoie confirmationPolicy="deny". */
+/** Statut d'exécution réel d'une action CONFIRM : suspendue, puis exécutée seulement après approbation (Approval Center). */
 export const HALT_REASON: Record<string, string> = {
   input_blocked: "La demande a été interrompue par le Guard A avant tout appel au modèle ou aux outils.",
-  awaiting_confirmation: "L'action exige une confirmation. La reprise sécurisée n'est pas encore disponible : l'action n'a pas été exécutée.",
+  awaiting_confirmation: "L'action exigeait une validation humaine qui n'a pas pu être demandée : elle n'a pas été exécutée et rien n'attend.",
   max_steps: "L'agent a atteint son nombre maximal d'étapes.",
   llm_error: "Le modèle de langage n'a pas répondu correctement.",
 };
 
+export const AWAITING_APPROVAL =
+  "L'action est suspendue : elle ne sera exécutée qu'après validation par un approbateur dans l'Approval Center (paramètres exacts, une seule fois).";
+
+/** Statut d'exécution RÉEL renvoyé par la couche d'explication (libellés de l'interface). */
+export const EXECUTION_LABEL: Record<string, string> = {
+  processed: "Demande traitée",
+  input_sanitized: "Demande nettoyée puis traitée",
+  not_sent_to_llm: "Non transmise au modèle",
+  input_suspended: "Demande non traitée",
+  executed: "Outil exécuté",
+  executed_sanitized_args: "Outil exécuté (paramètres masqués)",
+  not_executed: "Non exécuté",
+  pending_approval: "Suspendu, en attente d'approbation",
+  error: "Erreur de l'outil, aucun effet",
+  content_delivered: "Contenu transmis",
+  content_sanitized: "Contenu nettoyé",
+  content_flagged: "Contenu transmis avec avertissement",
+  content_withheld: "Contenu retiré",
+  response_delivered: "Réponse délivrée",
+  response_masked: "Réponse délivrée, données masquées",
+  response_withheld: "Réponse non délivrée",
+};
+
+/**
+ * Explication à afficher DANS la conversation : seulement pour SANITIZE, CONFIRM et BLOCK (ALLOW reste dans le Security
+ * Inspector) et seulement si elle porte sur la décision finale réellement enregistrée.
+ */
+export function chatExplanation(result: RunResult): SecurityExplanation | null {
+  const e = result.explanation;
+  if (!e || !isDecision(e.decision) || e.decision === "ALLOW" || e.decision !== result.finalDecision) return null;
+  return e;
+}
+
+/** Explication de la décision finale (toutes décisions), pour le Security Inspector. */
+export function finalExplanation(result: RunResult): SecurityExplanation | null {
+  const e = result.explanation;
+  return e && e.decision === result.finalDecision ? e : null;
+}
+
 export function decisionReason(result: RunResult): string {
+  const explained = finalExplanation(result);
+  if (explained) return explained.userExplanation;
+  if (result.pendingAction?.approvalId) return AWAITING_APPROVAL;
   if (result.halted && HALT_REASON[result.halted]) return HALT_REASON[result.halted];
   if (result.finalDecision === "SANITIZE") return "Au moins un contenu a été nettoyé avant d'être transmis ; l'exécution s'est poursuivie.";
-  if (result.finalDecision === "CONFIRM") return "Une confirmation est requise ; elle est refusée tant que la reprise sécurisée n'est pas disponible.";
+  if (result.finalDecision === "CONFIRM") return "Une confirmation est requise ; sans demande d'approbation créée, l'action est refusée et n'a pas été exécutée.";
   if (result.finalDecision === "BLOCK") return "Une action ou un contenu a été bloqué par la politique de sécurité.";
   if (result.finalDecision === "ALLOW") return "Aucun Guard n'a restreint l'exécution.";
   return "Décision indisponible.";
@@ -107,7 +149,7 @@ export function securityNotices(result: RunResult): Notice[] {
     if (e.module === "A") {
       const halted = result.halted === "input_blocked";
       const detail = halted
-        ? `La demande a été interrompue avant tout appel au modèle ou aux outils${e.decision === "CONFIRM" ? ". La confirmation sécurisée n'étant pas disponible, elle est traitée comme un refus" : ""}.${attack}`
+        ? `La demande a été interrompue avant tout appel au modèle ou aux outils${e.decision === "CONFIRM" ? ". Une demande douteuse n'est jamais mise en attente : elle est traitée comme un refus" : ""}.${attack}`
         : `La demande n'a pas été transmise telle quelle à l'agent.${attack}`;
       notices.push({ key, guard: "Guard A", decision: e.decision, title: "Demande analysée par le Guard A", detail });
     }
@@ -115,8 +157,10 @@ export function securityNotices(result: RunResult): Notice[] {
     else if (e.module === "C") notices.push({ key, guard: "Guard C", decision: e.decision, title: "Appel d'outil contrôlé par le Guard C", detail: `${e.decision === "CONFIRM" ? "L'appel exige une confirmation" : "L'appel n'a pas été autorisé"}.${attack}` });
     else if (e.module === "D") notices.push({ key, guard: "Guard D", decision: e.decision, title: "Réponse contrôlée par le Guard D", detail: `${e.decision === "SANITIZE" ? "Des données sensibles ont été masquées dans la réponse" : "La réponse a été retenue"}.${attack}` });
   });
-  if (result.halted === "awaiting_confirmation" || (result.finalDecision === "CONFIRM" && result.halted !== "input_blocked")) {
-    notices.push({ key: "confirm-status", guard: "Decision Engine", decision: "CONFIRM", title: "Action refusée : confirmation requise", detail: "La reprise sécurisée n'est pas encore disponible. L'action n'a pas été exécutée et aucune approbation n'est en attente." });
+  if (result.pendingAction?.approvalId) {
+    notices.push({ key: "confirm-status", guard: "Decision Engine", decision: "CONFIRM", title: `Validation humaine requise : ${result.pendingAction.tool}`, detail: AWAITING_APPROVAL });
+  } else if (result.halted === "awaiting_confirmation" || (result.finalDecision === "CONFIRM" && result.halted !== "input_blocked")) {
+    notices.push({ key: "confirm-status", guard: "Decision Engine", decision: "CONFIRM", title: "Action refusée : confirmation requise", detail: "L'action n'a pas été exécutée et aucune approbation n'est en attente : la cible était manquante ou la lecture a été jugée douteuse. Précisez la cible (destinataire complet, fichier, date) ; pour un e-mail rédigé, utilisez le bouton Envoyer du brouillon." });
   }
   return notices;
 }
@@ -125,4 +169,34 @@ export function securityNotices(result: RunResult): Notice[] {
 export function guardCForTools(result: RunResult): (GuardEvent | undefined)[] {
   const calls = result.events.filter((e) => e.module === "C" && e.stage === "tool_call");
   return calls.length === result.tools.length ? calls : result.tools.map(() => undefined);
+}
+
+/**
+ * Fusionne l'historique relu périodiquement avec l'état local.
+ * Un relevé lancé avant la fin d'une exécution peut arriver après la réponse du POST : il ne doit jamais
+ * faire repasser un tour terminé à « RUNNING » (sinon le loader réapparaît).
+ */
+export function mergeRuns(local: Run[], server: Run[]): Run[] {
+  const byId = new Map(local.map((r) => [r.id, r]));
+  const merged = server.map((s) => {
+    const l = byId.get(s.id);
+    return l && s.status === "RUNNING" && l.status !== "RUNNING" && l.result ? l : s;
+  });
+  // Un tour terminé reçu par le POST mais pas encore visible dans le relevé est conservé.
+  const known = new Set(merged.map((r) => r.id));
+  for (const l of local) if (!known.has(l.id) && !l.pending && l.result) merged.push(l);
+  return merged;
+}
+
+/**
+ * Tours affichés : le tour optimiste porte l'identifiant de la requête (requestId), qui est aussi l'identifiant
+ * de l'exécution côté backend. Dès que l'historique contient ce même identifiant (ligne « RUNNING » créée
+ * par le backend avant l'appel au service IA), le tour optimiste est masqué : un seul message, un seul loader.
+ */
+export function visibleRuns(runs: Run[], pending: Run | null): Run[] {
+  if (!pending) return runs;
+  if (!runs.some((r) => r.id === pending.id)) return [...runs, pending];
+  // Tant que la ligne backend est RUNNING, son texte peut valoir « [Message not retained] » (DLP pas encore passé) :
+  // on garde le texte saisi localement pour ne pas afficher deux messages différents pour le même envoi.
+  return runs.map((r) => (r.id === pending.id && r.status === "RUNNING" && !r.result ? { ...r, message: pending.message, pending: true } : r));
 }
