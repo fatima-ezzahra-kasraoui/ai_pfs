@@ -213,7 +213,11 @@ public class WorkspaceController {
                     .resource("approval",result.path("pendingAction").path("approvalId").asText()).decision("CONFIRM","ENGINE").correlation(correlation)
                     .details(Map.of("tool",result.path("pendingAction").path("tool").asText())));
             return Map.of("id",run,"status",status,"message",safeInput,"result",result);
-        } catch(Exception e){db.update("UPDATE workspace_runs SET status='FAILED',completed_at=now() WHERE id=? AND status='RUNNING'",run);throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Execution unavailable. Check history before retrying.");}
+        } catch(Exception e){db.update("UPDATE workspace_runs SET status='FAILED',completed_at=now() WHERE id=? AND status='RUNNING'",run);
+            // Echec trace (sans detail interne) : un service IA indisponible ou simule n'est jamais remplace par une reponse inventee.
+            trace(AuditLogService.Entry.of(p.getName(),"WORKSPACE_RUN","FAILURE").resource("conversation",id).correlation(correlation)
+                    .details(Map.of("status","FAILED","reason","execution_unavailable")));
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Execution unavailable. Check history before retrying.");}
     }
 
     /** Reponse + bloc de redaction (format du protocole) : l'historique transmis au modele contient la version EDITEE du bloc. */

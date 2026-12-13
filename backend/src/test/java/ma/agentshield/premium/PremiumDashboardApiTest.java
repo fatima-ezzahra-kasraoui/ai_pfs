@@ -263,4 +263,24 @@ class PremiumDashboardApiTest {
         mvc.perform(get("/api/approvals").param("tool", "Drop Table").with(admin())).andExpect(status().isBadRequest());
         mvc.perform(get("/api/dashboard/summary").with(analyst())).andExpect(jsonPath("$.kpis.pendingApprovals").value(1));
     }
+
+    @Test
+    void aSimulatedOrUnavailableAgentIsRefusedAndTheFailureIsTraced() throws Exception {
+        users.findByUsername("redacteur").ifPresent(users::delete);
+        users.save(new UserAccount("redacteur", encoder.encode(TestCredentials.random()), Role.ANALYST, null));
+        // Le service IA repond avec un LLM simule : le backend refuse de presenter une simulation comme un vrai resultat.
+        org.mockito.BDDMockito.given(aiClient.runWorkspace(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .willAnswer(inv -> json.readTree("{\"finalDecision\":\"ALLOW\",\"correlationId\":\"" + inv.getArgument(1) + "\",\"llm\":{\"simulated\":true}}"));
+        String conv = json.readTree(mvc.perform(post("/api/workspace/conversations").with(user("redacteur").roles("ANALYST")).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(post("/api/workspace/conversations/" + conv + "/runs").with(user("redacteur").roles("ANALYST")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\"" + UUID.randomUUID() + "\",\"message\":\"Bonjour\"}"))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(db.queryForList("SELECT action || ':' || outcome FROM audit_log WHERE actor = 'redacteur'", String.class))
+                .containsExactly("WORKSPACE_RUN:FAILURE");
+        assertThat(db.queryForObject("SELECT count(*) FROM events", Long.class)).isZero(); // aucun verdict invente
+        db.update("DELETE FROM workspace_runs WHERE conversation_id = ?::uuid", conv);
+        db.update("DELETE FROM workspace_conversations WHERE id = ?::uuid", conv);
+        users.findByUsername("redacteur").ifPresent(users::delete);
+    }
 }
