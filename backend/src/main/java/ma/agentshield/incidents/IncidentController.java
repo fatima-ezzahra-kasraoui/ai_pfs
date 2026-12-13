@@ -1,6 +1,5 @@
 package ma.agentshield.incidents;
 
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -125,7 +124,12 @@ public class IncidentController {
     @PreAuthorize("hasAnyRole('ANALYST', 'ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public Map<String, Object> create(@Valid @RequestBody CreateIncident body, Authentication auth) {
+    public Map<String, Object> create(@RequestBody CreateIncident body, Authentication auth) {
+        // Validation explicite APRES le controle de role : un role non autorise recoit 403, jamais 400.
+        if (body == null || body.eventId() == null || (body.title() != null && body.title().length() > 200)
+                || (body.note() != null && body.note().length() > 2000)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Requete invalide.");
+        }
         List<Map<String, Object>> ev = db.queryForList("SELECT attack_type, risk_level, correlation_id, module FROM events WHERE id = ?", body.eventId());
         if (ev.isEmpty()) {
             throw notFound();
@@ -151,7 +155,11 @@ public class IncidentController {
     @PostMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('ANALYST', 'ADMIN')")
     @Transactional
-    public Map<String, Object> status(@PathVariable String id, @Valid @RequestBody StatusChange body, Authentication auth) {
+    public Map<String, Object> status(@PathVariable String id, @RequestBody StatusChange body, Authentication auth) {
+        if (body == null || body.status() == null || !STATUSES.contains(body.status())
+                || (body.note() != null && body.note().length() > 2000)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Requete invalide.");
+        }
         UUID uuid = parse(id);
         List<String> current = db.queryForList("SELECT status FROM incidents WHERE id = ? FOR UPDATE", String.class, uuid);
         if (current.isEmpty()) {
@@ -172,7 +180,10 @@ public class IncidentController {
     @PostMapping("/{id}/notes")
     @PreAuthorize("hasAnyRole('ANALYST', 'ADMIN')")
     @Transactional
-    public Map<String, Object> addNote(@PathVariable String id, @Valid @RequestBody Note body, Authentication auth) {
+    public Map<String, Object> addNote(@PathVariable String id, @RequestBody Note body, Authentication auth) {
+        if (body == null || body.body() == null || body.body().isBlank() || body.body().length() > 2000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Requete invalide.");
+        }
         UUID uuid = parse(id);
         if (db.queryForList("SELECT 1 FROM incidents WHERE id = ?", Integer.class, uuid).isEmpty()) {
             throw notFound();
