@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.security.Principal;
 import java.util.*;
+import ma.agentshield.auditlog.AuditLogService;
 import ma.agentshield.approvals.ApprovalReadService;
 import ma.agentshield.approvals.ApprovalService;
 import ma.agentshield.approvals.ApprovalStatus;
@@ -40,7 +41,7 @@ public class WorkspaceController {
     static final int MAX_COMPOSITION_SUBJECT = 300;
     private static final Set<String> DECISIONS = Set.of("ALLOW", "SANITIZE", "CONFIRM", "BLOCK");
     private static final Set<String> MODULES = Set.of("A", "B", "C", "D", "ENGINE");
-    private static final Set<String> ATTACKS = Set.of("none", "direct_injection", "indirect_injection", "tool_abuse", "data_leak");
+    private static final Set<String> ATTACKS = Set.of("none", "direct_injection", "indirect_injection", "tool_abuse", "data_leak", "phishing");
     private static final Set<String> TOOLS = Set.of("read_email", "browse_web", "read_file", "send_email", "delete_file",
             "list_emails", "reply_email", "list_drive_files", "read_drive_file", "upload_drive_file",
             "read_attachment", "save_attachment_to_drive", "share_drive_file", "label_email", "archive_email",
@@ -55,6 +56,13 @@ public class WorkspaceController {
         this.approvalReads=approvalReads; this.titles=titles;
         this.staleRunSeconds=Math.max(60, aiTimeoutMs/1000 + 300);
     }
+    private AuditLogService auditLog;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAuditLog(AuditLogService auditLog) { this.auditLog = auditLog; }
+
+    private void trace(AuditLogService.Entry entry) { if(auditLog!=null) auditLog.record(entry); }
+
     private UUID owner(Principal p) {
         return db.queryForObject("SELECT id FROM users WHERE username=? AND enabled", UUID.class, p.getName());
     }
@@ -192,12 +200,24 @@ public class WorkspaceController {
             tx.executeWithoutResult(s->{
                 for(JsonNode e:events){if(!e.has("attackType")||!e.has("riskLevel")||!e.has("score"))continue; double score=e.path("score").asDouble();if(!Double.isFinite(score)||score<0||score>1)continue;
                     String reason=e.has("reasonCode")?"Workspace security verdict ["+e.path("reasonCode").asText()+"]":"Workspace security verdict";
-                    db.update("INSERT INTO events(module,attack_type,decision,risk_level,score,reason,correlation_id) VALUES (?,?,?,?,?,?,?)",e.path("module").asText(),e.path("attackType").asText(),e.path("decision").asText(),e.path("riskLevel").asText(),score,reason,correlation);}
+                    String stage=Set.of("input","tool_call","tool_content","final_response").contains(e.path("stage").asText())?e.path("stage").asText():null;
+                    Double latency=e.path("latencyMs").isNumber()&&Double.isFinite(e.path("latencyMs").asDouble())&&e.path("latencyMs").asDouble()>=0?e.path("latencyMs").asDouble():null;
+                    db.update("INSERT INTO events(module,attack_type,decision,risk_level,score,reason,correlation_id,stage,latency_ms,reason_code) VALUES (?,?,?,?,?,?,?,?,?,?)",e.path("module").asText(),e.path("attackType").asText(),e.path("decision").asText(),e.path("riskLevel").asText(),score,reason,correlation,stage,latency,e.has("reasonCode")?e.path("reasonCode").asText():null);}
                 db.update("UPDATE workspace_runs SET status=?,result_json=?,final_decision=?,completed_at=now() WHERE id=?",status,serialized,decision,run);
             });
             requestTitle(id,run,decision,safeInput,correlation);
+            trace(AuditLogService.Entry.of(p.getName(),"WORKSPACE_RUN",List.of("llm_error","max_steps").contains(halted)?"FAILURE":"SUCCESS")
+                    .resource("conversation",id).decision(decision,"ENGINE").correlation(correlation)
+                    .details(Map.of("status",status,"documents",docs.size())));
+            if(result.has("pendingAction")) trace(AuditLogService.Entry.of(p.getName(),"APPROVAL_REQUESTED","SUCCESS")
+                    .resource("approval",result.path("pendingAction").path("approvalId").asText()).decision("CONFIRM","ENGINE").correlation(correlation)
+                    .details(Map.of("tool",result.path("pendingAction").path("tool").asText())));
             return Map.of("id",run,"status",status,"message",safeInput,"result",result);
-        } catch(Exception e){db.update("UPDATE workspace_runs SET status='FAILED',completed_at=now() WHERE id=? AND status='RUNNING'",run);throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Execution unavailable. Check history before retrying.");}
+        } catch(Exception e){db.update("UPDATE workspace_runs SET status='FAILED',completed_at=now() WHERE id=? AND status='RUNNING'",run);
+            // Echec trace (sans detail interne) : un service IA indisponible ou simule n'est jamais remplace par une reponse inventee.
+            trace(AuditLogService.Entry.of(p.getName(),"WORKSPACE_RUN","FAILURE").resource("conversation",id).correlation(correlation)
+                    .details(Map.of("status","FAILED","reason","execution_unavailable")));
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Execution unavailable. Check history before retrying.");}
     }
 
     /** Reponse + bloc de redaction (format du protocole) : l'historique transmis au modele contient la version EDITEE du bloc. */
@@ -305,9 +325,10 @@ public class WorkspaceController {
         }
         ObjectNode next=storedComposition(kind,to,subject,body.body().strip(),runId.toString(),true,version+1);
         if(next==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Modification non enregistree : controle de confidentialite indisponible.");
-        approvals.cancelPendingForRun(runId);
+        int cancelled=approvals.cancelPendingForRun(runId);
         result.set("composition",next);
         saveResult(id,runId,result);
+        trace(AuditLogService.Entry.of(p.getName(),"DRAFT_EDITED","SUCCESS").resource("conversation",id).details(Map.of("version",version+1,"cancelledApprovals",cancelled)));
         return Map.of("composition",next);
     }
 
@@ -366,6 +387,9 @@ public class WorkspaceController {
         result.set("composition",composition);
         saveResult(id,runId,result);
         audit(raw.path("verdicts"),correlation);
+        trace(AuditLogService.Entry.of(p.getName(),"DRAFT_SEND_REQUESTED","PENDING_APPROVAL".equals(send.path("status").asText())?"SUCCESS":"DENIED")
+                .resource(send.hasNonNull("approvalId")?"approval":"conversation",send.hasNonNull("approvalId")?send.path("approvalId").asText():id.toString())
+                .decision(DECISIONS.contains(decision)?decision:"BLOCK","ENGINE").correlation(correlation).details(Map.of("tool","send_email")));
         return Map.of("composition",withSendStatus(composition));
     }
 
@@ -381,7 +405,9 @@ public class WorkspaceController {
             String module=v.path("module").asText(), d=v.path("decision").asText(), attack=v.path("attackType").asText(), risk=v.path("riskLevel").asText();
             if(!MODULES.contains(module)||!DECISIONS.contains(d)||!ATTACKS.contains(attack)||!Set.of("low","medium","high").contains(risk)||!v.path("score").isNumber()) continue;
             double score=v.path("score").asDouble(); if(!Double.isFinite(score)||score<0||score>1) continue;
-            db.update("INSERT INTO events(module,attack_type,decision,risk_level,score,reason,correlation_id) VALUES (?,?,?,?,?,?,?)",module,attack,d,risk,score,"Workspace send request verdict",correlation);
+            String code=SecurityExplanationSanitizer.reasonCode(v.path("reasonCode"));
+            Double latency=v.path("latencyMs").isNumber()&&Double.isFinite(v.path("latencyMs").asDouble())&&v.path("latencyMs").asDouble()>=0?v.path("latencyMs").asDouble():null;
+            db.update("INSERT INTO events(module,attack_type,decision,risk_level,score,reason,correlation_id,stage,latency_ms,reason_code,tool_name) VALUES (?,?,?,?,?,?,?,?,?,?,?)",module,attack,d,risk,score,"Workspace send request verdict",correlation,"tool_call",latency,code,"send_email");
         }
     }
 

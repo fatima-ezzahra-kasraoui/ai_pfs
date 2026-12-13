@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { request } from "../../services/http";
 import { ApiError } from "../../services/http";
+import { invalidate } from "../../lib/dataVersion";
 import { approvalsStore } from "../../approvals/approvalsStore";
 import { localDocumentError, uploadErrorMessage, workspaceDocuments } from "../../services/workspaceDocuments.service";
 import { lastDecisionOf, mergeRuns, visibleRuns } from "./model";
@@ -211,6 +212,8 @@ export function useWorkspace() {
     setPending({ id: requestId, status: "RUNNING", message: text, result: null, pending: true, attachments: documentsRef.current.map((d) => ({ name: d.name })) });
     try {
       const run = await request<Run>(`${BASE}/${id}/runs`, { method: "POST", json: { requestId, message: text } });
+      invalidate("events"); // nouveaux verdicts : tableaux de bord et moniteur se rechargent
+      if (run.result && "pendingAction" in run.result && run.result.pendingAction) approvalsStore.changed();
       if (activeRef.current !== id) return true; // l'utilisateur a changé de conversation : l'historique sera rechargé à son retour
       setRuns((old) => [...old.filter((r) => r.id !== run.id), run]);
       setSelectedId(run.id);
