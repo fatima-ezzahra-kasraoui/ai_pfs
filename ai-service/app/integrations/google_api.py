@@ -54,9 +54,18 @@ def google_error_hint(body: bytes) -> str:
 class GoogleAPI:
     def __init__(self, base_url: str, credentials: GoogleCredentials | None = None, transport: httpx.BaseTransport | None = None, timeout: float = 15) -> None:
         self.base_url = base_url
-        self.credentials = credentials or shared_credentials()
+        self._credentials = credentials
         self.transport = transport
         self.timeout = timeout
+
+    @property
+    def credentials(self) -> GoogleCredentials:
+        """Identifiants partagés relus à chaque appel : une (dé)connexion depuis l'interface s'applique sans redémarrage."""
+        return self._credentials or shared_credentials()
+
+    @credentials.setter
+    def credentials(self, value: GoogleCredentials | None) -> None:
+        self._credentials = value
 
     def request(self, method: str, path: str, *, params: dict[str, Any] | None = None, json_body: Any = None,
                 content: bytes | None = None, headers: dict[str, str] | None = None, max_bytes: int = MAX_RESPONSE_BYTES) -> httpx.Response:

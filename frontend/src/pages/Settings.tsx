@@ -1,4 +1,4 @@
-import { CalendarDays, Cpu, FolderOpen, KeyRound, Laptop, Lock, Mail, Moon, Palette, RefreshCw, ShieldCheck, Sun, type LucideIcon } from "lucide-react";
+import { CalendarDays, Cpu, FolderOpen, KeyRound, Laptop, Link2, Lock, Mail, Moon, Palette, RefreshCw, ShieldCheck, Sun, Unlink, UserRound, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -10,7 +10,7 @@ import { ROLE_LABEL, can, permissionsOf } from "../permissions";
 import { applyTheme, loadTheme, saveTheme, type Theme } from "../preferences";
 import { policyService, servicesService } from "../services/api";
 import { ApiError } from "../services/http";
-import type { Integration, Integrations } from "../types";
+import type { GoogleAccount, Integration, Integrations } from "../types";
 import { INTEGRATION_STATUS } from "./Overview";
 
 const SECRET_KEY = /key|secret|token|password|passwd|credential|canary|prompt/i;
@@ -57,6 +57,7 @@ const PERMISSION_LABEL: Record<string, string> = {
   "incidents:view": "Consulter les menaces et incidents", "incidents:manage": "Ouvrir et suivre des incidents", "approvals:view": "Consulter les demandes d'approbation",
   "approvals:decide": "Approuver ou rejeter les actions", "audit:view": "Consulter le journal d'audit", "audit:export": "Exporter le journal d'audit",
   "analytics:view": "Consulter les analyses de détection", "settings:view": "Consulter les paramètres", "integrations:check": "Vérifier les intégrations",
+  "integrations:manage": "Connecter ou déconnecter le compte Google de l'agent",
 };
 
 /**
@@ -131,8 +132,8 @@ function IntegrationsTab() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <Notice icon={ShieldCheck}>
-        Un service n'est affiché « Connecté » qu'après un appel réel réussi en lecture seule. La présence d'un fichier d'identifiants donne au mieux « Non vérifié ».
-        Les jetons, adresses et chemins ne sont jamais affichés.
+        Un service n'est affiché « Connecté » qu'après un appel réel réussi en lecture seule. La présence d'identifiants donne au mieux « Non vérifié ».
+        Les jetons et chemins ne sont jamais affichés ; seule l'adresse du compte Google utilisé par l'agent l'est.
       </Notice>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
         <Button icon={RefreshCw} onClick={reload}>Actualiser</Button>
@@ -144,6 +145,7 @@ function IntegrationsTab() {
           return (
             <>
               {!d.realTools && <Notice tone="warn">Les outils Google réels sont désactivés sur ce serveur (AGENT_REAL_TOOLS) : l'agent n'accède à aucun compte réel.</Notice>}
+              {d.account && <GoogleAccountCard account={d.account} onChanged={() => { setChecked(null); invalidate("integrations"); }} />}
               <div className="ds-grid kpis-3">{d.items.map((it) => <IntegrationCard key={it.id} it={it} />)}</div>
               <Card title="Restrictions en vigueur" subtitle="Appliquées par le serveur, non modifiables depuis l'interface">
                 {Object.keys(d.restrictions).length === 0 ? <p className="muted" style={{ margin: 0 }}>Aucune restriction déclarée par le service IA.</p> : (
@@ -155,6 +157,76 @@ function IntegrationsTab() {
         }}
       </Async>
     </div>
+  );
+}
+
+const SOURCE_LABEL: Record<GoogleAccount["source"], string> = {
+  ui: "Connecté depuis l'interface", file: "Fichier serveur (token.json)", legacy: "Ancien jeton (sans renouvellement)", none: "Aucun compte",
+};
+
+/**
+ * Compte Google de l'agent. Un seul compte pour toute l'instance (expéditeur, liste d'envoi et dossier Drive restreint sont des réglages
+ * serveur) : le connecter ou le changer relève de l'administrateur (`integrations:manage`), et chaque action est tracée dans l'audit.
+ */
+export function GoogleAccountCard({ account, onChanged }: { account: GoogleAccount; onChanged: () => void }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
+  const manage = can(user, "integrations:manage");
+  const connect = async () => {
+    setBusy("connect");
+    try {
+      const { authorizationUrl } = await servicesService.googleAuthorize();
+      if (!authorizationUrl.startsWith("https://accounts.google.com/")) throw new Error("URL inattendue");
+      window.location.assign(authorizationUrl);
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.detail ? `Connexion impossible : ${e.detail}` : "La connexion au compte Google n'a pas pu démarrer.");
+      setBusy(null);
+    }
+  };
+  const disconnect = async () => {
+    setBusy("disconnect");
+    try {
+      const { account: next } = await servicesService.googleDisconnect();
+      toast.info(next.source === "file" ? "Compte déconnecté : l'agent utilise de nouveau le fichier token.json du serveur." : "Compte Google déconnecté.");
+      onChanged();
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.detail ? `Déconnexion impossible : ${e.detail}` : "La déconnexion n'a pas pu être effectuée.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const connected = account.source !== "none";
+  return (
+    <Card title="Compte Google de l'agent" subtitle="Un seul compte pour toute l'instance : Gmail, Drive et Agenda"
+      actions={manage ? (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {account.source === "ui" && <Button icon={Unlink} variant="danger" busy={busy === "disconnect"} disabled={busy !== null} onClick={() => void disconnect()}>Déconnecter</Button>}
+          <Button icon={Link2} variant="primary" busy={busy === "connect"} disabled={busy !== null || !account.connectable} title={account.connectable ? undefined : account.reason ?? undefined}
+            onClick={() => void connect()}>{account.source === "ui" ? "Changer de compte" : "Connecter un compte Google"}</Button>
+        </div>
+      ) : undefined}>
+      <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span className="ds-kpi-icon" aria-hidden="true"><UserRound size={16} /></span>
+          <strong style={{ flex: 1, overflowWrap: "anywhere" }}>{account.email ?? (connected ? "Adresse non communiquée" : "Aucun compte connecté")}</strong>
+          <Badge tone={account.error ? "block" : connected ? "allow" : "neutral"} dot>{account.error ? "Erreur" : connected ? "Identifiants présents" : "Non connecté"}</Badge>
+        </div>
+        <DL items={[
+          ["Source", SOURCE_LABEL[account.source]],
+          ["Connecté", account.connectedAt ? `${formatRelative(account.connectedAt)}${account.connectedBy ? ` par ${account.connectedBy}` : ""}` : null],
+          ["Autorisations", account.scopes.length ? account.scopes.join(", ") : null],
+        ]} />
+        {account.error && <Notice tone="warn">{account.error}</Notice>}
+        {manage && !account.connectable && account.reason && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Connexion depuis l'interface indisponible : {account.reason}.</p>}
+        {manage && account.source === "file" && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Un compte connecté ici remplace le fichier token.json ; « Déconnecter » le rétablit.</p>}
+        {!manage && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Seul un administrateur peut connecter ou changer le compte Google de l'agent.</p>}
+        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
+          Le refresh token est chiffré sur le serveur et n'est jamais envoyé au navigateur. Les Guards, l'approbation humaine, la liste d'envoi et le dossier Drive restreint
+          s'appliquent quel que soit le compte.
+        </p>
+      </div>
+    </Card>
   );
 }
 

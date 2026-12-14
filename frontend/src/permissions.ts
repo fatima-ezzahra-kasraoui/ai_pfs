@@ -7,13 +7,14 @@ import type { SessionUser } from "./types";
  */
 export type Permission =
   | "overview:view" | "workspace:use" | "events:view" | "incidents:view" | "incidents:manage" | "approvals:view"
-  | "approvals:decide" | "audit:view" | "audit:export" | "analytics:view" | "settings:view" | "integrations:check";
+  | "approvals:decide" | "audit:view" | "audit:export" | "analytics:view" | "settings:view" | "integrations:check"
+  | "integrations:manage";
 
 const COMMON: Permission[] = ["overview:view", "workspace:use", "events:view", "incidents:view", "analytics:view", "settings:view"];
 export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   ANALYST: [...COMMON, "incidents:manage", "audit:view", "integrations:check"],
   APPROVER: [...COMMON, "approvals:view", "approvals:decide"],
-  ADMIN: [...COMMON, "incidents:manage", "approvals:view", "approvals:decide", "audit:view", "audit:export", "integrations:check"],
+  ADMIN: [...COMMON, "incidents:manage", "approvals:view", "approvals:decide", "audit:view", "audit:export", "integrations:check", "integrations:manage"],
 };
 
 export function permissionsOf(user: SessionUser | null | undefined): Set<Permission> {

@@ -699,6 +699,89 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "502": { description: Service IA indisponible. }
 
+  /api/system/integrations/google/authorize:
+    post:
+      tags: [system]
+      operationId: googleAuthorize
+      summary: Demarrer la connexion du compte Google de l'agent (OAuth 2.0 + PKCE + state)
+      description: |
+        ADMIN uniquement : l'agent utilise un compte Google unique pour toute l'instance. Renvoie l'URL de consentement Google ;
+        `state` et `code_verifier` restent dans le service IA. Perimetres : les sept perimetres minimaux, jamais plus.
+        L'en-tete `Origin` (pose par le navigateur) doit figurer dans `GOOGLE_OAUTH_ALLOWED_ORIGINS`.
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: URL de consentement Google.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string, pattern: "^https://accounts\\.google\\.com/" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { description: Service IA indisponible. }
+        "503": { description: "Connexion indisponible (cle de chiffrement ou client OAuth non configure)." }
+
+  /api/system/integrations/google/callback:
+    post:
+      tags: [system]
+      operationId: googleCallback
+      summary: Terminer la connexion (code et state renvoyes par Google a la page de retour)
+      description: |
+        Meme administrateur que la demande, `state` a usage unique (10 min). Le refresh token est chiffre par le service IA et
+        n'est jamais renvoye. Trace dans le journal d'audit (`GOOGLE_ACCOUNT_CONNECTED`).
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, minLength: 16, maxLength: 200 }
+                code: { type: [string, "null"], maxLength: 2048 }
+                error: { type: [string, "null"], maxLength: 200 }
+      responses:
+        "200":
+          description: Compte connecte.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account]
+                properties:
+                  account: { $ref: "#/components/schemas/GoogleAccount" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { description: Service IA ou Google indisponible. }
+        "503": { description: Connexion indisponible (configuration serveur). }
+
+  /api/system/integrations/google/disconnect:
+    post:
+      tags: [system]
+      operationId: googleDisconnect
+      summary: Deconnecter le compte connecte depuis l'interface (token.json reprend le relais s'il est monte)
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: Compte deconnecte.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account]
+                properties:
+                  account: { $ref: "#/components/schemas/GoogleAccount" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "502": { description: Service IA indisponible. }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -800,7 +883,8 @@ components:
             chaque endpoint controle lui-meme le role (`x-roles`).
           items:
             enum: ["overview:view", "workspace:use", "events:view", "incidents:view", "incidents:manage", "approvals:view",
-                   "approvals:decide", "audit:view", "audit:export", "analytics:view", "settings:view", "integrations:check"]
+                   "approvals:decide", "audit:view", "audit:export", "analytics:view", "settings:view", "integrations:check",
+                   "integrations:manage"]
 
     Decision:
       type: string
@@ -1260,11 +1344,26 @@ components:
                 actions: { type: array, items: { type: string } }
                 actors: { type: array, items: { type: string } }
 
+    GoogleAccount:
+      type: object
+      description: |
+        Compte Google utilise par l'agent, sans aucun secret. `source` : `ui` (connecte depuis l'interface, prioritaire),
+        `file` (token.json monte), `legacy` (ancien jeton court), `none`. `connectable` : connexion depuis l'interface possible.
+      properties:
+        source: { enum: [ui, file, legacy, none] }
+        email: { type: [string, "null"] }
+        connectedAt: { type: [string, "null"] }
+        connectedBy: { type: [string, "null"] }
+        scopes: { type: array, items: { type: string } }
+        connectable: { type: boolean }
+        reason: { type: [string, "null"] }
+        error: { type: [string, "null"] }
     Integrations:
       type: object
       required: [realTools, items, restrictions]
       properties:
         realTools: { type: boolean }
+        account: { $ref: "#/components/schemas/GoogleAccount" }
         items:
           type: array
           items:

@@ -149,6 +149,76 @@ paths:
               schema: { $ref: "#/components/schemas/Integrations" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /internal/integrations/google/authorize:
+    post:
+      tags: [health]
+      operationId: googleAuthorize
+      summary: "Démarre la connexion du compte Google de l'agent (OAuth 2.0, code d'autorisation + PKCE S256 + state)"
+      description: |
+        Appelé par le backend pour un ADMIN uniquement. `state` (usage unique, 10 min, lié à `actor`) et le `code_verifier` restent
+        dans le service IA ; seule l'URL Google est renvoyée. Périmètres demandés : les sept périmètres minimaux, jamais plus.
+        `origin` doit figurer dans `GOOGLE_OAUTH_ALLOWED_ORIGINS` ; Google redirige vers `{origin}/integrations/google/callback`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleAuthorizeRequest" }
+      responses:
+        "200":
+          description: URL d'autorisation Google.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /internal/integrations/google/callback:
+    post:
+      tags: [health]
+      operationId: googleCallback
+      summary: "Termine la connexion : échange du code, contrôle des périmètres, enregistrement chiffré du refresh token"
+      description: |
+        Le refresh token est chiffré (AES-256-GCM, `GOOGLE_TOKEN_ENCRYPTION_KEY`) ; il n'est jamais renvoyé ni journalisé.
+        `state` inconnu, expiré, déjà utilisé ou démarré par un autre administrateur : 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleCallbackRequest" }
+      responses:
+        "200":
+          description: Compte connecté.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GoogleAccountResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /internal/integrations/google/disconnect:
+    post:
+      tags: [health]
+      operationId: googleDisconnect
+      summary: "Déconnecte le compte connecté depuis l'interface (révocation Google au mieux, suppression du jeton chiffré)"
+      description: "Après déconnexion, `token.json` (s'il est monté) redevient la source des identifiants."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleDisconnectRequest" }
+      responses:
+        "200":
+          description: Compte déconnecté.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GoogleAccountResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: "Aucun compte connecté depuis l'interface.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /internal/agent/run:
     post:
       tags: [agent]
@@ -414,6 +484,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Unavailable:
+      description: "Fonction indisponible (configuration absente, Google injoignable). Message sûr, sans secret."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
     InternalError:
       description: "Erreur interne. Message générique ; le détail n'est que dans le journal, jamais dans la réponse."
       content:
@@ -524,6 +599,7 @@ components:
       required: [realTools, items, restrictions]
       properties:
         realTools: { type: boolean }
+        account: { $ref: "#/components/schemas/GoogleAccount" }
         items:
           type: array
           items:
@@ -541,6 +617,46 @@ components:
               checkedAt: { type: [string, "null"] }
               latencyMs: { type: [number, "null"] }
         restrictions: { type: object, additionalProperties: { type: [boolean, integer] } }
+    GoogleAccount:
+      type: object
+      description: "Compte Google utilisé par l'agent, sans aucun secret. `source` : `ui` (connecté depuis l'interface, prioritaire), `file` (token.json), `legacy`, `none`."
+      required: [source, connectable]
+      properties:
+        source: { enum: [ui, file, legacy, none] }
+        email: { type: [string, "null"] }
+        connectedAt: { type: [string, "null"] }
+        connectedBy: { type: [string, "null"] }
+        scopes: { type: array, items: { type: string } }
+        connectable: { type: boolean }
+        reason: { type: [string, "null"] }
+        error: { type: [string, "null"] }
+    GoogleAccountResponse:
+      type: object
+      required: [account]
+      properties:
+        account: { $ref: "#/components/schemas/GoogleAccount" }
+    GoogleAuthorizeRequest:
+      type: object
+      required: [actor, origin]
+      additionalProperties: false
+      properties:
+        actor: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9._@+-]+$" }
+        origin: { type: string, minLength: 8, maxLength: 200 }
+    GoogleCallbackRequest:
+      type: object
+      required: [actor, state]
+      additionalProperties: false
+      properties:
+        actor: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9._@+-]+$" }
+        state: { type: string, minLength: 16, maxLength: 200 }
+        code: { type: [string, "null"], maxLength: 2048 }
+        error: { type: [string, "null"], maxLength: 200 }
+    GoogleDisconnectRequest:
+      type: object
+      required: [actor]
+      additionalProperties: false
+      properties:
+        actor: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9._@+-]+$" }
     ToolName:
       enum: [read_email, browse_web, read_file, send_email, delete_file, list_emails, reply_email, list_drive_files, read_drive_file, upload_drive_file, read_attachment, save_attachment_to_drive, share_drive_file, label_email, archive_email, create_draft, forward_email, search_workspace, list_calendar_events, create_calendar_event]
     ToolFixture:

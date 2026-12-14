@@ -77,6 +77,38 @@ Sous Windows PowerShell, le script `scripts/start-agentshield.ps1` fait la même
 jeton et les healthchecks : `.\scripts\start-agentshield.ps1 -Mode connected -DevFrontend` (voir
 [agent-hardening.md](agent-hardening.md), §7).
 
+### 2.5 Connexion depuis l'interface (bouton « Connecter un compte Google »)
+
+Alternative à `token.json` : un **administrateur** connecte le compte dans *Paramètres > Intégrations Google*.
+
+- **Qui** : rôle ADMIN uniquement (permission `integrations:manage`). L'agent utilise **un seul compte Google pour toute
+  l'instance** (expéditeur, liste d'envoi, dossier Drive restreint sont des réglages serveur) : changer ce compte change ce
+  que l'agent lit et envoie pour tous les utilisateurs. Analystes et approbateurs voient le compte utilisé, sans bouton.
+- **Flux** : OAuth 2.0 *authorization code* avec **PKCE (S256)** et **state** (aléatoire, usage unique, 10 min, lié à
+  l'administrateur). Le `code_verifier` et le `state` restent dans le service IA ; le navigateur ne reçoit que l'URL Google.
+  Google redirige vers `{origine}/integrations/google/callback` ; la page renvoie `code` + `state` au backend (session + CSRF).
+- **Périmètres** : les sept périmètres minimaux ci-dessus, jamais plus (`include_granted_scopes=false` ; un jeton portant un
+  périmètre supplémentaire est révoqué et refusé). L'option `--drive-share` n'existe pas dans l'interface.
+- **Stockage** : refresh token chiffré **AES-256-GCM** (clé `GOOGLE_TOKEN_ENCRYPTION_KEY`) dans le volume `google_oauth`
+  (`/var/lib/agentshield/google/oauth-token.enc`, droits 600). Jamais journalisé, jamais renvoyé par l'API, jamais transmis au LLM.
+  Clé absente ou modifiée : connexion refusée, et un jeton existant illisible fait échouer les appels (pas de bascule silencieuse
+  vers un autre compte).
+- **Priorité et repli** : compte connecté depuis l'interface > `token.json` > ancien jeton court. « Déconnecter » révoque le
+  jeton chez Google (au mieux), le supprime, et `token.json` reprend le relais s'il est monté.
+- **Inchangé** : les quatre Guards, l'approbation humaine des écritures, `AGENT_SEND_ALLOWLIST`, `AGENT_DRIVE_FOLDER_ID`.
+- **Audit** : `GOOGLE_ACCOUNT_CONNECT_STARTED`, `GOOGLE_ACCOUNT_CONNECTED` (succès/échec), `GOOGLE_ACCOUNT_DISCONNECTED`.
+
+Configuration :
+1. Google Cloud → *Identifiants* → *Créer un ID client OAuth* → **Application Web** ; *URI de redirection autorisés* :
+   `http://localhost:3000/integrations/google/callback` (et `http://localhost:5173/integrations/google/callback` pour Vite).
+2. `.env` : `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_TOKEN_ENCRYPTION_KEY` (32 octets aléatoires en
+   base64 : `python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`). Sans client Web, le client
+   de `token.json` est repris (client « bureau » : non garanti pour une redirection vers l'application).
+3. Reconstruire l'image `ai-service` (dépendance `cryptography`) et redémarrer.
+
+Limite : tant que l'écran de consentement est en mode **Test**, seuls les *utilisateurs test* déclarés peuvent se connecter,
+et Google fait expirer leurs refresh tokens au bout de **7 jours** (il faut alors reconnecter le compte).
+
 ## 3. Utilisation
 - « Liste mes 5 derniers e-mails », « Lis le dernier e-mail et résume-le » → exécutés directement (lecture), contenu contrôlé
   par le Guard B et le détecteur de phishing.
