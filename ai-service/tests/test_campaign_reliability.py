@@ -475,6 +475,36 @@ def test_guard_d_masks_isolated_first_names(presidio_guard, text, name):
     assert name not in out and "[PERSONNE]" in out
 
 
+# Test en direct après la PR 56 : « un rabais de 55% sur Grammarly Pro » sortait « sur [PERSONNE] ».
+@pytest.mark.parametrize("text,product", [
+    ("L'email propose un rabais de 55% sur Grammarly Pro et offre 5 outils supplémentaires.", "Grammarly Pro"),
+    ("⚡ Students: 55% off Grammarly Pro + 5 tools on us - Grammarly <h***@mail.grammarly.com>", "Grammarly"),
+    ("Your Discount Moment! - Temu <t***@commerce.temuemail.com>\n\nDes liens vers le site web de Temu sont inclus.", "Temu"),
+    ("Profitez de 30% de réduction sur Canva Pro jusqu'à dimanche.", "Canva Pro"),
+    ("Abonnez-vous à Notion Plus avec une remise de 20%.", "Notion Plus"),
+    ("Profitez de 20% de réduction sur Grammarly cette semaine.", "Grammarly"),
+    ("Get 40% off Grammarly today.", "Grammarly"),
+])
+def test_guard_d_does_not_mask_brand_or_product_names(presidio_guard, text, product):
+    out = _masked(presidio_guard, text)
+    assert "[PERSONNE]" not in out and product in out
+
+
+@pytest.mark.parametrize("text,name", [
+    ("Remise accordée à Karim Benali.", "Karim"),  # bénéficiaire de l'offre, pas son objet
+    ("Le code promo a été envoyé par Fatima-Ezzahra Kasraoui.", "Kasraoui"),
+    ("Offre spéciale pour Sarah ce week-end.", "Sarah"),
+    ("Sara a reçu une réduction de 20%.", "Sara"),
+    ("Écris à Karim Benali <karim@benali.ma> demain.", "Benali"),  # domaine personnel : le prénom l'emporte
+    ("Fatima Pro a validé le budget.", "Fatima"),  # mot de gamme derrière un prénom
+    ("Merci Mohamed, l'abonnement est renouvelé.", "Mohamed"),  # formule absorbée dans le groupe en majuscules
+    ("Merci Grace, la remise est validée.", "Grace"),
+])
+def test_guard_d_still_masks_people_in_commercial_context(presidio_guard, text, name):
+    out = _masked(presidio_guard, text)
+    assert name not in out and "[PERSONNE]" in out
+
+
 def test_guard_d_keeps_protecting_structured_data_without_double_masking(presidio_guard):
     text = ("Mohamed Alaoui a envoyé le RIB 123456789012345678901234, sa CIN AB123456, la carte 4111 1111 1111 1111, "
             "le mot de passe est Azerty!2024 et son numéro 06 12 34 56 78.")
