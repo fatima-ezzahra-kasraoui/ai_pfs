@@ -269,32 +269,42 @@ class PresidioDetector:
             ).build()
         )
 
+        # Validation contextuelle des noms (faux positifs « Wazuh », « Splunk », « Prompt Injection » ; prénoms isolés étiquetés
+        # MISC comme « Sara ») : voir guards/person_context.py. Indisponible : comportement d'origine (NER seul).
+        try:
+            from .person_context import PersonContext
+
+            nlps = {lang: self._nlp(lang) for lang in languages}
+            self._context: PersonContext | None = PersonContext({k: v for k, v in nlps.items() if v is not None}) if any(nlps.values()) else None
+        except Exception:  # noqa: BLE001 - jamais bloquant : la détection Presidio reste active
+            self._context = None
+
+    def _language(self, text: str) -> tuple[str, ...]:
+        """Langue d'analyse. lingua confond souvent un texte français court truffé de termes anglais (« Rédige une note sur
+        Splunk ») avec de l'anglais : le modèle anglais prenait alors « Rédige une » pour un nom. Les mots outils tranchent."""
+        language = self._language_detector.detect_language_of(text)
+        lang = language.iso_code_639_1.name.lower() if language is not None else None
+        if lang == "en" and "fr" in self._languages:
+            words = re.findall(r"[a-zàâäçéèêëîïôöùûüÿœ']+", text.lower())
+            fr = sum(w in _FR_FUNCTION_WORDS for w in words)
+            en = sum(w in _EN_FUNCTION_WORDS for w in words)
+            if fr > en:
+                lang = "fr"
+        return (lang,) if lang in self._languages else self._languages
 
     def detect(self, text: str) -> list[Finding]:
         if not text.strip():
             return []
-
-        language = self._language_detector.detect_language_of(text)
-
-        languages = self._languages
-
-        if language is not None:
-            lang = language.iso_code_639_1.name.lower()
-            if lang in self._languages:
-                languages = (lang,)
-
         out: list[Finding] = []
-
-        for lang in languages:
-            results = self._engine.analyze(
-                text=text,
-                language=lang,
-                entities=["PERSON"],
-            )
-
+        for lang in self._language(text):
+            results = self._engine.analyze(text=text, language=lang, entities=["PERSON"])
             found = [Finding("person", r.start, r.end) for r in results if r.score >= 0.6]
-            out.extend(refine_person_spans(text, found, self._nlp(lang)))
-
+            found = refine_person_spans(text, found, self._nlp(lang))
+            if self._context is not None:
+                nlp = self._nlp(lang)
+                spans = self._context.judge(text, [(f.start, f.end) for f in found], lang, lambda a, b, nlp=nlp: _trim_edges(text, a, b, nlp))
+                found = [Finding("person", a, b) for a, b in spans]
+            out.extend(found)
         return _fold_overlaps(out)
 
     def _nlp(self, lang: str):
@@ -314,6 +324,27 @@ class PresidioDetector:
 # Un vrai prénom (« Ahmed a envoyé… », « Mohamed Alaoui… ») reste une entité après la sonde et reste masqué en entier.
 _SENTENCE_BREAK = ".!?\n:;«»\"“”(•*#>-–—"
 _PROBE_WINDOW = 160
+
+
+_FR_FUNCTION_WORDS = frozenset("le la les un une des du de et est sont pour avec sur dans par que qui ne pas au aux ce cette ces mon ma mes ton ta tes son sa ses nous vous je tu il elle on leur leurs l' d' qu' j' à".split())
+_EN_FUNCTION_WORDS = frozenset("the a an and is are for with on in by that which not to of this these my your his her we you i it they their".split())
+
+
+def _trim_edges(text: str, start: int, end: int, nlp) -> tuple[int, int] | None:
+    """Bords d'une entité « personne » : retire espaces, ponctuation, vocabulaire courant d'un e-mail (``COMMON_WORDS``) et
+    mots-outils de la langue (liste du modèle spaCy). ``None`` s'il ne reste aucun mot."""
+    f = _trim_common_words(text, Finding("person", start, end))
+    if f is None:
+        return None
+    stops = getattr(getattr(nlp, "Defaults", None), "stop_words", None) or set()
+    tokens = [(m.start() + f.start, m.end() + f.start) for m in _WORD.finditer(text[f.start: f.end])]
+    while tokens and (text[tokens[0][0]: tokens[0][1]].casefold() in stops or not any(ch.isalpha() for ch in text[tokens[0][0]: tokens[0][1]])):
+        tokens.pop(0)
+    while tokens and (text[tokens[-1][0]: tokens[-1][1]].casefold() in stops or not any(ch.isalpha() for ch in text[tokens[-1][0]: tokens[-1][1]])):
+        tokens.pop()
+    if not tokens:
+        return None
+    return tokens[0][0], tokens[-1][1]
 
 
 def _sentence_initial(text: str, start: int) -> bool:

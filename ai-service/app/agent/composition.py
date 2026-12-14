@@ -99,6 +99,20 @@ def split_composition(text: str, user_message: str | None = None) -> tuple[str, 
     return intro, composition
 
 
+def unwrap_composition(text: str) -> str:
+    """Réponse explicative : un bloc de rédaction émis à tort est rendu comme du texte simple dans le chat (corps seul, sans
+    en-têtes techniques), pour ne jamais présenter une explication comme un brouillon à envoyer."""
+    if not text:
+        return text
+    blocks = list(FENCE.finditer(text))
+    if len(blocks) != 1:
+        return text
+    raw = blocks[0]["body"]
+    head, sep, body = raw.partition("\n---\n")
+    content = body if sep else raw
+    return (text[: blocks[0].start()].rstrip() + "\n\n" + content.strip() + "\n\n" + text[blocks[0].end():].lstrip()).strip()
+
+
 def _parse(raw: str, user_message: str | None = None) -> dict[str, Any] | None:
     lines = raw.replace("\r\n", "\n").split("\n")
     headers: dict[str, str] = {}
@@ -145,4 +159,4 @@ def _has_content(value: str) -> bool:
     return sum(c.isalpha() for c in PLACEHOLDER.sub("", stripped)) >= 2
 
 
-__all__ = ["DRAFT_INSTRUCTION", "explicit_addresses", "split_composition"]
+__all__ = ["DRAFT_INSTRUCTION", "explicit_addresses", "split_composition", "unwrap_composition"]

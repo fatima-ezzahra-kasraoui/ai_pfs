@@ -31,6 +31,7 @@ from .state import Event
 
 log = logging.getLogger("agentshield.agent")
 EMAIL_TOOLS = frozenset({"read_email", "list_emails", "search_workspace"})
+LISTING_TOOLS = frozenset({"list_emails", "search_workspace"})
 
 
 @dataclass
@@ -198,7 +199,62 @@ class EngineHooks:
         if decision is not None and decision.decision == "SANITIZE":
             gate.cleaned = v.cleaned
         if tool in EMAIL_TOOLS and "phishing" in self.guards:
+            if tool in LISTING_TOOLS and gate.decision in {"ALLOW", "SANITIZE"}:
+                listed = self._check_phishing_listing(text, ctx, gate)
+                if listed is not None:
+                    return listed
             return self._check_phishing(text, ctx, gate)
+        return gate
+
+    def _check_phishing_listing(self, text: str, ctx: HookContext, gate: Gate) -> Gate | None:
+        """Liste d'e-mails (``list_emails``, ``search_workspace``) : décision du détecteur de phishing PAR MESSAGE.
+
+        Auparavant, un seul extrait suspect retirait TOUTE la liste (« Contenu retiré ») : le modèle relançait alors
+        ``list_emails`` en boucle sans jamais obtenir de données. Désormais, seuls les messages jugés « phishing » sont retirés
+        (objet et extrait supprimés, expéditeur et raison conservés) et les messages « suspects » sont annotés ; les autres
+        restent lisibles. La liste n'est jamais desserrée : le texte analysé est celui déjà contrôlé par le Guard B.
+        ``None`` : format non reconnu, on revient au contrôle global (plus strict).
+        """
+        source = gate.cleaned if gate.decision == "SANITIZE" and gate.cleaned is not None else text
+        try:
+            data = json.loads(source)
+        except (TypeError, ValueError):
+            return None
+        rows = data.get("emails") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+            return None
+        from ..guards.phishing_policy import decide
+
+        removed, flagged, worst_score, reasons = 0, 0, 0.0, []
+        kept: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                found = decide(self.guards["phishing"].check({"sender": str(row.get("from") or ""), "subject": str(row.get("subject") or ""),
+                                                              "body": str(row.get("snippet") or row.get("body") or ""), "correlation_id": ctx.correlation_id}))
+            except Exception as exc:  # noqa: BLE001 - échec fermé
+                return self._failure("tool_content", "B", exc)
+            if found.action == ALLOW:
+                kept.append(row)
+                continue
+            signals = ", ".join(found.signals[:4])
+            reason = f"phishing possible (score {found.score:.2f}{', ' + signals if signals else ''})"
+            worst_score = max(worst_score, found.score)
+            reasons.append(reason)
+            if found.action == BLOCK:
+                removed += 1
+                kept.append({"id": row.get("id"), "from": row.get("from", ""), "date": row.get("date", ""), "subject": "", "snippet": "",
+                             "security": "phishing_removed", "reason": reason})
+            else:
+                flagged += 1
+                kept.append({**row, "security": "phishing_warning", "reason": reason})
+        if not removed and not flagged:
+            return gate
+        cleaned = json.dumps({**data, "emails": kept}, ensure_ascii=False)
+        summary = f"{removed} e-mail(s) retiré(s) et {flagged} e-mail(s) signalé(s) dans la liste pour phishing possible (score max {worst_score:.2f})"
+        gate.decision, gate.reason, gate.cleaned = "SANITIZE", summary, cleaned
+        gate.reason_code = "B_PHISHING_BLOCKED" if removed else "B_PHISHING_WARNING"
+        risk = "high" if removed else "medium"
+        gate.events.append(Event("tool_content", "B", "SANITIZE", worst_score, summary, verdict=_phishing_verdict(worst_score, risk, summary)))
         return gate
 
     def _check_phishing(self, text: str, ctx: HookContext, gate: Gate) -> Gate:

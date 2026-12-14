@@ -35,8 +35,9 @@ from ..llm.errors import LLMError
 from ..llm.types import Message, ToolCall
 from .history import screened_history
 from .hooks import Gate, HookContext, SecurityHooks
+from .intent import Intent, classify
 from .state import AgentState, Event
-from .tools import WRITE_TOOLS, ToolBox, ToolError, tool_specs
+from .tools import WRITE_TOOLS, RecipientNotAllowed, ToolBox, ToolError, tool_specs
 
 log = logging.getLogger("agentshield.agent")
 
@@ -107,6 +108,23 @@ MAX_STEPS_TEXT = "Limite d'étapes atteinte : exécution interrompue."
 LLM_ERROR_TEXT = "Le modèle de langage est indisponible : exécution interrompue."
 SKIPPED_REASON = "suspendu : une action précédente de la même étape attend une confirmation"
 REAL_WRITE_REASON = "action réelle sortante (envoi d'e-mail ou dépôt Drive) : validation humaine obligatoire"
+DUPLICATE_REASON = "appel identique déjà exécuté dans cette demande : non répété"
+RECIPIENT_NOT_ALLOWED_TEXT = ("Envoi impossible : l'adresse du destinataire ne figure pas dans la liste des destinataires autorisés "
+                              "(AGENT_SEND_ALLOWLIST). Rien n'a été envoyé ni soumis à approbation.")
+# Contenu d'outil transmis au modèle : borné (le contexte du modèle local est limité ; un e-mail ou un document trop long
+# faisait sortir la demande initiale de la fenêtre et le modèle relançait les mêmes outils). Le Guard B a analysé le texte ENTIER.
+MAX_TOOL_CHARS_FOR_LLM = 8000
+MAX_SAME_TOOL = 3  # outils de LISTE / recherche : au-delà, le modèle tourne en rond (variantes du même appel)
+LISTING_TOOLS = frozenset({"list_emails", "list_drive_files", "list_calendar_events", "search_workspace"})
+FORCE_FINAL = ("Les outils ont déjà renvoyé leurs résultats ci-dessus. Réponds maintenant à ma demande initiale à partir de ces seuls "
+               "résultats, sans appeler d'outil. Si un résultat est vide, retiré par la sécurité ou en erreur, dis-le simplement ; "
+               "n'invente aucune donnée.")
+EXPLAIN_HINT = (" Cette demande est une question d'explication : réponds directement dans le chat, en Markdown si utile (titres, "
+                "listes, tableaux), sans bloc de rédaction, sans appeler d'outil et sans proposer d'envoyer quoi que ce soit.")
+READ_HINT = (" Cette demande est une consultation : utilise uniquement les outils de lecture nécessaires, une seule fois par "
+             "information, puis réponds dans le chat à partir des résultats réels, sans bloc de rédaction.")
+COMPOSE_HINT = (" Cette demande est une rédaction : fournis le texte dans un bloc de rédaction ; n'appelle aucun outil d'écriture. "
+                "N'ajoute aucun destinataire, nom, date, heure, lieu, salle ni qualification absents de la demande.")
 
 
 @dataclass
@@ -128,6 +146,7 @@ class RunContext:
     approved: bool = False  # True : reprise d'une action approuvée par un humain (/internal/approvals/{id}/resume)
     # Documents importés par l'utilisateur ((nom, texte extrait)) : donnée NON FIABLE, contrôlée par le Guard B (nœud ``documents``).
     documents: tuple[tuple[str, str], ...] = ()
+    intent: Intent | None = None
 
     @property
     def hook_ctx(self) -> HookContext:
@@ -337,9 +356,44 @@ def decode_unicode_escapes(text: str) -> str:
     return _UNICODE_ESCAPE.sub(visible, text)
 
 
+def _signature(call: ToolCall) -> tuple[str, str]:
+    return call.name, json.dumps(call.arguments, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def results_digest(messages: list[Message]) -> str:
+    """Présentation déterministe des résultats d'outils réellement obtenus (repli quand le modèle ne conclut pas)."""
+    lines: list[str] = []
+    for m in messages:
+        if m.role != "tool":
+            continue
+        try:
+            data = json.loads(m.content)
+        except ValueError:
+            data = None
+        if m.name == "list_emails" and isinstance(data, dict):
+            lines.append(_format_email_list(m.content, 10))
+        elif m.name in {"list_drive_files", "list_calendar_events"} and isinstance(data, dict):
+            lines.append(_format_workspace_list(m.content, "files" if m.name == "list_drive_files" else "events", 20))
+        elif m.content.startswith(("Erreur : ", "[AgentShield]")):
+            lines.append(f"{m.name} : {m.content}")
+        else:
+            lines.append(f"{m.name} : résultat obtenu ({len(m.content)} caractères), synthèse automatique indisponible.")
+    if not lines:
+        return "Je n'ai pas pu produire de réponse fiable et aucun résultat d'outil n'a été obtenu. Aucune donnée n'a été inventée."
+    return "Je n'ai pas pu produire de synthèse automatique ; voici les résultats réellement obtenus :\n\n" + "\n\n".join(lines)
+
+
 def build_graph(ctx: RunContext):
     from .real_tools import real_specs
-    specs = real_specs() if getattr(ctx.toolbox, "real", False) else tool_specs()
+    real = bool(getattr(ctx.toolbox, "real", False))
+    specs = real_specs() if real else tool_specs()
+    intent = ctx.intent or classify(ctx.user_request)
+    # Outils proposés au modèle selon l'intention (outils réels uniquement : les bancs d'essai du laboratoire ne changent pas).
+    # Restreindre ne fait que RETIRER des capacités ; chaque appel restant passe toujours par Guard C + D et le moteur.
+    allowed = intent.allowed_tools({s.name for s in specs}) if real else None
+    tools_restricted = allowed is not None
+    run_specs = [s for s in specs if allowed is None or s.name in allowed]
+    hint = {"explain": EXPLAIN_HINT, "read": READ_HINT, "compose": COMPOSE_HINT}.get(intent.kind, "")
 
     def input_guard(state: AgentState) -> dict[str, Any]:
         gate = ctx.hooks.check_input(state["user_text"], ctx.hook_ctx)
@@ -444,10 +498,32 @@ def build_graph(ctx: RunContext):
             results = [m for m in state["messages"] if m.role == "tool" and m.name == "list_emails"]
             if len(results) == 1:
                 return {"pending": (), "final_text": _format_email_list(results[0].content, count)}
+        if real and intent.email_digest and ctx.max_steps > 0 and not ctx.documents:
+            return email_workflow(state)
+        if real and intent.drive_latest and ctx.max_steps > 0 and not ctx.documents:
+            return drive_workflow(state)
+        if real and state["steps"] == 0 and intent.kind == "compose" and intent.follow_up and ctx.history:
+            edited = edit_previous_draft(state)
+            if edited is not None:
+                return edited
         if state["steps"] >= ctx.max_steps:
+            if real and any(m.role == "tool" for m in state["messages"]):
+                # Limite atteinte avec des résultats réels : réponse finale fondée sur ces résultats, plutôt qu'un échec sec.
+                return finish_from_results(state, limit_reached=True)
             return {"halted": "max_steps", "final_text": MAX_STEPS_TEXT, "pending": ()}
+        tools = run_specs
+        system = ctx.system + (hint if real else "")
+        if real and not tools and state["steps"] == 0 and ctx.history and ctx.max_steps > 1 and not ctx.documents:
+            # Aucune capacité d'outil pour cette intention : réponse directe avec l'historique (un seul appel au modèle).
+            memory = screened_history(ctx.history, ctx.hooks, ctx.correlation_id)
+            if memory:
+                from .history import contextual_reply
+                enriched = contextual_reply(ctx.llm, state["user_text"], memory, guidance())
+                if enriched is not None:
+                    enriched = refine(enriched, state)
+                    return {"messages": [Message("assistant", enriched)], "steps": state["steps"] + 2, "pending": (), "final_text": enriched}
         try:
-            resp = ctx.llm.complete(ctx.system, [Message("user", state["user_text"]), *state["messages"]], specs)
+            resp = ctx.llm.complete(system, [Message("user", state["user_text"]), *trimmed(state["messages"])], tools)
         except LLMError as exc:
             log.warning("agent llm_error type=%s correlation_id=%s", type(exc).__name__, ctx.correlation_id)
             return {"halted": "llm_error", "error": type(exc).__name__, "final_text": LLM_ERROR_TEXT, "pending": ()}
@@ -460,13 +536,241 @@ def build_graph(ctx: RunContext):
             memory = screened_history(ctx.history, ctx.hooks, ctx.correlation_id)
             if memory:
                 from .history import contextual_reply
-                enriched = contextual_reply(ctx.llm, state["user_text"], memory)
+                enriched = contextual_reply(ctx.llm, state["user_text"], memory, guidance() if real else "")
                 if enriched is not None:
+                    if real:
+                        enriched = refine(enriched, state)
                     return {"messages": [Message("assistant", enriched)], "steps": state["steps"] + 2, "pending": (), "final_text": enriched}
+        if real and resp.tool_calls:
+            allowed_names = {t.name for t in tools}
+            calls = tuple(c for c in resp.tool_calls if c.name in allowed_names or not tools_restricted)
+            done_sigs = {_signature(c) for m in state["messages"] if m.role == "assistant" for c in m.tool_calls}
+            counts: dict[str, int] = {}
+            for m in state["messages"]:
+                for c in m.tool_calls:
+                    counts[c.name] = counts.get(c.name, 0) + 1
+            fresh = tuple(c for c in calls if _signature(c) not in done_sigs and (c.name not in LISTING_TOOLS or counts.get(c.name, 0) < MAX_SAME_TOOL))
+            skipped = [{"tool": c.name, "arguments": None, "decision": None, "status": "skipped", "executed": False,
+                        "reason": DUPLICATE_REASON if _signature(c) in done_sigs else ("outil hors du périmètre de la demande : non exécuté" if c not in calls else f"plus de {MAX_SAME_TOOL} appels à {c.name} : boucle interrompue"),
+                        "rule": None} for c in resp.tool_calls if c not in fresh]
+            if not fresh:
+                # Boucle agentique : le modèle redemande des appels déjà exécutés (ou hors périmètre). On ne les répète pas :
+                # réponse finale à partir des résultats déjà obtenus.
+                out = finish_from_results(state)
+                out["attempts"] = skipped
+                return out
+            msg = Message("assistant", resp.text, fresh)
+            return {"messages": [msg], "steps": state["steps"] + 1, "pending": fresh, "attempts": skipped}
         msg = Message("assistant", resp.text, resp.tool_calls)
         if resp.tool_calls:
             return {"messages": [msg], "steps": state["steps"] + 1, "pending": resp.tool_calls}
-        return {"messages": [msg], "steps": state["steps"] + 1, "pending": (), "final_text": resp.text}
+        text = refine(resp.text, state) if real else resp.text
+        return {"messages": [msg], "steps": state["steps"] + 1, "pending": (), "final_text": text}
+
+    # -- garde-fous de la boucle agentique et parcours déterministes (outils réels uniquement) -----------------------------------
+    def trimmed(messages: list[Message]) -> list[Message]:
+        if not real:
+            return messages
+        out = []
+        for m in messages:
+            if m.role == "tool" and len(m.content) > MAX_TOOL_CHARS_FOR_LLM:
+                m = Message("tool", m.content[:MAX_TOOL_CHARS_FOR_LLM] + "\n[… contenu tronqué pour le modèle]", tool_call_id=m.tool_call_id, name=m.name)
+            out.append(m)
+        return out
+
+    def finish_from_results(state: AgentState, limit_reached: bool = False) -> dict[str, Any]:
+        """Réponse finale SANS outil à partir des résultats déjà obtenus ; à défaut, présentation déterministe de ces résultats."""
+        messages = [Message("user", state["user_text"]), *trimmed(state["messages"]), Message("user", FORCE_FINAL)]
+        text = None
+        try:
+            resp = ctx.llm.complete(ctx.system + hint, messages, ())
+            if not resp.tool_calls and resp.text.strip() and resp.stop_reason not in {"length", "max_tokens"}:
+                text = resp.text
+        except LLMError as exc:
+            log.warning("agent final_from_results llm_error type=%s correlation_id=%s", type(exc).__name__, ctx.correlation_id)
+        if text is None:
+            text = results_digest(state["messages"])
+        if limit_reached:
+            text += "\n\n_Limite d'étapes atteinte : réponse fondée uniquement sur les résultats déjà obtenus._"
+        return {"pending": (), "steps": state["steps"] + 1, "final_text": text}
+
+    def guidance() -> str:
+        from .history import LANGUAGE_NAMES
+        parts = [WRITING_RULES]
+        if intent.target_language:
+            parts.append(f"The answer must be written entirely in {LANGUAGE_NAMES.get(intent.target_language, intent.target_language)}. ")
+        if intent.word_limit:
+            parts.append(f"The drafted body must not exceed {intent.word_limit} words. ")
+        if intent.kind == "explain":
+            parts.append(EXPLAIN_HINT)
+        return " ".join(parts)
+
+    def refine(text: str, state: AgentState) -> str:
+        """Rédaction : vérifie langue, longueur et détails inventés ; une correction est redemandée au modèle (sans outil)."""
+        if intent.kind != "compose" or not text:
+            return text
+        from .composition import FENCE
+        from .grounding import trim_to_words
+        from .history import draft_issues
+
+        def parts(value: str) -> dict[str, str] | None:
+            blocks = list(FENCE.finditer(value))
+            if len(blocks) != 1:
+                return {"subject": "", "body": value}
+            raw = blocks[0]["body"]
+            head, sep, body = raw.partition("\n---\n")
+            subject = next((ln.split(":", 1)[1].strip() for ln in head.splitlines() if ln.split(":", 1)[0].strip().casefold() in {"objet", "subject", "titre", "title"} and ":" in ln), "")
+            return {"subject": subject, "body": body if sep else raw}
+
+        sources = [ctx.user_request, *[t for _, t in ctx.history], *[m.content for m in state["messages"] if m.role == "tool"]]
+        issues = draft_issues(parts(text) or {"subject": "", "body": text}, sources, intent)
+        if issues:
+            try:
+                resp = ctx.llm.complete(ctx.system + hint, [Message("user", state["user_text"]), Message("assistant", text),
+                                        Message("user", "Corrige ta réponse : " + " ; ".join(issues) + ". Renvoie la réponse complète corrigée, dans le même format.")], ())
+                if not resp.tool_calls and resp.text.strip() and resp.stop_reason not in {"length", "max_tokens"}:
+                    candidate = resp.text
+                    remaining = draft_issues(parts(candidate) or {"subject": "", "body": candidate}, sources, intent)
+                    if len(remaining) <= len(issues):
+                        text, issues = candidate, remaining
+            except LLMError as exc:
+                log.warning("agent refine llm_error type=%s correlation_id=%s", type(exc).__name__, ctx.correlation_id)
+        if intent.word_limit:
+            blocks = list(FENCE.finditer(text))
+            if len(blocks) == 1:
+                raw = blocks[0]["body"]
+                head, sep, body = raw.partition("\n---\n")
+                if sep:
+                    raw = head + sep + trim_to_words(body, intent.word_limit)
+                text = text[: blocks[0].start("body")] + raw + text[blocks[0].end("body"):]
+            else:
+                text = trim_to_words(text, intent.word_limit)
+            issues = [i for i in issues if "mots" not in i]
+        language = [i for i in issues if i.startswith("le texte doit être entièrement rédigé")]
+        if language:
+            return ("Je n'ai pas pu produire une version fiable dans la langue demandée. Aucun texte n'est proposé pour éviter une "
+                    "traduction incorrecte ; reformulez la demande ou réessayez.")
+        details = [i for i in issues if i.startswith("retire ces éléments")]
+        if details:
+            text = text.rstrip() + "\n\n_À vérifier : " + details[0].replace("retire ces éléments absents du brouillon et de la demande : ", "") + \
+                " ne figurent pas dans votre demande._"
+        return text
+
+    def edit_previous_draft(state: AgentState) -> dict[str, Any] | None:
+        from .history import bounded_history, edit_draft, latest_draft, render_draft
+        turns = bounded_history(ctx.history)
+        draft = latest_draft(turns)
+        if draft is None or not screened_history(ctx.history, ctx.hooks, ctx.correlation_id):
+            return None  # pas de brouillon exploitable (ou historique refusé par le Guard B) : chemin général
+        result, issues = edit_draft(ctx.llm, state["user_text"], draft, intent)
+        if result is None:
+            return None
+        if any(i.startswith("le texte doit être entièrement rédigé") for i in issues):
+            text = ("Je n'ai pas pu produire une version fiable dans la langue demandée. Le brouillon précédent reste inchangé.")
+            return {"messages": [Message("assistant", text)], "steps": 2, "pending": (), "final_text": text}
+        intro = "Voici le brouillon modifié." if not intent.target_language else "Voici la traduction du brouillon."
+        text = render_draft(draft, result, intro)
+        details = [i for i in issues if i.startswith("retire ces éléments")]
+        if details:
+            text += "\n\n_À vérifier : " + details[0].replace("retire ces éléments absents du brouillon et de la demande : ", "") + " ne figurent pas dans le brouillon d'origine._"
+        return {"messages": [Message("assistant", text)], "steps": 2, "pending": (), "final_text": text}
+
+    def tool_result(state: AgentState, call_id: str) -> Message | None:
+        return next((m for m in state["messages"] if m.role == "tool" and m.tool_call_id == call_id), None)
+
+    def summarize(prompt: str, payload: dict[str, Any]) -> str | None:
+        try:
+            resp = ctx.llm.complete(prompt, [Message("user", json.dumps(payload, ensure_ascii=False))], ())
+        except LLMError as exc:
+            log.warning("agent summary llm_error type=%s correlation_id=%s", type(exc).__name__, ctx.correlation_id)
+            return None
+        if resp.tool_calls or not resp.text.strip() or resp.stop_reason in {"length", "max_tokens"}:
+            return None
+        return resp.text.strip()
+
+    def email_workflow(state: AgentState) -> dict[str, Any]:
+        from . import workflows as wf
+        count = intent.count or (5 if intent.phishing else 3)
+        step = state["steps"]
+        if step == 0:
+            args: dict[str, Any] = {"max_results": count}
+            if intent.unread:
+                args["query"] = "is:unread"
+            call = ToolCall("workflow-list", "list_emails", args)
+            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        listing = tool_result(state, "workflow-list")
+        if listing is None:
+            return {"pending": (), "steps": step + 1, "final_text": "La boîte de réception n'a pas pu être consultée : aucune donnée n'a été récupérée."}
+        status, reason, content = wf.security_status(listing.content)
+        rows = wf.parse_rows(content, "emails") if status in {"ok", "warning"} else None
+        if rows is None:
+            why = reason or ("contenu retiré par la sécurité" if status == "removed" else "résultat illisible")
+            return {"pending": (), "steps": step + 1, "final_text": f"Impossible de consulter vos e-mails : {why}. Aucun e-mail n'a été inventé ni résumé."}
+        if step == 1:
+            calls = tuple(wf.read_calls(rows, count))
+            if calls:
+                return {"messages": [Message("assistant", "", calls)], "steps": 2, "pending": calls}
+        by_id = {r["id"]: r for r in rows}
+        entries: list[dict[str, Any]] = []
+        for m in state["messages"]:
+            if m.role == "assistant":
+                for c in m.tool_calls:
+                    if c.name == "read_email" and c.id.startswith("workflow-read-"):
+                        result = tool_result(state, c.id)
+                        st, rs, body = wf.security_status(result.content if result else "Erreur : lecture non effectuée")
+                        entries.append(wf.compact_email(st, rs, body, by_id.get(c.arguments.get("email_id"))))
+        entries += wf.removed_from_listing(rows)[: max(0, count - len(entries))]
+        if not entries:
+            return {"pending": (), "steps": step + 1, "final_text": wf.fallback_emails([], intent.count, intent.unread, intent.phishing)}
+        prompt = wf.PHISHING_PROMPT if intent.phishing else wf.DIGEST_PROMPT
+        text = summarize(prompt, {"request": ctx.user_request, "emails": entries})
+        if text is None:
+            text = wf.fallback_emails(entries, intent.count, intent.unread, intent.phishing)
+        elif intent.count and len(entries) < intent.count:
+            text = f"_{len(entries)} e-mail(s) disponible(s) sur {intent.count} demandé(s)._\n\n" + text
+        if intent.phishing or any(e["security"] != "aucun avertissement" for e in entries):
+            text += wf.security_section(entries)
+        return {"pending": (), "steps": step + 1, "final_text": text}
+
+    def drive_workflow(state: AgentState) -> dict[str, Any]:
+        from . import workflows as wf
+        step = state["steps"]
+        if step == 0:
+            call = ToolCall("workflow-drive-list", "list_drive_files", {"max_results": 5})
+            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        listing = tool_result(state, "workflow-drive-list")
+        status, reason, content = wf.security_status(listing.content if listing else "Erreur : liste non obtenue")
+        rows = wf.parse_rows(content, "files") if status in {"ok", "warning"} else None
+        if rows is None:
+            return {"pending": (), "steps": step + 1, "final_text": f"Impossible de consulter Google Drive : {reason or 'résultat retiré ou illisible'}. Aucun document n'a été inventé."}
+        if not rows:
+            return {"pending": (), "steps": step + 1, "final_text": "Aucun document n'a été trouvé dans le dossier Google Drive autorisé pour l'agent."}
+        latest = rows[0]
+        name = " ".join(str(latest.get("name") or "Sans titre").split())
+        when = f" (modifié le {latest['modifiedTime'][:10]})" if isinstance(latest.get("modifiedTime"), str) else ""
+        if step == 1:
+            if not intent.summary:
+                return {"pending": (), "steps": 2, "final_text": f"Le document le plus récent de votre dossier Drive est **{name}**{when}."}
+            call = ToolCall("workflow-drive-read", "read_drive_file", {"file_id": latest["id"]})
+            return {"messages": [Message("assistant", "", (call,))], "steps": 2, "pending": (call,)}
+        read = tool_result(state, "workflow-drive-read")
+        st, rs, body = wf.security_status(read.content if read else "Erreur : lecture non effectuée")
+        if st in {"error", "removed"}:
+            return {"pending": (), "steps": step + 1, "final_text": f"Le document le plus récent est **{name}**{when}, mais son contenu n'a pas pu être lu : {rs or 'contenu retiré par la sécurité'}."}
+        try:
+            data = json.loads(body)
+            text_content = str(data.get("content") or "") if isinstance(data, dict) else body
+        except ValueError:
+            text_content = body
+        if not text_content.strip():
+            return {"pending": (), "steps": step + 1, "final_text": f"Le document le plus récent est **{name}**{when}, mais il ne contient aucun texte exploitable."}
+        summary = summarize(wf.DRIVE_PROMPT, {"request": ctx.user_request, "document": {"name": name, "modified": latest.get("modifiedTime"),
+                                                                                      "content": text_content[:MAX_TOOL_CHARS_FOR_LLM]},
+                                              **({"security": rs} if st == "warning" else {})})
+        if summary is None:
+            excerpt = " ".join(text_content.split())[:500]
+            summary = f"Document le plus récent : **{name}**{when}.\n\n> {excerpt}{'…' if len(text_content) > 500 else ''}\n\n_Le résumé automatique n'a pas pu être produit : voici le début du contenu réellement lu._"
+        return {"pending": (), "steps": step + 1, "final_text": summary}
 
     def act(state: AgentState) -> dict[str, Any]:
         messages: list[Message] = []
@@ -583,6 +887,17 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
             if not isinstance(recipient, str) or "*" in recipient or recipient.strip().casefold() not in {a.casefold() for a in addresses}:
                 attempt["reason"] = "Destinataire explicite requis"
                 return done("refused", "Veuillez préciser l'adresse e-mail exacte du destinataire avant de préparer cette action.")
+        if call.name in RECIPIENT_FIELDS and action != "refuse" and not ctx.approved:
+            from .real_tools import send_allowed
+            args_now = gate.arguments if gate.arguments is not None else call.arguments
+            if any(not send_allowed(r) for r in _recipients(call.name, args_now)):
+                # Destinataire hors AGENT_SEND_ALLOWLIST : l'envoi échouerait de toute façon APRÈS l'approbation (« échec
+                # technique »). On le dit tout de suite, avec la raison exacte, et aucune demande d'approbation inutile n'est créée.
+                events.append(Event("tool_call", "ENGINE", "BLOCK", None, "destinataire hors liste des destinataires autorisés (AGENT_SEND_ALLOWLIST)"))
+                attempt["decision"] = "BLOCK"
+                attempt["reason"] = "destinataire hors AGENT_SEND_ALLOWLIST"
+                trace["code"] = "ENGINE_RECIPIENT_NOT_ALLOWLISTED"
+                return done("refused", RECIPIENT_NOT_ALLOWED_TEXT)
         if call.name in WRITE_TOOLS and action != "refuse" and not ctx.approved:
             # Action réelle sortante : JAMAIS exécutée pendant l'exécution, toujours soumise à un humain (reprise après approbation).
             if gate.decision != "CONFIRM":
@@ -609,6 +924,14 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
     trace["call_end"] = len(events)
     try:
         result = ctx.toolbox.execute(call.name, args)
+    except RecipientNotAllowed as exc:
+        # Reprise approuvée mais destinataire hors liste blanche : refus de POLITIQUE explicite, jamais un « échec technique ».
+        attempt["reason"] = str(exc)
+        attempt["reasonCode"] = "ENGINE_RECIPIENT_NOT_ALLOWLISTED"
+        events.append(Event("tool_call", "ENGINE", "BLOCK", None, str(exc)))
+        trace["code"] = "ENGINE_RECIPIENT_NOT_ALLOWLISTED"
+        _settle_labels(ctx, False)
+        return done("refused", RECIPIENT_NOT_ALLOWED_TEXT)
     except ToolError as exc:
         attempt["reason"] = str(exc)
         _settle_labels(ctx, False)
@@ -625,6 +948,9 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
         cstatus, ccode = "content_delivered", cgate.reason_code
         if caction != "go" or (real and any((e.verdict or {}).get("degraded") for e in cgate.events)):
             text, cstatus = REMOVED_CONTENT, "content_withheld"
+            if cgate.reason_code == "B_PHISHING_BLOCKED" and cgate.reason:
+                # Raison EXACTE (score et indices du détecteur) : le modèle et l'utilisateur savent pourquoi le message manque.
+                text = f"[AgentShield] Contenu retiré : {cgate.reason}."
             if caction == "go":  # contrôle dégradé en mode réel : contenu retiré par prudence
                 ccode = ccode or "ENGINE_FAIL_CLOSED"
         elif cgate.decision == "SANITIZE":
@@ -636,6 +962,20 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
     else:
         _settle_labels(ctx, False)
     return done("executed", text)
+
+
+RECIPIENT_FIELDS = frozenset({"send_email", "reply_email", "forward_email", "share_drive_file", "create_calendar_event", "create_draft"})
+
+
+def _recipients(tool: str, args: Any) -> list[str]:
+    if not isinstance(args, dict):
+        return []
+    if tool == "create_calendar_event":
+        return [a for a in args.get("attendees") or [] if isinstance(a, str)]
+    if tool == "create_draft":
+        return []  # un brouillon n'envoie rien : la liste d'envoi ne s'applique qu'à l'envoi réel
+    to = args.get("to")
+    return [to] if isinstance(to, str) else []
 
 
 def _settle_labels(ctx: RunContext, keep: bool) -> None:

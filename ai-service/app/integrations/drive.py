@@ -37,6 +37,8 @@ BINARY_TYPES = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/j
 OFFICE_TYPES = {"application/pdf", DOCX, XLSX}
 SHARE_ROLES = {"reader", "commenter"}
 FIELDS = "id,name,mimeType,modifiedTime,size,parents,webViewLink"
+FOLDER_TYPE = "application/vnd.google-apps.folder"
+SHORTCUT_TYPE = "application/vnd.google-apps.shortcut"
 
 
 def _quote(value: str) -> str:
@@ -56,7 +58,9 @@ class DriveClient:
         self.folder_id = check_file_id(folder) if folder else None
 
     def list_files(self, query: str | None = None, max_results: int = 10) -> list[dict[str, Any]]:
-        q = ["trashed = false"]
+        # Les dossiers et raccourcis ne sont pas des documents lisibles : sans ce filtre, « mon dernier document » pouvait
+        # désigner un sous-dossier récemment modifié (lecture impossible, « format non pris en charge »).
+        q = ["trashed = false", f"mimeType != '{FOLDER_TYPE}'", f"mimeType != '{SHORTCUT_TYPE}'"]
         if self.folder_id:
             q.append(f"'{self.folder_id}' in parents")
         if query:

@@ -139,8 +139,11 @@ public class WorkspaceController {
             // Bounded prior safe turns, sent as a separate channel (never concatenated into the current message).
             var previous=db.queryForList("SELECT user_text,result_json FROM workspace_runs WHERE conversation_id=? AND status='COMPLETED' AND final_decision IN ('ALLOW','SANITIZE') ORDER BY created_at DESC, id DESC LIMIT 3",id);
             List<AgentRunRequest.Turn> history=new ArrayList<>(); int budget=3000;
+            // Du plus recent au plus ancien. Un echange trop long ARRETE la collecte (break) : avec « continue », un echange plus
+            // ancien etait transmis a la place du dernier brouillon, et « traduis-le » ou « raccourcis-le » portait sur le mauvais texte.
             for(var row:previous){ JsonNode old=json.readTree((String)row.get("result_json")); String u=Objects.toString(row.get("user_text"),""), a=withComposition(old);
-                if(u.isBlank()||a.isBlank()||u.equals("[Message not retained]")||a.equals("[Message not retained]")||u.length()+a.length()>budget) continue; budget-=u.length()+a.length();
+                if(u.isBlank()||a.isBlank()||u.equals("[Message not retained]")||a.equals("[Message not retained]")) continue;
+                if(u.length()+a.length()>budget) break; budget-=u.length()+a.length();
                 history.add(0,new AgentRunRequest.Turn("assistant",a)); history.add(0,new AgentRunRequest.Turn("user",u)); }
             // History travels in its own channel: the AI service runs Guard A / Guard C on the CURRENT message only (never on concatenated history).
             // "pending": an action that needs confirmation (always the case for a real send / Drive upload) is suspended by the AI

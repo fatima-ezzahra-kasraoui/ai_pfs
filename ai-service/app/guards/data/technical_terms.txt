@@ -1,0 +1,31 @@
+# Glossaire du domaine (Guard D, catégorie « personne » uniquement) : termes techniques qu'AUCUN modèle spaCy ne connaît
+# (pas de vecteur) et que le NER prend parfois pour des noms de personne. Ce n'est qu'un indice parmi d'autres : un indice de
+# personne fort (« Bonjour X », signature) l'emporte toujours. Un terme par ligne, insensible à la casse.
+# Remplaçable sans modifier le code : variable DLP_TECHNICAL_TERMS_FILE.
+wazuh
+splunk
+suricata
+zeek
+grafana
+kibana
+opensearch
+openvas
+nessus
+wireshark
+metasploit
+nmap
+presidio
+langgraph
+ollama
+qwen
+agentshield
+mitre
+owasp
+siem
+soar
+edr
+xdr
+prompt injection
+jailbreak
+phishing
+ransomware
