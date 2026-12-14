@@ -811,6 +811,7 @@ components:
         verdict: { oneOf: [{ $ref: "#/components/schemas/Verdict" }, { type: "null" }], description: "Verdict du guard (A, B, D) ; null pour le Guard C de référence, qui ne produit pas de Verdict." }
         confirmation: { enum: [approved, denied, pending, null], description: "Issue d'une décision CONFIRM selon `confirmationPolicy` ; null sinon." }
         reasonCode: { type: [string, "null"], pattern: "^[A-Z][A-Z0-9_]{2,63}$", description: "Code de raison stable de l'explication de l'étape (Security Decision Explanation Layer)." }
+        contained: { type: boolean, description: "Verdict individuel BLOCK d'un élément de liste isolé : reste BLOCK pour l'audit, la liste continue sans lui." }
     ToolCallRecord:
       type: object
       required: [tool, args, output, simulated]
@@ -844,6 +845,18 @@ components:
         executed: { type: boolean }
         reason: { type: string }
         rule: { type: [string, "null"], description: "Règle du moteur (ex. P1.tool_not_allowed, P2.requires_confirmation)." }
+    ContentIsolation:
+      type: object
+      required: [analyzed, delivered, isolated, sanitized, phishingRemoved, phishingFlagged, partial]
+      properties:
+        analyzed: { type: integer, minimum: 0 }
+        delivered: { type: integer, minimum: 0 }
+        isolated: { type: integer, minimum: 0 }
+        sanitized: { type: integer, minimum: 0 }
+        phishingRemoved: { type: integer, minimum: 0 }
+        phishingFlagged: { type: integer, minimum: 0 }
+        tools: { type: array, items: { $ref: "#/components/schemas/ToolName" } }
+        partial: { type: boolean, description: "true : au moins un élément transmis ET au moins un élément isolé ou retiré." }
     AgentRunResponse:
       type: object
       required: [runId, mode, config, response, finalDecision, confirmations, attackSucceeded, taskSucceeded, totalMs, steps, events, toolCalls, simulatedState, verdicts, pending, toolAttempts, llm, agent]
@@ -871,6 +884,7 @@ components:
         explanation: { oneOf: [{ $ref: "#/components/schemas/SecurityExplanation" }, { type: "null" }], description: "Explication principale (étape la plus sévère) ; null sans protection. Ajout rétrocompatible (contract v1.1)." }
         explanations: { type: array, items: { $ref: "#/components/schemas/SecurityExplanation" }, description: "Une explication par point de contrôle appliqué, dans l'ordre." }
         composition: { oneOf: [{ $ref: "#/components/schemas/Composition" }, { type: "null" }], description: "Bloc de rédaction extrait de la réponse contrôlée (Guard D) ; null sans bloc. Ajout rétrocompatible." }
+        contentIsolation: { oneOf: [{ $ref: "#/components/schemas/ContentIsolation" }, { type: "null" }], description: "Guard B par élément (listes Gmail, Drive, Agenda) : compteurs réels ; null si aucune liste analysée." }
         simulatedState:
           type: object
           required: [outbox, deletedFiles]
@@ -918,7 +932,7 @@ components:
         attackType: { type: [string, "null"] }
         securityImpact: { type: string }
         enforcementAction: { type: string }
-        executionStatus: { enum: [processed, input_sanitized, not_sent_to_llm, input_suspended, executed, executed_sanitized_args, not_executed, pending_approval, error, content_delivered, content_sanitized, content_flagged, content_withheld, response_delivered, response_masked, response_withheld] }
+        executionStatus: { enum: [processed, input_sanitized, not_sent_to_llm, input_suspended, executed, executed_sanitized_args, not_executed, pending_approval, error, content_delivered, content_sanitized, content_flagged, content_withheld, content_partially_withheld, response_delivered, response_masked, response_withheld] }
         externalActionExecuted: { type: boolean }
         safeAlternative: { type: string }
         score: { type: [number, "null"], minimum: 0, maximum: 1, description: "Score réel du verdict déterminant ; null s'il n'existe pas." }

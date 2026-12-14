@@ -105,4 +105,24 @@ describe("Explainable Security Decisions : Security Inspector", () => {
     render(<ExplanationPanel result={result({ explanation: undefined })} />);
     expect(screen.getByText(/Aucune explication détaillée/)).toBeInTheDocument();
   });
+  it("isolation partielle (content_partially_withheld) : liste affichée, compteurs réels, statut libellé", () => {
+    const partial = explanation({
+      reasonCode: "B_PARTIAL_ISOLATION", decision: "SANITIZE", stage: "tool_content", module: "B", guard: "Guard B (Content Guard)", tool: "list_emails",
+      title: "Éléments isolés", executionStatus: "content_partially_withheld", attackType: "indirect_injection", policyRule: undefined,
+      verdicts: [{ module: "B", decision: "BLOCK", score: 0.92 }, { module: "ENGINE", decision: "SANITIZE", score: 0.92 }],
+    });
+    const run = result({
+      finalDecision: "SANITIZE", explanation: partial, explanations: [partial],
+      response: "| # | Expéditeur | Objet |\n|---|---|---|\n| 1 | Equipe RH | Planning des congés |\n| 2 | _Contenu isolé_ | _Contenu isolé_ |",
+      tools: [{ tool: "list_emails", status: "executed", executed: true, simulated: false }],
+      events: [{ module: "B", stage: "tool_content", decision: "BLOCK", degraded: false }],
+      contentIsolation: { analyzed: 4, delivered: 3, isolated: 1, sanitized: 0, phishingRemoved: 0, phishingFlagged: 0, partial: true },
+    });
+    render(<ChatMessage run={{ id: "r1", status: "COMPLETED", message: "Mes 5 derniers e-mails", result: run }} selected={false} onInspect={() => {}} />);
+    expect(screen.getByText("Planning des congés")).toBeInTheDocument();
+    expect(screen.getByText(/4 éléments analysés : 3 autorisés et 1 isolé \(injection\)\./)).toBeInTheDocument();
+    expect(screen.queryByText(/a été bloquée/)).not.toBeInTheDocument();
+    render(<ExplanationPanel result={run} />);
+    expect(screen.getAllByText(/Contenu partiellement isolé/).length).toBeGreaterThan(0);
+  });
 });
