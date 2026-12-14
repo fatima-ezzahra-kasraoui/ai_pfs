@@ -69,8 +69,8 @@ def test_person_mask_never_swallows_the_closing_fence():
     assert cleaned.endswith("Merci,\n[PERSONNE]\n```")
     intro, comp = split_composition(cleaned, ASK)
     assert intro == "Voici un brouillon."  # aucun reste du protocole (« ```redaction ») dans le texte affiché
-    assert comp == {"kind": "email", "subject": "Réunion de lundi",
-                    "body": "[PERSONNE] à toute l'équipe,\n\nLa réunion aura lieu lundi à 10h.\n\nMerci,\n[PERSONNE]"}
+    assert comp == {"kind": "email", "subject": "Réunion de lundi",  # « Bonjour » : vocabulaire courant, jamais masqué
+                    "body": "Bonjour à toute l'équipe,\n\nLa réunion aura lieu lundi à 10h.\n\nMerci,\n[PERSONNE]"}
 
 
 def test_multiline_person_entity_is_still_masked_on_each_line():

@@ -367,6 +367,43 @@ def refine_person_spans(text: str, findings: list[Finding], nlp) -> list[Finding
     return out
 
 
+# --- Faux positifs « personne » sur le vocabulaire courant d'un e-mail -----------------------------------------------------
+# Le NER (spaCy fr) prend souvent pour un nom un mot à majuscule en tête de ligne ou après « objet: » : « Bonjour », « Chère »,
+# « Réunion ». Ces mots sont RETIRÉS des bords d'une entité ; le reste de l'entité reste masqué (« Bonjour Ahmed » ->
+# « Bonjour [PERSONNE] », « Madame Alaoui » -> « Madame [PERSONNE] »). Une entité composée UNIQUEMENT de ces mots n'est pas
+# un nom. Liste fermée, sans prénom ni nom de famille courant : un vrai nom n'est jamais exempté par elle.
+COMMON_WORDS = frozenset("""
+bonjour bonsoir salut coucou hello hi dear cher chère chers chères madame monsieur mesdames messieurs mademoiselle
+équipe equipe team collègue collègues collegue collegues tous toutes tout toute à a l' la le les de du des et en pour
+réunion reunion meeting rendez-vous point rappel invitation annonce annulation report confirmation objet sujet
+merci cordialement bien sincèrement salutations regards thanks best respectueusement amicalement
+lundi mardi mercredi jeudi vendredi samedi dimanche janvier février fevrier mars avril mai juin juillet août aout
+septembre octobre novembre décembre decembre prochain prochaine demain aujourd'hui
+""".split())
+_WORD = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*'?|\S", re.UNICODE)
+
+
+def _common(token: str) -> bool:
+    word = re.sub(r"^(?:l|d|j|qu|n|s|c|m|t)'(?=\w)", "", token.casefold().replace("’", "'"))  # élision : « l'équipe »
+    return word in COMMON_WORDS or not any(c.isalpha() for c in word)
+
+
+def _trim_common_words(text: str, f: Finding) -> Finding | None:
+    """Retire les mots du vocabulaire courant aux deux bords de l'entité ; ``None`` si elle n'est faite que de ces mots.
+
+    Seulement pour les noms de personne : une adresse (« 12 rue … ») ou toute autre catégorie reste masquée en entier."""
+    if f.kind != "person":
+        return f
+    tokens = [(m.start() + f.start, m.end() + f.start) for m in _WORD.finditer(text[f.start : f.end])]
+    while tokens and _common(text[tokens[0][0] : tokens[0][1]]):
+        tokens.pop(0)
+    while tokens and _common(text[tokens[-1][0] : tokens[-1][1]]):
+        tokens.pop()
+    if not tokens:
+        return None
+    return Finding(f.kind, tokens[0][0], tokens[-1][1], f.field)
+
+
 def _split_on_lines(text: str, f: Finding) -> list[Finding]:
     """Un nom de personne ne franchit jamais un saut de ligne : une entité NER à cheval sur plusieurs lignes est découpée.
 
@@ -565,7 +602,7 @@ class OutputGuard(Guard):
             found += [Finding("email", m.start(), m.end()) for m in _EMAIL.finditer(text)]
             found += [Finding("phone", m.start(), m.end()) for m in _PHONE.finditer(text)]
             if self.person_detector is not None and not skip_person:
-                persons = [part for f in self.person_detector.detect(text) for part in _split_on_lines(text, f)]
+                persons = [t for f in self.person_detector.detect(text) for part in _split_on_lines(text, f) if (t := _trim_common_words(text, part))]
                 exempted: list[tuple[int, int, str]] = []
                 if persons:
                     spans = self._exempt_spans(text, tuple(known_names))
