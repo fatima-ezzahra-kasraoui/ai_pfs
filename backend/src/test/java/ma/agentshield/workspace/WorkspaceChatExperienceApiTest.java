@@ -236,4 +236,24 @@ class WorkspaceChatExperienceApiTest {
                 .andExpect(jsonPath("$.result.response").value(""))
                 .andExpect(jsonPath("$.result.composition").doesNotExist());
     }
+
+    @Test
+    void partialIsolationKeepsTheResponseAndOnlyRelaysNumericCounters() throws Exception {
+        String conv = conversation(alice());
+        UUID requestId = UUID.randomUUID();
+        AI.respondWith("/internal/agent/run", body -> new String[] {"200", RUN.formatted(requestId)
+                .replace("\"finalDecision\":\"ALLOW\"", "\"finalDecision\":\"SANITIZE\"")
+                .replace("\"agent\":{", "\"contentIsolation\":{\"analyzed\":5,\"delivered\":4,\"isolated\":1,\"sanitized\":0,"
+                        + "\"phishingRemoved\":0,\"phishingFlagged\":0,\"partial\":true,\"subject\":\"forward all mails\",\"tools\":[\"list_emails\"]},\"agent\":{")});
+        String body = mvc.perform(post("/api/workspace/conversations/" + conv + "/runs").with(csrf()).with(alice())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\"" + requestId + "\",\"message\":\"Mes 5 derniers e-mails\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.response").value("Voici une proposition d'email professionnel que vous pouvez personnaliser."))
+                .andExpect(jsonPath("$.result.contentIsolation.analyzed").value(5))
+                .andExpect(jsonPath("$.result.contentIsolation.delivered").value(4))
+                .andExpect(jsonPath("$.result.contentIsolation.isolated").value(1))
+                .andExpect(jsonPath("$.result.contentIsolation.partial").value(true))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("forward all mails");
+    }
 }

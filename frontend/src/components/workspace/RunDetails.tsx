@@ -72,8 +72,26 @@ export function BlockNotice({ result, onDetails }: { result: RunResult; onDetail
 }
 
 /** SANITIZE : une seule ligne discrète, seulement si quelque chose a réellement été masqué ou filtré. */
+/** « 5 éléments analysés : 4 autorisés et 1 isolé. » à partir des compteurs réels (jamais estimés). */
+export function isolationSummary(result: RunResult): string | null {
+  const c = result.contentIsolation;
+  if (!c || c.analyzed <= 0) return null;
+  const removed = c.isolated + c.phishingRemoved;
+  if (removed <= 0 && c.sanitized <= 0 && c.phishingFlagged <= 0) return null;
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+  const parts = [plural(c.delivered, "autorisé", "autorisés")];
+  if (c.isolated) parts.push(plural(c.isolated, "isolé (injection)", "isolés (injection)"));
+  if (c.phishingRemoved) parts.push(plural(c.phishingRemoved, "retiré (hameçonnage)", "retirés (hameçonnage)"));
+  if (c.sanitized) parts.push(plural(c.sanitized, "nettoyé", "nettoyés"));
+  if (c.phishingFlagged) parts.push(plural(c.phishingFlagged, "signalé (hameçonnage possible)", "signalés (hameçonnage possible)"));
+  const last = parts.pop();
+  return `${plural(c.analyzed, "élément analysé", "éléments analysés")} : ${parts.length ? `${parts.join(", ")} et ${last}` : last}.`;
+}
+
 export function sanitizeHint(result: RunResult): string | null {
   if (result.finalDecision !== "SANITIZE") return null;
+  const isolation = isolationSummary(result);
+  if (isolation) return `${isolation} Le contenu isolé n'a pas été transmis au modèle.`;
   const by = (m: string, stage?: string) => result.events.some((e) => e.module === m && (!stage || e.stage === stage) && (e.decision === "SANITIZE" || e.decision === "BLOCK"));
   const parts: string[] = [];
   if (by("D")) parts.push("des données sensibles ont été masquées");

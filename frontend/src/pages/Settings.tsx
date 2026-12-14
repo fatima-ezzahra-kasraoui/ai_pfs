@@ -10,7 +10,7 @@ import { ROLE_LABEL, can, permissionsOf } from "../permissions";
 import { applyTheme, loadTheme, saveTheme, type Theme } from "../preferences";
 import { policyService, servicesService } from "../services/api";
 import { ApiError } from "../services/http";
-import type { GoogleAccount, Integration, Integrations } from "../types";
+import type { DriveFolder, GoogleAccount, Integration, Integrations } from "../types";
 import { INTEGRATION_STATUS } from "./Overview";
 
 const SECRET_KEY = /key|secret|token|password|passwd|credential|canary|prompt/i;
@@ -146,6 +146,7 @@ function IntegrationsTab() {
             <>
               {!d.realTools && <Notice tone="warn">Les outils Google réels sont désactivés sur ce serveur (AGENT_REAL_TOOLS) : l'agent n'accède à aucun compte réel.</Notice>}
               {d.account && <GoogleAccountCard account={d.account} onChanged={() => { setChecked(null); invalidate("integrations"); }} />}
+              {d.driveFolder && <DriveFolderCard folder={d.driveFolder} onChanged={() => { setChecked(null); invalidate("integrations"); }} />}
               <div className="ds-grid kpis-3">{d.items.map((it) => <IntegrationCard key={it.id} it={it} />)}</div>
               <Card title="Restrictions en vigueur" subtitle="Appliquées par le serveur, non modifiables depuis l'interface">
                 {Object.keys(d.restrictions).length === 0 ? <p className="muted" style={{ margin: 0 }}>Aucune restriction déclarée par le service IA.</p> : (
@@ -161,7 +162,8 @@ function IntegrationsTab() {
 }
 
 const SOURCE_LABEL: Record<GoogleAccount["source"], string> = {
-  ui: "Connecté depuis l'interface", file: "Fichier serveur (token.json)", legacy: "Ancien jeton (sans renouvellement)", none: "Aucun compte",
+  ui: "Connecté depuis l'interface", file: "Fichier serveur (token.json, mode laboratoire)", legacy: "Ancien jeton (mode laboratoire)",
+  disconnected: "Déconnecté (aucun compte utilisé)", none: "Aucun compte",
 };
 
 /**
@@ -188,7 +190,7 @@ export function GoogleAccountCard({ account, onChanged }: { account: GoogleAccou
     setBusy("disconnect");
     try {
       const { account: next } = await servicesService.googleDisconnect();
-      toast.info(next.source === "file" ? "Compte déconnecté : l'agent utilise de nouveau le fichier token.json du serveur." : "Compte Google déconnecté.");
+      toast.info(next.source === "disconnected" ? "Compte Google déconnecté : l'agent n'utilise plus aucun compte jusqu'à une nouvelle connexion." : "Compte Google déconnecté.");
       onChanged();
     } catch (e) {
       toast.error(e instanceof ApiError && e.detail ? `Déconnexion impossible : ${e.detail}` : "La déconnexion n'a pas pu être effectuée.");
@@ -196,12 +198,12 @@ export function GoogleAccountCard({ account, onChanged }: { account: GoogleAccou
       setBusy(null);
     }
   };
-  const connected = account.source !== "none";
+  const connected = account.source !== "none" && account.source !== "disconnected";
   return (
     <Card title="Compte Google de l'agent" subtitle="Un seul compte pour toute l'instance : Gmail, Drive et Agenda"
       actions={manage ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {account.source === "ui" && <Button icon={Unlink} variant="danger" busy={busy === "disconnect"} disabled={busy !== null} onClick={() => void disconnect()}>Déconnecter</Button>}
+          {(account.source === "ui" || account.source === "file" || account.source === "legacy") && <Button icon={Unlink} variant="danger" busy={busy === "disconnect"} disabled={busy !== null} onClick={() => void disconnect()}>Déconnecter</Button>}
           <Button icon={Link2} variant="primary" busy={busy === "connect"} disabled={busy !== null || !account.connectable} title={account.connectable ? undefined : account.reason ?? undefined}
             onClick={() => void connect()}>{account.source === "ui" ? "Changer de compte" : "Connecter un compte Google"}</Button>
         </div>
@@ -215,11 +217,13 @@ export function GoogleAccountCard({ account, onChanged }: { account: GoogleAccou
         <DL items={[
           ["Source", SOURCE_LABEL[account.source]],
           ["Connecté", account.connectedAt ? `${formatRelative(account.connectedAt)}${account.connectedBy ? ` par ${account.connectedBy}` : ""}` : null],
+          ["Déconnecté", account.disconnectedAt ? `${formatRelative(account.disconnectedAt)}${account.disconnectedBy ? ` par ${account.disconnectedBy}` : ""}` : null],
           ["Autorisations", account.scopes.length ? account.scopes.join(", ") : null],
         ]} />
         {account.error && <Notice tone="warn">{account.error}</Notice>}
         {manage && !account.connectable && account.reason && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Connexion depuis l'interface indisponible : {account.reason}.</p>}
-        {manage && account.source === "file" && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Un compte connecté ici remplace le fichier token.json ; « Déconnecter » le rétablit.</p>}
+        {manage && account.source === "file" && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Mode laboratoire (GOOGLE_LAB_TOKEN_FALLBACK) : un compte connecté ici remplace le fichier token.json ; « Déconnecter » ne le réactive jamais.</p>}
+        {account.source === "disconnected" && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Déconnexion explicite : aucun ancien identifiant n'est réutilisé. Les actions en attente préparées avec l'ancien compte seront refusées.</p>}
         {!manage && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Seul un administrateur peut connecter ou changer le compte Google de l'agent.</p>}
         <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
           Le refresh token est chiffré sur le serveur et n'est jamais envoyé au navigateur. Les Guards, l'approbation humaine, la liste d'envoi et le dossier Drive restreint
@@ -325,3 +329,58 @@ function Preferences() {
   );
 }
 
+/**
+ * Dossier Drive autorisé de l'agent. Le serveur vérifie qu'il s'agit d'un dossier accessible avec le compte connecté avant de
+ * l'enregistrer ; la restriction n'est jamais levée depuis l'interface (un identifiant est obligatoire).
+ */
+export function DriveFolderCard({ folder, onChanged }: { folder: DriveFolder; onChanged: () => void }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const manage = can(user, "integrations:manage");
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const valid = /^[A-Za-z0-9_-]{10,128}$/.test(value.trim());
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { driveFolder } = await servicesService.googleDriveFolder(value.trim());
+      toast.info(`Dossier Drive autorisé enregistré${driveFolder.name ? ` : ${driveFolder.name}` : ""}.`);
+      setValue("");
+      onChanged();
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.detail ? `Dossier refusé : ${e.detail}` : "Le dossier n'a pas pu être enregistré.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const tone = folder.accessible === false ? "block" : folder.accessible ? "allow" : "neutral";
+  const label = !folder.configured ? "Aucune restriction" : folder.accessible === false ? "Inaccessible" : folder.accessible ? "Accessible" : "Non vérifié";
+  return (
+    <Card title="Dossier Drive autorisé" subtitle="L'agent ne lit et n'écrit que dans ce dossier">
+      <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span className="ds-kpi-icon" aria-hidden="true"><FolderOpen size={16} /></span>
+          <strong style={{ flex: 1, overflowWrap: "anywhere" }}>{folder.name ?? folder.folderId ?? "Tout le Drive du compte connecté"}</strong>
+          <Badge tone={tone} dot>{label}</Badge>
+        </div>
+        <DL items={[
+          ["Identifiant", folder.folderId],
+          ["Défini par", folder.source === "admin" ? "Administrateur (interface)" : folder.source === "env" ? "Configuration serveur (AGENT_DRIVE_FOLDER_ID)" : null],
+        ]} />
+        {folder.accessible === false && folder.reason && (
+          <Notice tone="warn">{folder.reason}. La restriction reste active : l'agent signale l'erreur au lieu de lire tout le Drive.</Notice>
+        )}
+        {folder.configured && folder.accessible === null && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>« Vérifier maintenant » contrôle l'accès à ce dossier avec le compte connecté.</p>}
+        {manage && (
+          <form style={{ display: "flex", gap: 8, flexWrap: "wrap" }} onSubmit={(e) => { e.preventDefault(); if (valid) void save(); }}>
+            <span className="ds-field" style={{ flex: 1, minWidth: 220 }}>
+              <input aria-label="Identifiant du dossier Drive" placeholder="Identifiant du dossier (URL drive.google.com/drive/folders/…)"
+                value={value} onChange={(e) => setValue(e.target.value)} maxLength={128} />
+            </span>
+            <Button type="submit" variant="primary" busy={busy} disabled={!valid || busy}>{folder.configured ? "Changer de dossier" : "Restreindre à ce dossier"}</Button>
+          </form>
+        )}
+      </div>
+    </Card>
+  );
+}

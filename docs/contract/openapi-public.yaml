@@ -765,7 +765,7 @@ paths:
     post:
       tags: [system]
       operationId: googleDisconnect
-      summary: Deconnecter le compte connecte depuis l'interface (token.json reprend le relais s'il est monte)
+      summary: Deconnecter le compte Google de l'agent (aucun repli silencieux vers token.json)
       x-roles: [ADMIN]
       responses:
         "200":
@@ -781,6 +781,37 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "502": { description: Service IA indisponible. }
+
+  /api/system/integrations/google/drive-folder:
+    post:
+      tags: [system]
+      operationId: googleDriveFolder
+      summary: Choisir le dossier Drive autorise (verifie accessible avec le compte connecte ; restriction jamais levee)
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folderId]
+              properties:
+                folderId: { type: string, pattern: "^[A-Za-z0-9_-]{10,128}$" }
+      responses:
+        "200":
+          description: Dossier enregistre.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [driveFolder]
+                properties:
+                  driveFolder: { $ref: "#/components/schemas/DriveFolder" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { description: Service IA indisponible. }
+        "503": { description: Google indisponible. }
 
 components:
   securitySchemes:
@@ -1348,9 +1379,13 @@ components:
       type: object
       description: |
         Compte Google utilise par l'agent, sans aucun secret. `source` : `ui` (connecte depuis l'interface, prioritaire),
-        `file` (token.json monte), `legacy` (ancien jeton court), `none`. `connectable` : connexion depuis l'interface possible.
+        `file` (token.json, mode laboratoire), `legacy` (ancien jeton court, mode laboratoire), `disconnected` (deconnexion
+        explicite : aucun repli), `none`. `connectable` : connexion depuis l'interface possible.
       properties:
-        source: { enum: [ui, file, legacy, none] }
+        source: { enum: [ui, file, legacy, disconnected, none] }
+        disconnectedAt: { type: [string, "null"] }
+        disconnectedBy: { type: [string, "null"] }
+        labFallback: { type: boolean }
         email: { type: [string, "null"] }
         connectedAt: { type: [string, "null"] }
         connectedBy: { type: [string, "null"] }
@@ -1358,12 +1393,23 @@ components:
         connectable: { type: boolean }
         reason: { type: [string, "null"] }
         error: { type: [string, "null"] }
+    DriveFolder:
+      type: object
+      description: Dossier Drive autorise de l'agent ; `accessible` null tant qu'il n'est pas verifie.
+      properties:
+        configured: { type: boolean }
+        source: { enum: [admin, env, none] }
+        folderId: { type: [string, "null"] }
+        name: { type: [string, "null"] }
+        accessible: { type: [boolean, "null"] }
+        reason: { type: [string, "null"] }
     Integrations:
       type: object
       required: [realTools, items, restrictions]
       properties:
         realTools: { type: boolean }
         account: { $ref: "#/components/schemas/GoogleAccount" }
+        driveFolder: { $ref: "#/components/schemas/DriveFolder" }
         items:
           type: array
           items:
