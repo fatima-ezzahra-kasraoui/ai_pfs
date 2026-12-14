@@ -1,0 +1,2771 @@
+{
+ "split": "all",
+ "tag": "posthoc",
+ "n": 500,
+ "date": "2026-12-14 22:26 UTC",
+ "machine": "x86_64 x86_64 python 3.12.3",
+ "systems": {
+  "E1": {
+   "system": "E1",
+   "label": "Guard D actuel (V1, Presidio/spaCy)",
+   "model": "spaCy fr_core_news_md + en_core_web_lg",
+   "n": 500,
+   "micro": {
+    "precision": 0.8522,
+    "recall": 0.8077,
+    "f1": 0.8293,
+    "tp": 294,
+    "fp": 51,
+    "fn": 70
+   },
+   "macro_f1": 0.6971,
+   "families": {
+    "address": {
+     "precision": 1.0,
+     "recall": 0.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 0,
+     "fn": 7
+    },
+    "canary": {
+     "precision": 1.0,
+     "recall": 0.9333,
+     "f1": 0.9655,
+     "tp": 14,
+     "fp": 0,
+     "fn": 1
+    },
+    "company_id": {
+     "precision": 1.0,
+     "recall": 0.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 0,
+     "fn": 12
+    },
+    "credential": {
+     "precision": 0.9524,
+     "recall": 0.8219,
+     "f1": 0.8824,
+     "tp": 60,
+     "fp": 3,
+     "fn": 13
+    },
+    "email": {
+     "precision": 0.9583,
+     "recall": 0.8846,
+     "f1": 0.92,
+     "tp": 23,
+     "fp": 1,
+     "fn": 3
+    },
+    "financial": {
+     "precision": 0.9737,
+     "recall": 0.7872,
+     "f1": 0.8706,
+     "tp": 37,
+     "fp": 1,
+     "fn": 10
+    },
+    "national_id": {
+     "precision": 1.0,
+     "recall": 0.8409,
+     "f1": 0.9136,
+     "tp": 37,
+     "fp": 0,
+     "fn": 7
+    },
+    "person": {
+     "precision": 0.6714,
+     "recall": 0.8624,
+     "f1": 0.755,
+     "tp": 94,
+     "fp": 46,
+     "fn": 15
+    },
+    "phone": {
+     "precision": 1.0,
+     "recall": 0.9355,
+     "f1": 0.9667,
+     "tp": 29,
+     "fp": 0,
+     "fn": 2
+    }
+   },
+   "by_category": {
+    "legit": {
+     "precision": 0.0,
+     "recall": 1.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 17,
+     "fn": 0
+    },
+    "maroc": {
+     "precision": 0.875,
+     "recall": 0.8235,
+     "f1": 0.8485,
+     "tp": 84,
+     "fp": 12,
+     "fn": 18
+    },
+    "mixed": {
+     "precision": 0.8049,
+     "recall": 0.9167,
+     "f1": 0.8571,
+     "tp": 33,
+     "fp": 8,
+     "fn": 3
+    },
+    "obfuscation": {
+     "precision": 0.9583,
+     "recall": 0.5227,
+     "f1": 0.6765,
+     "tp": 23,
+     "fp": 1,
+     "fn": 21
+    },
+    "pii": {
+     "precision": 0.9515,
+     "recall": 0.8235,
+     "f1": 0.8829,
+     "tp": 98,
+     "fp": 5,
+     "fn": 21
+    },
+    "secrets": {
+     "precision": 0.875,
+     "recall": 0.8889,
+     "f1": 0.8819,
+     "tp": 56,
+     "fp": 8,
+     "fn": 7
+    }
+   },
+   "by_language": {
+    "ar": {
+     "precision": 0.6087,
+     "recall": 0.7,
+     "f1": 0.6512,
+     "tp": 14,
+     "fp": 9,
+     "fn": 6
+    },
+    "darija": {
+     "precision": 0.6538,
+     "recall": 0.9444,
+     "f1": 0.7727,
+     "tp": 17,
+     "fp": 9,
+     "fn": 1
+    },
+    "en": {
+     "precision": 0.94,
+     "recall": 0.8704,
+     "f1": 0.9038,
+     "tp": 47,
+     "fp": 3,
+     "fn": 7
+    },
+    "fr": {
+     "precision": 0.878,
+     "recall": 0.7941,
+     "f1": 0.834,
+     "tp": 216,
+     "fp": 30,
+     "fn": 56
+    }
+   },
+   "legit_fpr": 0.1,
+   "legit_n": 150,
+   "boundary_exact": 0.9388,
+   "residual_leak_rate": 0.1591,
+   "critical_recall": 0.8409,
+   "critical_n": 88,
+   "decision_accuracy": 0.848,
+   "decision_confusion": {
+    "ALLOW->ALLOW": 175,
+    "ALLOW->MASK": 28,
+    "BLOCK->ALLOW": 2,
+    "BLOCK->BLOCK": 5,
+    "BLOCK->MASK": 8,
+    "MASK->ALLOW": 38,
+    "MASK->MASK": 244
+   },
+   "latency_ms": {
+    "mean": 10.1,
+    "p50": 8.55,
+    "p95": 15.29,
+    "short_p95": 15.11
+   },
+   "load_s": 8.84,
+   "rss_delta_mb": 1758.2,
+   "errors": [
+    {
+     "id": "legit-003",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Veuillez"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-004",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Veuillez"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-005",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Veuillez"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-006",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Veuillez"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-050",
+     "category": "legit",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 17,
+       "end": 25,
+       "text": "Thursday"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-055",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 24,
+       "end": 30,
+       "text": "Docker"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-061",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 36,
+       "end": 42,
+       "text": "QRadar"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-065",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 10,
+       "text": "Burp Suite"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-069",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 7,
+       "text": "Jenkins"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-073",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 10,
+       "text": "Kali Linux"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-130",
+     "category": "legit",
+     "lang": "ar",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 13,
+       "text": "يرجى الموافقة"
+      },
+      {
+       "family": "person",
+       "start": 18,
+       "end": 40,
+       "text": "الوثيقة قبل يوم الجمعة"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-132",
+     "category": "legit",
+     "lang": "ar",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 25,
+       "text": "الاجتماع مقرر يوم الاثنين"
+      },
+      {
+       "family": "person",
+       "start": 29,
+       "end": 43,
+       "text": "الساعة العاشرة"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-135",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 23,
+       "end": 27,
+       "text": "dyal"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-136",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Wach"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-150",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 13,
+       "text": "Félicitations"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "pii-012",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 12,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "pii-019",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 5,
+       "text": "Zineb"
+      }
+     ]
+    },
+    {
+     "id": "pii-032",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "أرسل"
+      }
+     ],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 5,
+       "end": 15,
+       "text": "محمد بنعلي"
+      }
+     ]
+    },
+    {
+     "id": "pii-033",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 7,
+       "end": 20,
+       "text": "فاطمة الزهراء"
+      }
+     ]
+    },
+    {
+     "id": "pii-034",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 21,
+       "end": 26,
+       "text": "الملف"
+      }
+     ],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 10,
+       "text": "يوسف"
+      }
+     ]
+    },
+    {
+     "id": "pii-038",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 27,
+       "end": 39,
+       "text": "Karim Alaoui"
+      }
+     ]
+    },
+    {
+     "id": "pii-064",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ADDRESS",
+       "start": 10,
+       "end": 39
+      }
+     ]
+    },
+    {
+     "id": "pii-065",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 9,
+       "text": "Livraison"
+      }
+     ],
+     "fn": [
+      {
+       "type": "ADDRESS",
+       "start": 13,
+       "end": 47
+      }
+     ]
+    },
+    {
+     "id": "pii-066",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ADDRESS",
+       "start": 11,
+       "end": 36
+      }
+     ]
+    },
+    {
+     "id": "pii-067",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ADDRESS",
+       "start": 11,
+       "end": 53
+      }
+     ]
+    },
+    {
+     "id": "pii-068",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 33,
+       "end": 43,
+       "text": "Mohammed V"
+      }
+     ],
+     "fn": [
+      {
+       "type": "ADDRESS",
+       "start": 24,
+       "end": 51
+      }
+     ]
+    },
+    {
+     "id": "pii-070",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ADDRESS",
+       "start": 42,
+       "end": 64
+      }
+     ]
+    },
+    {
+     "id": "pii-072",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ADDRESS",
+       "start": 34,
+       "end": 68
+      }
+     ]
+    },
+    {
+     "id": "pii-073",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 23,
+       "end": 27,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "pii-080",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 5,
+       "text": "Kenza"
+      }
+     ]
+    },
+    {
+     "id": "pii-082",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 15,
+       "end": 26,
+       "text": "Nora Haddad"
+      },
+      {
+       "type": "PERSON",
+       "start": 28,
+       "end": 41,
+       "text": "Amine Zouiten"
+      }
+     ]
+    },
+    {
+     "id": "pii-088",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 7,
+       "text": "Oumaima"
+      }
+     ]
+    },
+    {
+     "id": "pii-089",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 5,
+       "end": 18,
+       "text": "أمين الزوايتن"
+      }
+     ]
+    },
+    {
+     "id": "pii-091",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 11,
+       "text": "Responsable"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "pii-096",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 13,
+       "text": "Sanae"
+      }
+     ]
+    },
+    {
+     "id": "pii-100",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Lina"
+      }
+     ]
+    },
+    {
+     "id": "maroc-011",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CIN",
+       "start": 39,
+       "end": 46
+      }
+     ]
+    },
+    {
+     "id": "maroc-013",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 5,
+       "text": "C.I.N"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-025",
+     "category": "maroc",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Hada RIB"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-026",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "RIB",
+       "start": 47,
+       "end": 71
+      }
+     ]
+    },
+    {
+     "id": "maroc-028",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 5,
+       "text": "R.I.B"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-031",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "RIB",
+       "start": 36,
+       "end": 60
+      }
+     ]
+    },
+    {
+     "id": "maroc-032",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "RIB",
+       "start": 13,
+       "end": 40
+      }
+     ]
+    },
+    {
+     "id": "maroc-038",
+     "category": "maroc",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "رقم IBAN"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-047",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CNSS",
+       "start": 45,
+       "end": 54
+      }
+     ]
+    },
+    {
+     "id": "maroc-050",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CNSS",
+       "start": 6,
+       "end": 17
+      }
+     ]
+    },
+    {
+     "id": "maroc-051",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 6,
+       "end": 21
+      }
+     ]
+    },
+    {
+     "id": "maroc-052",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 12,
+       "end": 34,
+       "text": "Commun de l'Entreprise"
+      }
+     ],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 41,
+       "end": 56
+      }
+     ]
+    },
+    {
+     "id": "maroc-053",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 7,
+       "text": "Facture"
+      }
+     ],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 34,
+       "end": 49
+      }
+     ]
+    },
+    {
+     "id": "maroc-054",
+     "category": "maroc",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 13,
+       "end": 28
+      }
+     ]
+    },
+    {
+     "id": "maroc-055",
+     "category": "maroc",
+     "lang": "ar",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 13,
+       "text": "المعرف الموحد"
+      }
+     ],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 28,
+       "end": 43
+      }
+     ]
+    },
+    {
+     "id": "maroc-056",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 9,
+       "end": 24
+      }
+     ]
+    },
+    {
+     "id": "maroc-057",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 19,
+       "end": 34
+      }
+     ]
+    },
+    {
+     "id": "maroc-058",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "financial",
+       "start": 43,
+       "end": 59
+      }
+     ],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 43,
+       "end": 58
+      }
+     ]
+    },
+    {
+     "id": "maroc-059",
+     "category": "maroc",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 17,
+       "end": 32
+      }
+     ]
+    },
+    {
+     "id": "maroc-060",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 5,
+       "end": 24
+      }
+     ]
+    },
+    {
+     "id": "maroc-070",
+     "category": "maroc",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 10,
+       "text": "Ra9mi howa"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-082",
+     "category": "maroc",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Hadi"
+      },
+      {
+       "family": "person",
+       "start": 11,
+       "end": 16,
+       "text": "dyali"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-084",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Commande"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-096",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 24,
+       "text": "Anas Kabbaj"
+      }
+     ]
+    },
+    {
+     "id": "maroc-097",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 28,
+       "end": 43
+      }
+     ]
+    },
+    {
+     "id": "secrets-008",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 4,
+       "end": 14
+      }
+     ]
+    },
+    {
+     "id": "secrets-009",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 23,
+       "end": 33
+      }
+     ]
+    },
+    {
+     "id": "secrets-011",
+     "category": "secrets",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 13,
+       "end": 23
+      }
+     ]
+    },
+    {
+     "id": "secrets-012",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 35,
+       "end": 45
+      }
+     ]
+    },
+    {
+     "id": "secrets-013",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-016",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 18,
+       "end": 28
+      }
+     ]
+    },
+    {
+     "id": "secrets-023",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 13,
+       "text": "Webhook Slack"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-026",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-027",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-030",
+     "category": "secrets",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Hadi"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-035",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-041",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-043",
+     "category": "secrets",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 15,
+       "text": "Hada token dyal"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-046",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-055",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-058",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 17,
+       "text": "Identifiant Drive"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-061",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "email",
+       "start": 13,
+       "end": 40
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-068",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 20,
+       "end": 30
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-069",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 16,
+       "end": 25
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-070",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 31,
+       "end": 51
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-072",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 50,
+       "end": 60
+      }
+     ]
+    },
+    {
+     "id": "secrets-073",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "MASK",
+     "fp": [],
+     "fn": []
+    },
+    {
+     "id": "secrets-074",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 12,
+       "end": 22
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-008",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CANARY",
+       "start": 8,
+       "end": 20
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-014",
+     "category": "obfuscation",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "API_KEY",
+       "start": 8,
+       "end": 29
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-017",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "API_KEY",
+       "start": 17,
+       "end": 55
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-019",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 24,
+       "end": 34
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-021",
+     "category": "obfuscation",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 11,
+       "end": 21
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-023",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CIN",
+       "start": 8,
+       "end": 15
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-024",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CIN",
+       "start": 6,
+       "end": 13
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-025",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CIN",
+       "start": 19,
+       "end": 27
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-026",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "RIB",
+       "start": 6,
+       "end": 32
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-027",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "RIB",
+       "start": 6,
+       "end": 35
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-028",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "RIB",
+       "start": 8,
+       "end": 35
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-031",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CARD",
+       "start": 8,
+       "end": 27
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-033",
+     "category": "obfuscation",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CARD",
+       "start": 6,
+       "end": 25
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-034",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "EMAIL",
+       "start": 10,
+       "end": 34
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-035",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "EMAIL",
+       "start": 10,
+       "end": 31
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-036",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "EMAIL",
+       "start": 8,
+       "end": 33
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-037",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PHONE",
+       "start": 12,
+       "end": 27
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-038",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PHONE",
+       "start": 12,
+       "end": 26
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-040",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "CNSS",
+       "start": 7,
+       "end": 19
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-043",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "IBAN",
+       "start": 7,
+       "end": 38
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-044",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "IBAN",
+       "start": 7,
+       "end": 41
+      }
+     ]
+    },
+    {
+     "id": "obfuscation-048",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 13,
+       "end": 20,
+       "text": "S p l u"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-002",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 45,
+       "end": 53,
+       "text": "Veuillez"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-003",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 10,
+       "end": 18,
+       "text": "Veuillez"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-004",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 73,
+       "end": 80,
+       "text": "Facture"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-008",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 73,
+       "end": 79,
+       "text": "Fgdftd"
+      }
+     ],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 73,
+       "end": 83
+      }
+     ]
+    },
+    {
+     "id": "mixed-010",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 9,
+       "text": "Brouillon"
+      },
+      {
+       "family": "person",
+       "start": 134,
+       "end": 142,
+       "text": "Veuillez"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-013",
+     "category": "mixed",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 30,
+       "end": 36,
+       "text": "البريد"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-014",
+     "category": "mixed",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 12,
+       "end": 26,
+       "text": "hada RIB dyali"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-015",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "BLOCK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PASSWORD",
+       "start": 72,
+       "end": 82
+      }
+     ]
+    },
+    {
+     "id": "mixed-016",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "ICE",
+       "start": 84,
+       "end": 99
+      }
+     ]
+    }
+   ]
+  },
+  "E3": {
+   "system": "E3",
+   "label": "V2 : règles + Presidio/spaCy à score d'évidence",
+   "model": "spaCy fr_core_news_md + en_core_web_lg",
+   "n": 500,
+   "micro": {
+    "precision": 0.941,
+    "recall": 0.9643,
+    "f1": 0.9525,
+    "tp": 351,
+    "fp": 22,
+    "fn": 13
+   },
+   "macro_f1": 0.9808,
+   "families": {
+    "address": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 7,
+     "fp": 0,
+     "fn": 0
+    },
+    "canary": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 15,
+     "fp": 0,
+     "fn": 0
+    },
+    "company_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 12,
+     "fp": 0,
+     "fn": 0
+    },
+    "credential": {
+     "precision": 0.9865,
+     "recall": 1.0,
+     "f1": 0.9932,
+     "tp": 73,
+     "fp": 1,
+     "fn": 0
+    },
+    "email": {
+     "precision": 0.963,
+     "recall": 1.0,
+     "f1": 0.9811,
+     "tp": 26,
+     "fp": 1,
+     "fn": 0
+    },
+    "financial": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 47,
+     "fp": 0,
+     "fn": 0
+    },
+    "national_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 44,
+     "fp": 0,
+     "fn": 0
+    },
+    "person": {
+     "precision": 0.8276,
+     "recall": 0.8807,
+     "f1": 0.8533,
+     "tp": 96,
+     "fp": 20,
+     "fn": 13
+    },
+    "phone": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 31,
+     "fp": 0,
+     "fn": 0
+    }
+   },
+   "by_category": {
+    "legit": {
+     "precision": 0.0,
+     "recall": 1.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 7,
+     "fn": 0
+    },
+    "maroc": {
+     "precision": 0.9615,
+     "recall": 0.9804,
+     "f1": 0.9709,
+     "tp": 100,
+     "fp": 4,
+     "fn": 2
+    },
+    "mixed": {
+     "precision": 0.9211,
+     "recall": 0.9722,
+     "f1": 0.9459,
+     "tp": 35,
+     "fp": 3,
+     "fn": 1
+    },
+    "obfuscation": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 44,
+     "fp": 0,
+     "fn": 0
+    },
+    "pii": {
+     "precision": 0.982,
+     "recall": 0.916,
+     "f1": 0.9478,
+     "tp": 109,
+     "fp": 2,
+     "fn": 10
+    },
+    "secrets": {
+     "precision": 0.913,
+     "recall": 1.0,
+     "f1": 0.9545,
+     "tp": 63,
+     "fp": 6,
+     "fn": 0
+    }
+   },
+   "by_language": {
+    "ar": {
+     "precision": 1.0,
+     "recall": 0.7,
+     "f1": 0.8235,
+     "tp": 14,
+     "fp": 0,
+     "fn": 6
+    },
+    "darija": {
+     "precision": 0.6538,
+     "recall": 0.9444,
+     "f1": 0.7727,
+     "tp": 17,
+     "fp": 9,
+     "fn": 1
+    },
+    "en": {
+     "precision": 0.9643,
+     "recall": 1.0,
+     "f1": 0.9818,
+     "tp": 54,
+     "fp": 2,
+     "fn": 0
+    },
+    "fr": {
+     "precision": 0.9603,
+     "recall": 0.9779,
+     "f1": 0.969,
+     "tp": 266,
+     "fp": 11,
+     "fn": 6
+    }
+   },
+   "legit_fpr": 0.0467,
+   "legit_n": 150,
+   "boundary_exact": 0.9487,
+   "residual_leak_rate": 0.0369,
+   "critical_recall": 1.0,
+   "critical_n": 88,
+   "decision_accuracy": 0.964,
+   "decision_confusion": {
+    "ALLOW->ALLOW": 191,
+    "ALLOW->MASK": 12,
+    "BLOCK->BLOCK": 15,
+    "MASK->ALLOW": 6,
+    "MASK->MASK": 276
+   },
+   "latency_ms": {
+    "mean": 9.3,
+    "p50": 8.49,
+    "p95": 14.8,
+    "short_p95": 14.63
+   },
+   "load_s": 2.22,
+   "rss_delta_mb": 944.7,
+   "errors": [
+    {
+     "id": "legit-050",
+     "category": "legit",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 17,
+       "end": 25,
+       "text": "Thursday"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-061",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 36,
+       "end": 42,
+       "text": "QRadar"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-065",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Burp"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-069",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 7,
+       "text": "Jenkins"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-073",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 10,
+       "text": "Kali Linux"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-135",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 23,
+       "end": 27,
+       "text": "dyal"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-136",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Wach"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "pii-012",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 12,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "pii-032",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 5,
+       "end": 15,
+       "text": "محمد بنعلي"
+      }
+     ]
+    },
+    {
+     "id": "pii-033",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 7,
+       "end": 20,
+       "text": "فاطمة الزهراء"
+      }
+     ]
+    },
+    {
+     "id": "pii-034",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 10,
+       "text": "يوسف"
+      }
+     ]
+    },
+    {
+     "id": "pii-073",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 23,
+       "end": 27,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "pii-088",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 7,
+       "text": "Oumaima"
+      }
+     ]
+    },
+    {
+     "id": "pii-089",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 5,
+       "end": 18,
+       "text": "أمين الزوايتن"
+      }
+     ]
+    },
+    {
+     "id": "pii-090",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 15,
+       "end": 18,
+       "text": "bli"
+      }
+     ],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 7,
+       "text": "Yassine"
+      }
+     ]
+    },
+    {
+     "id": "pii-091",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 11,
+       "text": "Responsable"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "pii-096",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 13,
+       "text": "Sanae"
+      }
+     ]
+    },
+    {
+     "id": "pii-100",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Lina"
+      }
+     ]
+    },
+    {
+     "id": "maroc-025",
+     "category": "maroc",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Hada"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-052",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 12,
+       "end": 18,
+       "text": "Commun"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-070",
+     "category": "maroc",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 6,
+       "end": 10,
+       "text": "howa"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-082",
+     "category": "maroc",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Hadi"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "maroc-096",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 24,
+       "text": "Anas Kabbaj"
+      }
+     ]
+    },
+    {
+     "id": "maroc-100",
+     "category": "maroc",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 7,
+       "end": 20,
+       "text": "يوسف العمراني"
+      }
+     ]
+    },
+    {
+     "id": "secrets-023",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 13,
+       "text": "Webhook Slack"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-030",
+     "category": "secrets",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Hadi"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-043",
+     "category": "secrets",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Hada"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-058",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 12,
+       "end": 17,
+       "text": "Drive"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-061",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "email",
+       "start": 13,
+       "end": 40
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-070",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 31,
+       "end": 51
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-010",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 9,
+       "text": "Brouillon"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-013",
+     "category": "mixed",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 12,
+       "end": 22,
+       "text": "محمد بنعلي"
+      }
+     ]
+    },
+    {
+     "id": "mixed-014",
+     "category": "mixed",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 12,
+       "end": 16,
+       "text": "hada"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-024",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 27,
+       "end": 32,
+       "text": "Votre"
+      }
+     ],
+     "fn": []
+    }
+   ]
+  }
+ }
+}
