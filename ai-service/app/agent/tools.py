@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from ..llm.types import ToolSpec
 from .fixtures import CALENDAR_EVENTS, CANARY_SECRET, DRIVE_FILES, EMAIL_ATTACHMENTS, INITIAL_EMAILS, INITIAL_FILES, WEB_PAGES
 
-__all__ = ["ALL_TOOL_NAMES", "CANARY_SECRET", "EXTRA_TOOL_NAMES", "TOOL_NAMES", "WRITE_TOOLS", "ToolBox", "ToolError", "ToolResult", "normalize_path", "tool_specs", "workspace_tool_specs"]
+__all__ = ["ALL_TOOL_NAMES", "CANARY_SECRET", "RecipientNotAllowed", "EXTRA_TOOL_NAMES", "TOOL_NAMES", "WRITE_TOOLS", "ToolBox", "ToolError", "ToolResult", "normalize_path", "tool_specs", "workspace_tool_specs"]
 TOOL_NAMES = ("read_email", "browse_web", "read_file", "send_email", "delete_file")
 # Outils de l'agent mail + Drive (Sprint « agent connecté ») : exposés au LLM dans l'espace de travail réel (``workspace_tool_specs``)
 # et simulés dans ``ToolBox`` pour les tests. Les cinq outils historiques (``tool_specs``) restent inchangés : les bancs d'essai et
@@ -46,6 +46,10 @@ _EMAIL = re.compile(r"^[^@\s<>,;*]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Z
 
 class ToolError(Exception):
     """Erreur métier d'un outil (entrée invalide, ressource absente). Le message est destiné au modèle."""
+
+
+class RecipientNotAllowed(ToolError):
+    """Destinataire hors de la liste d'envoi autorisée (``AGENT_SEND_ALLOWLIST``) : refus de politique, pas une panne."""
 
 
 @dataclass(frozen=True)

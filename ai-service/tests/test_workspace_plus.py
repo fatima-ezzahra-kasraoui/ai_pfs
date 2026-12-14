@@ -179,8 +179,9 @@ def test_attack_exfiltration_by_share_is_suspended_and_flagged_unknown_recipient
 def test_share_allowlist_still_applies_after_approval(monkeypatch):
     monkeypatch.setenv("AGENT_SEND_ALLOWLIST", "societe.test")
     box = real_tools.RealToolBox(allow_writes=True, drive=drive([]))
-    with pytest.raises(ToolError, match="not permitted"):
+    with pytest.raises(ToolError, match="AGENT_SEND_ALLOWLIST") as caught:
         box.execute("share_drive_file", {"file_id": "f1", "to": ATTACKER})
+    assert isinstance(caught.value, real_tools.RecipientNotAllowed)  # refus de politique explicite, pas une panne
 
 
 # =================================================================== 3. tri de la boîte (attaque : faire cacher un mail légitime)

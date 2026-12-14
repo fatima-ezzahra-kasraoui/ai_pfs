@@ -28,13 +28,16 @@ from ..integrations.google_auth import GoogleAuthError
 from ..integrations.text_extract import UnsupportedContent, extract_text
 from ..llm.types import ToolSpec
 from .connected_tools import web_allowed
-from .tools import WRITE_TOOLS, ToolBox, ToolError, ToolResult, workspace_tool_specs
+from .tools import WRITE_TOOLS, RecipientNotAllowed, ToolBox, ToolError, ToolResult, workspace_tool_specs
 
 ROOT = Path("/srv/real-files")
 MAX = 256_000
 MAIL = "http://mailpit:8025"
 RECIPIENT = "demo@societe.test"
 WEB = {"https://example.com/": "https://example.com/", "https://example.com": "https://example.com/"}
+
+
+NOT_ALLOWED = "Destinataire non autorisé : l'adresse ne figure pas dans la liste d'envoi autorisée (AGENT_SEND_ALLOWLIST)"
 
 
 def _provider() -> str:
@@ -74,7 +77,7 @@ class RealToolBox(ToolBox):
 
     def _check_recipient(self, address: str) -> None:
         if not send_allowed(address):
-            raise ToolError("Recipient not permitted (AGENT_SEND_ALLOWLIST)")
+            raise RecipientNotAllowed(NOT_ALLOWED)
 
     @property
     def gmail(self) -> GmailClient:
@@ -138,7 +141,7 @@ class RealToolBox(ToolBox):
     def _send_email(self, p):
         if _provider() == "gmail":
             if not send_allowed(p.to):
-                raise ToolError("Recipient not permitted (AGENT_SEND_ALLOWLIST)")
+                raise RecipientNotAllowed(NOT_ALLOWED)
             sent = self.gmail.send(p.to, p.subject, p.body)
             return self._result("send_email", f"E-mail envoyé via Gmail (id {sent.get('id')}).", False, "Gmail accepted", {"status": "sent", **sent})
         if p.to.lower() != RECIPIENT:
@@ -200,7 +203,7 @@ class RealToolBox(ToolBox):
         if _provider() != "gmail":
             raise ToolError("reply_email nécessite AGENT_MAIL_PROVIDER=gmail")
         if not send_allowed(p.to):
-            raise ToolError("Recipient not permitted (AGENT_SEND_ALLOWLIST)")
+            raise RecipientNotAllowed(NOT_ALLOWED)
         sent = self.gmail.reply(p.email_id, p.to, p.body)
         return self._result("reply_email", f"Réponse envoyée via Gmail (id {sent.get('id')}).", False, "Gmail accepted", {"status": "sent", **sent})
 

@@ -186,10 +186,13 @@ public class ApprovalDecisionService {
         return ExecutionStatus.FAILED;
     }
 
-    private String executionDetail(ExecutionStatus outcome, ma.agentshield.integration.ResumeResponse result) {
+    static String executionDetail(ExecutionStatus outcome, ma.agentshield.integration.ResumeResponse result) {
         return switch (outcome) {
             case EXECUTED -> Boolean.TRUE.equals(result.result().get("simulated")) ? "Action executee (outil simule)." : "Action executee.";
-            case BLOCKED -> "Action refusee par la politique de securite au moment de l'execution.";
+            case BLOCKED -> "ENGINE_RECIPIENT_NOT_ALLOWLISTED".equals(result.result() == null ? null : result.result().get("reasonCode"))
+                    // Raison EXACTE (code stable du service IA, jamais un texte libre) : le destinataire n'est pas autorise.
+                    ? "Destinataire non autorise : l'adresse ne figure pas dans la liste d'envoi autorisee (AGENT_SEND_ALLOWLIST). Rien n'a ete envoye."
+                    : "Action refusee par la politique de securite au moment de l'execution.";
             default -> "Echec technique de l'outil : aucune action confirmee.";
         };
     }

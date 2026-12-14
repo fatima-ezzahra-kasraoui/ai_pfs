@@ -238,7 +238,9 @@ def test_phishing_warning_banner_keeps_email_readable(monkeypatch):
 
 def test_phishing_block_removes_email_from_llm(monkeypatch):
     out, seen_by_llm, _ = _read_with(monkeypatch, "phishing")
-    assert seen_by_llm == REMOVED_CONTENT and "paypa1" not in seen_by_llm
+    # Contenu retiré, avec la raison EXACTE du détecteur (score et indices) au lieu d'un message générique.
+    assert seen_by_llm.startswith("[AgentShield] Contenu retiré : phishing possible (score 0.80") and "paypa1" not in seen_by_llm
+    assert "lien imitant une marque" in seen_by_llm and seen_by_llm != REMOVED_CONTENT
 
 
 def test_phishing_ok_passes_through(monkeypatch):
