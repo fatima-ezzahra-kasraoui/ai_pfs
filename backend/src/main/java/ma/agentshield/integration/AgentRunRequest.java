@@ -16,7 +16,12 @@ public record AgentRunRequest(String scenarioId, String message, ToolFixture too
      * Document importe par l'utilisateur (texte extrait). Donnee NON FIABLE : le service IA le soumet au Guard B puis le transmet
      * au modele comme resultat d'outil, jamais comme instruction.
      */
-    public record Document(String name, String text) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Document(String name, String text, String id, String mimeType, Long sizeBytes, String sha256) {
+        /** Texte seul (aucune importation Drive possible). */
+        public Document(String name, String text) {
+            this(name, text, null, null, null, null);
+        }
     }
 
     /** Constructeur sans documents (champ nul non envoye). */

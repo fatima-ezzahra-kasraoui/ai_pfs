@@ -136,4 +136,19 @@ class AiServiceClientTest {
                     .isInstanceOf(AiServiceException.class);
         }
     }
+
+    @Test
+    void resumeOfAnUploadSendsTheOriginalBytesInBase64AndOtherResumesDoNot() throws Exception {
+        try (FakeAiService fake = new FakeAiService()) {
+            fake.respond("/internal/approvals/a1/resume", 200, "{\"verdict\":{},\"result\":{\"status\":\"executed\",\"executed\":true}}");
+            fake.respond("/internal/approvals/a2/resume", 200, "{\"verdict\":{},\"result\":{\"status\":\"executed\",\"executed\":true}}");
+            byte[] pdf = "%PDF-1.4 test".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var client = clientFor(fake, 2000);
+            client.resumeApproval("a1", "upload_attachment_to_drive", java.util.Map.of("sha256", "x"), "corr-1", pdf);
+            client.resumeApproval("a2", "send_email", java.util.Map.of(), "corr-2");
+            assertThat(fake.requests.get(0).body())
+                    .contains("\"attachmentBase64\":\"" + java.util.Base64.getEncoder().encodeToString(pdf) + "\"");
+            assertThat(fake.requests.get(1).body()).doesNotContain("attachmentBase64");
+        }
+    }
 }

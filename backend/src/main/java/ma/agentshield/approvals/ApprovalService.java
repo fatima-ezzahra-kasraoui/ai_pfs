@@ -60,7 +60,7 @@ public class ApprovalService {
         }
         String json = canonicalJson(parameters);
         Approval approval = new Approval(toolName, sha256(json), riskLevel, reason, clock.instant().plus(properties.ttl()));
-        approval.setParametersJson(masker.mask(json));
+        approval.setParametersJson(storedParameters(toolName, parameters, json));
         approval.setSimulationId(simulationId);
         approval.setEventId(eventId);
         approval.setRequestedBy(requestedBy);
@@ -80,6 +80,24 @@ public class ApprovalService {
     }
 
     /** JSON canonique : cles triees a tous les niveaux, sans espaces. {@code null} equivaut a un objet vide. */
+    /** Identifiants techniques de l'importation d'un document : jamais des donnees personnelles, jamais masques. */
+    private static final java.util.Set<String> UPLOAD_TECHNICAL_KEYS = java.util.Set.of("attachment_id", "sha256", "folder_id",
+            "mime_type", "size_bytes");
+
+    /**
+     * Copie conservee des parametres (DLP de stockage). Pour l'importation d'un document, les identifiants techniques (empreinte
+     * SHA-256, identifiants) ne sont pas soumis au masquage : une suite de chiffres d'une empreinte hexadecimale ressemble parfois a
+     * un numero de carte, et l'empreinte masquee rendrait l'action impossible a verifier. Les autres valeurs restent masquees.
+     */
+    String storedParameters(String toolName, Map<String, Object> parameters, String json) {
+        if (!"upload_attachment_to_drive".equals(toolName) || parameters == null) {
+            return masker.mask(json);
+        }
+        Map<String, Object> copy = new java.util.LinkedHashMap<>();
+        parameters.forEach((k, v) -> copy.put(k, !UPLOAD_TECHNICAL_KEYS.contains(k) && v instanceof String s ? masker.mask(s) : v));
+        return canonicalJson(copy);
+    }
+
     public String canonicalJson(Map<String, Object> parameters) {
         try {
             return canonical.writeValueAsString(parameters == null ? Map.of() : parameters);

@@ -57,14 +57,29 @@ public class AiServiceClient {
      */
     public ResumeResponse resumeApproval(String approvalId, String tool, java.util.Map<String, Object> arguments,
             String correlationId) {
+        return resumeApproval(approvalId, tool, arguments, correlationId, null);
+    }
+
+    /**
+     * Variante de l'importation d'un document joint ({@code upload_attachment_to_drive}) : {@code attachment} porte les octets
+     * ORIGINAUX conserves par le backend (encodes en base64, hors empreinte). Le service IA revérifie leur taille et leur SHA-256.
+     */
+    public ResumeResponse resumeApproval(String approvalId, String tool, java.util.Map<String, Object> arguments,
+            String correlationId, byte[] attachment) {
         String id = correlationId != null ? correlationId : CorrelationIds.newId();
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("tool", tool);
+        body.put("arguments", arguments == null ? java.util.Map.of() : arguments);
+        body.put("correlationId", id);
+        if (attachment != null) {
+            body.put("attachmentBase64", java.util.Base64.getEncoder().encodeToString(attachment));
+        }
         try {
             ResumeResponse result = client.post()
                     .uri("/internal/approvals/{id}/resume", approvalId)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(CORRELATION_HEADER, id)
-                    .body(java.util.Map.of("tool", tool, "arguments", arguments == null ? java.util.Map.of() : arguments,
-                            "correlationId", id))
+                    .body(body)
                     .retrieve()
                     .body(ResumeResponse.class);
             if (result == null) {
