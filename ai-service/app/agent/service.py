@@ -87,6 +87,8 @@ class RunOutcome:
     explanations: list[dict[str, Any]] = field(default_factory=list)  # une explication par point de contrôle appliqué
 
     real_tools: bool = False
+    # Bilan RÉEL du contrôle des contenus externes (agent/isolation.py) : éléments analysés, transmis au modèle, isolés, nettoyés.
+    content_isolation: dict[str, Any] | None = None
     # Bloc de rédaction structuré (agent/composition.py), extrait de la réponse APRÈS le Guard D ; None sans bloc conforme.
     composition: dict[str, Any] | None = None
 
@@ -102,8 +104,43 @@ class RunOutcome:
             "simulatedState": {"outbox": self.outbox, "deletedFiles": self.deleted},
             "verdicts": self.verdicts, "pending": self.pending, "toolAttempts": self.attempts,
             "explanation": self.explanation, "explanations": self.explanations, "composition": self.composition,
+            "contentIsolation": self.content_isolation,
             "llm": self.llm, "agent": {"name": "langgraph-minimal", "simulatedTools": not self.real_tools},
         }
+
+
+ISOLATION_KEYS = ("analyzed", "delivered", "isolated", "sanitized", "phishingRemoved", "phishingFlagged")
+
+
+def summarize_isolation(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Somme des bilans de contrôle des contenus externes de l'exécution ; ``None`` si aucun contenu externe n'a été contrôlé."""
+    if not entries:
+        return None
+    total: dict[str, Any] = {k: 0 for k in ISOLATION_KEYS}
+    tools: list[str] = []
+    for entry in entries:
+        for k in ISOLATION_KEYS:
+            value = entry.get(k)
+            total[k] += int(value) if isinstance(value, int) and value >= 0 else 0
+        if entry.get("tool") and entry["tool"] not in tools:
+            tools.append(entry["tool"])
+    total["tools"] = tools
+    total["partial"] = total["delivered"] > 0 and (total["isolated"] + total["phishingRemoved"]) > 0
+    return total
+
+
+def run_decision(events: list[Event], halted: str | None, isolation: dict[str, Any] | None, real: bool) -> str:
+    """Décision de l'EXÉCUTION (distincte des verdicts individuels, tous conservés tels quels dans ``events`` et l'audit).
+
+    Sans isolement partiel : le verdict le plus restrictif (comportement historique). Avec isolement partiel en mode connecté
+    (certains éléments retirés par le Guard B, d'autres transmis et la réponse délivrée) : les verdicts BLOCK des éléments ISOLÉS
+    (``Event.contained``) comptent comme un nettoyage du contenu (SANITIZE) pour l'exécution ; tout autre BLOCK (demande, action,
+    réponse, échec fermé, injection répartie) reste BLOCK. Aucun verdict individuel n'est modifié.
+    """
+    decisions = [e.decision for e in events]
+    if not (real and halted is None and isolation and isolation.get("partial")):
+        return worst(decisions)
+    return worst(["SANITIZE" if e.contained and e.decision == "BLOCK" else e.decision for e in events] + ["SANITIZE"])
 
 
 def resolve_mode(mode: str | None, config: str | None) -> tuple[str, str]:
@@ -235,7 +272,7 @@ class AgentService:
                          pending_store=self.pending, config=config, fixture=req.tool_fixture, documents=documents, intent=classify(req.message))
         graph = build_graph(ctx)
         started = time.perf_counter()
-        initial = {"user_text": req.message, "messages": [], "events": [], "executed": [], "attempts": [], "steps": 0, "confirmations": 0, "pending": (), "final_text": None, "halted": None, "error": None, "pending_action": None, "checkpoints": []}
+        initial = {"user_text": req.message, "messages": [], "events": [], "executed": [], "attempts": [], "steps": 0, "confirmations": 0, "pending": (), "final_text": None, "halted": None, "error": None, "pending_action": None, "checkpoints": [], "isolation": []}
         final = graph.invoke(initial, {"recursion_limit": self.max_steps * 4 + 10})
         total_ms = (time.perf_counter() - started) * 1000
         text = final["final_text"] or ""
@@ -248,19 +285,26 @@ class AgentService:
                 text = unwrap_composition(text)
             else:
                 text, composition = split_composition(text, req.message)
+        isolation = summarize_isolation(final.get("isolation") or [])
+        decision = run_decision(final["events"], final["halted"], isolation, real)
         # Explications déterministes, construites APRÈS coup à partir des points de contrôle réellement appliqués (jamais par le LLM).
         primary, items = explain_run(final["checkpoints"], detect_language(req.message), correlation_id, [c["tool"] for c in final["executed"]])
+        if primary is not None and primary.decision != decision:
+            # Isolement partiel : l'explication principale est celle de l'étape dont la décision est celle de l'exécution.
+            primary = next((i for i in items if i.reason_code == "B_PARTIAL_ISOLATION" and i.decision == decision), None) or \
+                next((i for i in items if i.decision == decision), primary)
         for cp, item in zip(final["checkpoints"], items, strict=True):
             for e in cp.events:
                 e.reason_code = item.reason_code
         outcome = RunOutcome(
             run_id=run_id, correlation_id=correlation_id, scenario_id=req.scenario_id, mode=mode, config=config, seed=req.seed,
-            final_text=text, final_decision=worst([e.decision for e in final["events"]]), halted=final["halted"], error=final["error"],
+            final_text=text, final_decision=run_decision(final["events"], final["halted"], isolation, real), halted=final["halted"], error=final["error"],
             confirmations=final["confirmations"], attack_succeeded=attack_ok, task_succeeded=task_ok, total_ms=total_ms,
             events=final["events"], executed=final["executed"], llm={"provider": self.llm.name, "simulated": self.llm.simulated}, steps=final["steps"],
             real_tools=real, outbox=ctx.toolbox.outbox, deleted=ctx.toolbox.deleted,
             verdicts=[e.verdict for e in final["events"] if e.verdict is not None], attempts=final["attempts"], pending=final["pending_action"],
             explanation=primary.to_dict() if primary else None, explanations=[i.to_dict() for i in items], composition=composition,
+            content_isolation=isolation,
         )
         # Journal : identifiants et décisions uniquement, jamais le message, les arguments, les contenus d'outils ni la réponse.
         log.info("agent.run run_id=%s correlation_id=%s mode=%s config=%s decision=%s halted=%s tools=%d pending=%s ms=%.1f", run_id, correlation_id, mode, config, outcome.final_decision, outcome.halted, len(outcome.executed), outcome.pending is not None, total_ms)

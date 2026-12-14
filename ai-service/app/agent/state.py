@@ -22,6 +22,9 @@ class Event:
     verdict: dict[str, Any] | None = None
     confirmation: str | None = None  # approved | denied | pending (décision CONFIRM uniquement)
     reason_code: str | None = None  # code de raison stable de l'explication de l'étape (core/explain.py), renseigné en fin d'exécution
+    # Verdict BLOCK appliqué à UN élément d'une liste (e-mail, fichier, événement) qui a été ISOLÉ : la décision individuelle reste
+    # BLOCK (audit), mais l'exécution a pu se poursuivre avec les autres éléments (voir agent/isolation.py et service.run_decision).
+    contained: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"stage": self.stage, "module": self.module, "decision": self.decision, "score": self.score, "reason": self.reason, "latencyMs": round(self.latency_ms, 4)}
@@ -31,6 +34,8 @@ class Event:
             d["confirmation"] = self.confirmation
         if self.reason_code is not None:
             d["reasonCode"] = self.reason_code
+        if self.contained:
+            d["contained"] = True
         return d
 
 
@@ -48,3 +53,5 @@ class AgentState(TypedDict):
     pending_action: dict[str, Any] | None  # action suspendue en attente de confirmation (AS-S2-017)
     error: str | None
     checkpoints: Annotated[list[Any], operator.add]  # points de contrôle réellement appliqués (core/explain.Checkpoint)
+    # Bilans du contrôle par élément (agent/isolation.py) : un par contenu externe contrôlé (liste ou lecture unitaire)
+    isolation: Annotated[list[dict[str, Any]], operator.add]

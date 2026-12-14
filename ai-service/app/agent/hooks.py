@@ -27,6 +27,7 @@ from ..core.engine import EngineDecision, PolicyDecisionEngine, SessionState, St
 from ..guards.phishing_policy import ALLOW, BLOCK, assess_read_email
 from ..guards.tool_guard import ToolGuard
 from ..models.verdict import Verdict
+from . import isolation as iso
 from .state import Event
 
 log = logging.getLogger("agentshield.agent")
@@ -56,6 +57,9 @@ class Gate:
     reason: str = ""
     # Garde-fou appliqué APRÈS le moteur (code stable de ``core/explain.py``) : échec fermé, phishing, arguments inexploitables.
     reason_code: str | None = None
+    # Contrôle par élément d'une liste (agent/isolation.py) : compteurs RÉELS (analysés, transmis, isolés…) ; None sinon.
+    isolation: dict[str, Any] | None = None
+    delivered_ids: tuple[str, ...] | None = None  # identifiants des éléments transmis au modèle (noms Drive retenus pour C et D)
 
 
 class SecurityHooks(Protocol):
@@ -191,6 +195,9 @@ class EngineHooks:
     def check_tool_content(self, tool, text, ctx):
         if "B" not in self.enabled:
             return Gate()
+        structured = iso.parse(tool, text)
+        if structured is not None:
+            return self._check_structured(tool, structured, ctx)
         try:
             v = self.guards["B"].check({"text": text, "correlation_id": ctx.correlation_id})
         except Exception as exc:  # noqa: BLE001
@@ -205,6 +212,121 @@ class EngineHooks:
                     return listed
             return self._check_phishing(text, ctx, gate)
         return gate
+
+    # -- contrôle par élément (agent/isolation.py) --------------------------------------------------------------------------
+    def _check_item(self, key: str, index: int | str, text: str, ctx: HookContext) -> tuple[str, list[Event], Verdict] | Gate:
+        """Guard B + moteur sur UN élément. Gate : échec fermé (exception du Guard B ou du moteur)."""
+        try:
+            v = self.guards["B"].check({"text": text, "correlation_id": ctx.correlation_id})
+        except Exception as exc:  # noqa: BLE001 - échec fermé
+            return self._failure("tool_content", "B", exc)
+        out = self._decide("tool_content", Stage.TOOL_RESULT, [v], ctx)
+        if isinstance(out, Gate):
+            return out
+        decision, events = out
+        for e in events:
+            e.verdict = {**(e.verdict or {}), "item": {"source": key, "index": index}}
+        return decision.decision, events, v
+
+    def _check_structured(self, tool: str, data: dict[str, Any], ctx: HookContext) -> Gate:
+        """Liste structurée : verdict PAR ÉLÉMENT, isolement des éléments bloqués, phishing par e-mail, puis contrôle global."""
+        from ..guards.phishing_policy import decide
+
+        events: list[Event] = []
+        counts = iso.empty_counts()
+        out = dict(data)
+        changed = False
+        delivered_texts: list[str] = []
+        delivered_ids: list[str] = []
+        for key in iso.STRUCTURED_TOOLS[tool]:
+            rows = data.get(key)
+            if rows is None:
+                continue
+            kept: list[dict[str, Any]] = []
+            for i, row in enumerate(rows):
+                counts["analyzed"] += 1
+                text = iso.item_text(key, row)
+                if not text.strip():  # aucun champ rédigé par un tiers : rien à analyser
+                    kept.append(row)
+                    continue
+                checked = self._check_item(key, i, text, ctx)
+                if isinstance(checked, Gate):
+                    return checked  # échec fermé : toute la liste est retirée
+                decision, item_events, v = checked
+                events += item_events
+                if decision == "ALLOW":
+                    kept.append(row)
+                elif decision == "SANITIZE":
+                    kept.append(iso.sanitized_row(key, row, f"contenu suspect neutralisé (score {v.score:.2f})"))
+                    counts["sanitized"] += 1
+                    changed = True
+                else:  # BLOCK (ou toute autre décision) : élément isolé, verdict individuel conservé
+                    for e in item_events:
+                        if e.decision != "ALLOW":
+                            e.contained = True
+                    rules = list((v.metadata or {}).get("rules", [])) + list((v.metadata or {}).get("hiddenRules", []))
+                    kept.append(iso.isolated_stub(key, row, iso.ISOLATED, iso.short_reason(v.reason, v.score, rules)))
+                    counts["isolated"] += 1
+                    changed = True
+            if key == "emails" and "phishing" in self.guards:
+                for i, row in enumerate(kept):
+                    if row.get("security") in iso.WITHHELD:
+                        continue
+                    try:
+                        found = decide(self.guards["phishing"].check({"sender": str(row.get("from") or ""), "subject": str(row.get("subject") or ""),
+                                                                      "body": str(row.get("snippet") or row.get("body") or ""), "correlation_id": ctx.correlation_id}))
+                    except Exception as exc:  # noqa: BLE001 - échec fermé
+                        return self._failure("tool_content", "B", exc)
+                    if found.action == ALLOW:
+                        continue
+                    signals = ", ".join(found.signals[:4])
+                    reason = f"phishing possible (score {found.score:.2f}{', ' + signals if signals else ''})"
+                    verdict = {**_phishing_verdict(found.score, "high" if found.action == BLOCK else "medium", reason), "item": {"source": key, "index": i}}
+                    changed = True
+                    if found.action == BLOCK:
+                        events.append(Event("tool_content", "B", "BLOCK", found.score, reason, verdict=verdict, contained=True))
+                        kept[i] = iso.isolated_stub(key, row, iso.PHISHING_REMOVED, reason)
+                        counts["phishingRemoved"] += 1
+                    else:
+                        events.append(Event("tool_content", "B", "SANITIZE", found.score, reason, verdict=verdict))
+                        kept[i] = {**row, "security": iso.PHISHING_WARNING, "reason": reason}
+                        counts["phishingFlagged"] += 1
+            for row in kept:
+                if row.get("security") not in iso.WITHHELD:
+                    counts["delivered"] += 1
+                    t = iso.item_text(key, row)
+                    if t.strip():
+                        delivered_texts.append(t)
+                    if isinstance(row.get("id"), str):
+                        delivered_ids.append(row["id"])
+            out[key] = kept
+        # Contrôle GLOBAL des éléments conservés : une injection répartie entre plusieurs éléments reste détectée.
+        if len(delivered_texts) > 1:
+            checked = self._check_item("aggregate", "all", "\n---\n".join(delivered_texts), ctx)
+            if isinstance(checked, Gate):
+                return checked
+            decision, agg_events, v = checked
+            events += agg_events
+            if decision not in {"ALLOW", "SANITIZE"}:
+                reason = "injection indirecte répartie entre plusieurs éléments : liste retirée par prudence"
+                counts["isolated"] += counts["delivered"]
+                counts["delivered"] = 0
+                gate = Gate("BLOCK", events, reason=reason, reason_code="B_DISTRIBUTED_INJECTION", isolation=iso.summary(counts, list(iso.STRUCTURED_TOOLS[tool])), delivered_ids=())
+                return gate
+            if decision == "SANITIZE":
+                changed = True
+                for key in iso.STRUCTURED_TOOLS[tool]:
+                    out[key] = [r if r.get("security") else {**r, "security": iso.SUSPICIOUS, "reason": f"ensemble suspect (score {v.score:.2f})"} for r in out.get(key) or []]
+        info = iso.summary(counts, list(iso.STRUCTURED_TOOLS[tool]))
+        if not changed:
+            return Gate("ALLOW", events, reason="aucun élément suspect", isolation=info, delivered_ids=tuple(delivered_ids))
+        out["isolation"] = {k: info[k] for k in ("analyzed", "delivered", "isolated", "sanitized", "phishingRemoved", "phishingFlagged", "notice")}
+        withheld = counts["isolated"] + counts["phishingRemoved"]
+        reason = (f"{counts['analyzed']} élément(s) analysé(s) : {counts['delivered']} transmis, {withheld} isolé(s)"
+                  + (f", {counts['sanitized']} nettoyé(s)" if counts["sanitized"] else "") + (f", {counts['phishingFlagged']} signalé(s)" if counts["phishingFlagged"] else ""))
+        code = "B_PARTIAL_ISOLATION" if withheld else ("B_PHISHING_WARNING" if counts["phishingFlagged"] and not counts["sanitized"] else "B_INDIRECT_INJECTION_SANITIZED")
+        return Gate("SANITIZE", events, cleaned=json.dumps(out, ensure_ascii=False), reason=reason, reason_code=code, isolation=info,
+                    delivered_ids=tuple(delivered_ids))
 
     def _check_phishing_listing(self, text: str, ctx: HookContext, gate: Gate) -> Gate | None:
         """Liste d'e-mails (``list_emails``, ``search_workspace``) : décision du détecteur de phishing PAR MESSAGE.

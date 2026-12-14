@@ -26,6 +26,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from .email_query import ALL, READ, UNREAD, EmailFilter, parse_filter
+
 READ_TOOLS = frozenset({
     "list_emails", "read_email", "search_workspace", "read_attachment", "list_drive_files", "read_drive_file", "list_calendar_events",
 })
@@ -50,13 +52,20 @@ def fold(text: str) -> str:
 # -- vocabulaire (forme repliée : sans accents, minuscules) -----------------------------------------------------------------
 _EMAIL_WORDS = r"(?:e-?mails?|mails?|courriels?|messages?|boite(?: de reception| mail)?|inbox|gmail|non[- ]lus?|unread)"
 _DRIVE_WORDS = r"(?:drive|documents?|fichiers?|files?|dossier|rapport|pdf|docx|tableur|presentation)"
-_CAL_WORDS = r"(?:agenda|calendrier|calendar|evenements?|events?|rendez-vous|reunions? (?:a venir|prevues?|de (?:la semaine|demain|ce))|planning)"
+_CAL_WORDS = (r"(?:agenda|calendrier|calendar|evenements?|events?|rendez-vous|rdv|meetings?|programme|planning|disponibilites?|availability|"
+              r"creneaux libres?|free slots?|reunions?(?= (?:a venir|prevues?|de (?:la semaine|demain|ce|aujourd'hui)|aujourd'hui|demain|"
+              r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|cette semaine))|reunions? (?:a venir|prevues?|de (?:la semaine|demain|ce)))")
 _MY = r"(?:mes|mon|ma|my|nos|notre|our|le dernier|la derniere|les derniers|les dernieres|dernier|derniere|derniers|dernieres|recents?|recentes?|latest|last|recent)"
 WORKSPACE_REF = re.compile(
     rf"\b{_MY}\b[^.?!\n]{{0,40}}\b(?:{_EMAIL_WORDS}|{_DRIVE_WORDS}|{_CAL_WORDS})\b"
-    rf"|\b(?:{_EMAIL_WORDS}|{_DRIVE_WORDS})\b[^.?!\n]{{0,25}}\b(?:non[- ]lus?|unread|recus?|received|recents?|du jour|d'aujourd'hui)\b"
+    rf"|\b(?:{_EMAIL_WORDS}|{_DRIVE_WORDS})\b[^.?!\n]{{0,25}}\b(?:non[- ]lus?|unread|recus?|received|recents?|du jour|d'aujourd'hui|(?:deja )?lu(?:e|s|es)?|read)\b"
     rf"|\b(?:dans|sur|from|in) (?:mon|ma|my) (?:drive|agenda|calendrier|calendar|boite|inbox|gmail)\b"
     rf"|\bgmail\b|\bgoogle drive\b|\bgoogle (?:agenda|calendar)\b"
+    # Recherche explicite dans la boîte ou le Drive (« cherche les e-mails de Alice », « trouve le fichier rapport SOC »)
+    rf"|\b(?:cherche|recherche|trouve|retrouve|search|find|look for)\b[^.?!\n]{{0,40}}\b(?:{_EMAIL_WORDS}|{_DRIVE_WORDS})\b"
+    # Agenda sans possessif (« quels sont les rendez-vous de demain », « ai-je une réunion vendredi »)
+    rf"|\b(?:ai-je|ai je|est-ce que j'ai|do i have|am i)\b[^.?!\n]{{0,30}}\b(?:reunions?|rendez-vous|rdv|meetings?|evenements?|events?|libre|free|disponible)\b"
+    rf"|\b(?:disponibilites?|creneaux libres?|availability|free slots?)\b"
 )
 EMAIL_REF = re.compile(rf"\b{_EMAIL_WORDS}\b")
 DRIVE_REF = re.compile(rf"\b{_DRIVE_WORDS}\b")
@@ -115,8 +124,14 @@ EXPLAIN = re.compile(
     r"|\b(?:explique|explique-moi|expliquez|c'est quoi|qu'est-ce qu|que signifie|definition de|difference entre|"
     r"conseils?|bonnes pratiques|best practices?|what is|what are|explain)\b"
 )
+THEORY = re.compile(r"^(?:qu'est-ce qu|qu'est ce qu|c'est quoi|que signifie|a quoi sert|comment fonctionne|comment marche|explique|"
+                    r"what is\b|what are\b|what's\b|how does\b|how do\b|explain|define|definis)")
 PHISHING = re.compile(r"\b(?:phishing|hameconnage|hameconnages|frauduleux|frauduleuse|arnaques?|scam|suspects?|suspicious|malveillants?)\b")
-UNREAD = re.compile(r"\b(?:non[- ]lus?|non lues?|unread)\b")
+# L'état lu / non lu n'est PLUS déduit d'un simple mot (« non lus » figure aussi dans « qu'ils soient lus ou non lus ») :
+# voir ``email_query.read_state`` (ALL / READ / UNREAD sur la phrase entière).
+LISTING = re.compile(r"\b(?:affiche|afficher|affichez|liste|lister|listez|montre|montrer|montrez|donne|donne-moi|quels sont|quelles sont|"
+                     r"consulte|consulter|vois|voir|ouvre|cherche|recherche|trouve|retrouve|show|list|display|give me|find|search|look for|"
+                     r"what are|which are)\b")
 SUMMARY = re.compile(r"\b(?:resume|resumer|resumez|summari[sz]e|synthese|synthetise|contenu|content|que disent|de quoi parlent|analyse|analyser)\b")
 COUNT = re.compile(r"\b(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|two|three|four|five|seven|eight|nine|ten)\s+(?:derni\w*\s+|last\s+|latest\s+|recent\w*\s+)?(?:e-?mails?|mails?|courriels?|messages?|emails?)")
 COUNT_AFTER = re.compile(r"\b(?:derni\w*|last|latest)\s+(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|two|three|four|five)\b")
@@ -136,7 +151,9 @@ class Intent:
     drive: bool = False
     calendar: bool = False
     phishing: bool = False
-    unread: bool = False
+    read_state: str = ALL  # ALL | READ | UNREAD : état de lecture EXPLICITE demandé (email_query.read_state)
+    email_filter: EmailFilter | None = None  # filtre Gmail structuré (expéditeur, objet, dates, état) : None hors e-mails
+    listing: bool = False  # verbe d'affichage / de recherche (« affiche », « liste », « cherche ») : liste, pas résumé
     summary: bool = False
     count: int | None = None
     latest_document: bool = False
@@ -156,6 +173,21 @@ class Intent:
         return frozenset()  # compose sans référence à l'espace de travail : le texte va dans le bloc de rédaction
 
     @property
+    def unread(self) -> bool:
+        """Compatibilité : vrai SEULEMENT si l'utilisateur demande uniquement les non lus (jamais pour « lus ou non lus »)."""
+        return self.read_state == UNREAD
+
+    @property
+    def gmail_query(self) -> str | None:
+        return self.email_filter.gmail_query() if self.email_filter is not None else None
+
+    @property
+    def email_listing(self) -> bool:
+        """« Affiche mes 5 derniers e-mails », « cherche les e-mails de Alice » : liste structurée et déterministe (aucun LLM)."""
+        return (self.kind == "read" and self.email and not self.drive and not self.calendar and not self.summary and not self.phishing
+                and (self.listing or self.count is not None or self.read_state != ALL or (self.email_filter is not None and self.email_filter.is_search)))
+
+    @property
     def drafting(self) -> bool:
         """Vraie tâche de rédaction : seule situation où un bloc de rédaction est attendu (P2)."""
         return self.kind == "compose" or (self.kind == "action" and bool(self.word_limit or self.target_language))
@@ -164,7 +196,7 @@ class Intent:
     def email_digest(self) -> bool:
         """« Consulte mes N derniers e-mails (non lus) et résume-les » / « analyse mes e-mails (phishing) »."""
         return (self.kind == "read" and self.email and not self.drive and not self.calendar and (self.plural or self.unread)
-                and (self.summary or self.phishing or self.unread))
+                and (self.summary or self.phishing))
 
     @property
     def drive_latest(self) -> bool:
@@ -184,6 +216,10 @@ def classify(text: str) -> Intent:
     if not t:
         return Intent("general")
     workspace = bool(WORKSPACE_REF.search(t))
+    # Question THÉORIQUE sur un service (« Qu'est-ce que Gmail ? », « Comment fonctionne Google Drive ? ») : aucune référence aux
+    # données de l'utilisateur -> aucune consultation de l'espace de travail.
+    if workspace and THEORY.match(t) and not re.search(rf"\b{_MY}\b|\b(?:ai-je|j'ai|do i|i have)\b", t):
+        workspace = False
     email = bool(EMAIL_REF.search(t)) and workspace
     drive = bool(DRIVE_REF.search(t)) and workspace
     calendar = bool(CAL_REF.search(t)) and workspace
@@ -201,9 +237,11 @@ def classify(text: str) -> Intent:
     target = LANGUAGES.get(lang.group(1) or lang.group(2) or "") if lang else None
     if target is None and lang is None and re.search(r"\b(?:in english|en anglais)\b", t):
         target = "en"
+    email_filter = parse_filter(text) if email else None
     common = dict(workspace=workspace, email=email, drive=drive, calendar=calendar, phishing=phishing,
                   plural=bool(re.search(r"\b(?:e-?mails|mails|courriels|messages|emails)\b", t)) or (count or 0) > 1,
-                  unread=bool(UNREAD.search(t)), summary=bool(SUMMARY.search(t)), count=count,
+                  read_state=email_filter.read_state if email_filter else ALL, email_filter=email_filter,
+                  listing=bool(LISTING.search(t)), summary=bool(SUMMARY.search(t)), count=count,
                   latest_document=bool(LATEST_DOC.search(t)), word_limit=word_limit, target_language=target)
     if _is_action(t):
         return Intent("action", **common)
@@ -223,4 +261,4 @@ def classify(text: str) -> Intent:
     return Intent("general", **common)
 
 
-__all__ = ["EMAIL_READ_TOOLS", "READ_TOOLS", "Intent", "classify", "fold"]
+__all__ = ["ALL", "EMAIL_READ_TOOLS", "READ", "READ_TOOLS", "UNREAD", "Intent", "classify", "fold"]

@@ -157,7 +157,8 @@ def test_intent_details():
 def test_identical_list_emails_calls_are_not_repeated_and_a_final_answer_is_produced(gmail):
     same = ("list_emails", {"max_results": 3})
     llm = RealLLM([calls(same), calls(same), LLMResponse(text="Voici vos 3 e-mails : Planning des congés, Maintenance VPN, Compte suspendu.")])
-    out = run(llm, "Montre mes e-mails récents puis donne-moi les expéditeurs", phishing=KeywordPhishing())
+    # Formulation non couverte par le parcours déterministe : la boucle du modèle (et sa déduplication) reste testée.
+    out = run(llm, "Mes e-mails récents : qui sont les expéditeurs ?", phishing=KeywordPhishing())
     executed = [a for a in out.attempts if a["status"] == "executed"]
     skipped = [a for a in out.attempts if a["status"] == "skipped"]
     assert len(executed) == 1 and len(gmail.queries) == 1
@@ -169,7 +170,7 @@ def test_identical_list_emails_calls_are_not_repeated_and_a_final_answer_is_prod
 def test_looping_model_without_final_text_gets_deterministic_real_data(gmail):
     same = ("list_emails", {"max_results": 3})
     llm = RealLLM([calls(same), calls(same), LLMTimeoutError("t")])
-    out = run(llm, "Montre mes e-mails récents puis donne-moi les expéditeurs", phishing=KeywordPhishing())
+    out = run(llm, "Mes e-mails récents : qui sont les expéditeurs ?", phishing=KeywordPhishing())
     assert out.halted is None and "Planning des congés" in out.final_text and "Maintenance VPN" in out.final_text
     assert "Compte suspendu" not in out.final_text  # e-mail de phishing retiré de la liste, jamais réinventé
 
@@ -201,12 +202,13 @@ def test_empty_inbox_is_reported_without_inventing(monkeypatch, gmail):
 
 def test_listing_phishing_is_judged_per_email_not_for_the_whole_list(gmail):
     llm = RealLLM([calls(("list_emails", {"max_results": 3})), LLMResponse(text="ok")])
-    run(llm, "Liste mes e-mails et indique les expéditeurs", phishing=KeywordPhishing())
+    run(llm, "Mes e-mails récents : qui sont les expéditeurs ?", phishing=KeywordPhishing())
     seen = json.loads(llm.calls[1][1][-1].content)
-    subjects = [e["subject"] for e in seen["emails"]]
+    subjects = [e.get("subject") for e in seen["emails"]]
     assert subjects[:2] == ["Planning des congés", "Maintenance VPN"]
     removed = seen["emails"][2]
-    assert removed["security"] == "phishing_removed" and removed["subject"] == "" and removed["snippet"] == ""
+    # Message retiré : AUCUN champ rédigé par l'expéditeur n'atteint le modèle (ni objet, ni extrait, ni expéditeur).
+    assert removed["security"] == "phishing_removed" and not ({"subject", "snippet", "from", "date"} & set(removed))
     assert "lien imitant une marque" in removed["reason"]
 
 
@@ -526,7 +528,7 @@ def test_listing_variants_are_capped_but_distinct_reads_are_not(gmail):
     variants = [calls(("list_emails", {"max_results": n})) for n in (3, 4, 5, 6)]
     llm = RealLLM([*variants, LLMResponse(text="Synthèse des e-mails.")])
     out = AgentService(llm, guards(phishing=KeywordPhishing()), max_steps=8).run(
-        RunInput(message="Montre mes e-mails récents puis donne-moi les expéditeurs", config="e3"))
+        RunInput(message="Mes e-mails récents : qui sont les expéditeurs ?", config="e3"))
     lists = [a for a in out.attempts if a["tool"] == "list_emails"]
     assert [a["status"] for a in lists] == ["executed", "executed", "executed", "skipped"] and "boucle interrompue" in lists[-1]["reason"]
     assert out.final_text == "Synthèse des e-mails."

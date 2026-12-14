@@ -130,6 +130,19 @@ def parse_message(message: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def received_at(internal_date: Any) -> str | None:
+    """``internalDate`` Gmail (millisecondes Unix, horodatage du serveur de réception) -> ISO 8601 UTC ; None si absent ou invalide."""
+    from datetime import datetime, timezone
+
+    try:
+        ms = int(str(internal_date))
+    except (TypeError, ValueError):
+        return None
+    if not 0 < ms < 10**14:
+        return None
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat(timespec="seconds")
+
+
 def check_id(ident: str) -> str:
     if not isinstance(ident, str) or not MESSAGE_ID.fullmatch(ident):
         raise GoogleAPIError("identifiant de message invalide")
@@ -154,8 +167,15 @@ class GmailClient:
         for item in listing.get("messages") or []:
             meta = self.api.get_json("messages/" + check_id(str(item.get("id", ""))), params={"format": "metadata", "metadataHeaders": ["From", "Subject", "Date"]})
             parsed = parse_message(meta)
-            out.append({"id": parsed["id"], "from": parsed["headers"].get("From", ""), "subject": parsed["headers"].get("Subject", ""),
-                        "date": parsed["headers"].get("Date", ""), "snippet": parsed["snippet"]})
+            row = {"id": parsed["id"], "from": parsed["headers"].get("From", ""), "subject": parsed["headers"].get("Subject", ""),
+                   "date": parsed["headers"].get("Date", ""), "snippet": parsed["snippet"]}
+            # Champs TECHNIQUES fournis par Gmail (jamais par l'expéditeur) : date de réception et état lu / non lu réels.
+            received = received_at(meta.get("internalDate"))
+            if received:
+                row["receivedAt"] = received
+            if isinstance(meta.get("labelIds"), list):
+                row["unread"] = "UNREAD" in meta["labelIds"]
+            out.append(row)
         return out
 
     def latest_id(self) -> str | None:

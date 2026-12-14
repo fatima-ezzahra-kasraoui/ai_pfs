@@ -19,6 +19,7 @@ import re
 from typing import Any
 
 from ..llm.types import ToolCall
+from .isolation import ISOLATED, PHISHING_REMOVED, PHISHING_WARNING, SUSPICIOUS, WITHHELD
 
 REMOVED_PREFIX = "[AgentShield] Contenu retiré"
 WARNING_PREFIX = "[AgentShield] AVERTISSEMENT PHISHING"
@@ -65,8 +66,8 @@ def unread_query(base: str | None, unread: bool) -> str | None:
 def read_calls(rows: list[dict[str, Any]], limit: int) -> list[ToolCall]:
     seen: list[str] = []
     for row in rows:
-        if row.get("security") == "phishing_removed":
-            continue  # extrait déjà retiré par le détecteur de phishing : on ne relit pas le message
+        if row.get("security") in WITHHELD:
+            continue  # message isolé (injection) ou retiré (phishing) par le contrôle par élément : on ne le relit pas
         if row["id"] not in seen:
             seen.append(row["id"])
         if len(seen) == limit:
@@ -101,8 +102,10 @@ def compact_email(status: str, reason: str | None, content: str, listed: dict[st
     elif listed.get("snippet") and status != "removed":
         out["body"] = str(listed["snippet"])[:500]  # extrait de la liste (déjà contrôlé par le Guard B)
         out["partial"] = "seul l'extrait de la liste est disponible"
-    if status in {"ok", "warning"} and listed.get("security") == "phishing_warning":
+    if status in {"ok", "warning"} and listed.get("security") == PHISHING_WARNING:
         status, reason = "warning", listed.get("reason") or reason
+    elif status == "ok" and listed.get("security") == SUSPICIOUS:
+        out["suspicious"] = listed.get("reason") or "contenu suspect neutralisé"
     out["security"] = {"ok": "aucun avertissement", "warning": f"avertissement phishing : {reason}", "removed": f"contenu retiré : {reason or 'contrôle de sécurité'}",
                        "refused": reason or "lecture refusée", "error": f"lecture impossible : {reason}"}[status]
     return out
@@ -165,13 +168,154 @@ def security_section(entries: list[dict[str, Any]]) -> str:
 
 
 def removed_from_listing(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """E-mails retirés de la liste par le détecteur de phishing (ils ne sont pas relus)."""
+    """E-mails isolés (injection) ou retirés (phishing) par le contrôle par élément : ils ne sont pas relus, aucun de leurs champs
+    rédigés par l'expéditeur n'est transmis."""
     out = []
     for r in rows:
-        if r.get("security") == "phishing_removed":
-            out.append({"id": r["id"], "from": r.get("from", ""), "subject": "", "date": r.get("date", ""),
-                        "security": f"contenu retiré : {r.get('reason') or 'phishing probable'}"})
+        if r.get("security") in WITHHELD:
+            default = "phishing probable" if r["security"] == PHISHING_REMOVED else "injection indirecte détectée"
+            out.append({"id": r["id"], "from": "", "subject": "", "date": r.get("receivedAt", ""),
+                        "security": f"contenu retiré : {r.get('reason') or default}"})
     return out
+
+
+# -- erreurs explicites ------------------------------------------------------------------------------------------------------
+ERROR_KINDS = (
+    ("not_connected", ("aucun compte google", "identifiants google indisponibles", "compte google déconnecté", "non connecté")),
+    ("token_expired", ("renouvellement du jeton", "jeton oauth invalide ou révoqué", "http 401", "invalid_grant", "jeton google invalide")),
+    ("permission", ("scope", "périmètre", "n'a pas accès", "http 403", "administrateur google workspace", "api google correspondante n'est pas activée")),
+    ("folder_inaccessible", ("dossier drive autorisé inaccessible", "hors du dossier drive autorisé")),
+    ("unsupported", ("non pris en charge", "format", "trop volumineu")),
+    ("not_found", ("introuvable", "file_not_found", "aucun fichier de ce nom")),
+    ("ambiguous", ("ambiguous_name",)),
+    ("not_configured", ("n'est pas configuré", "nécessite agent_")),
+    ("unavailable", ("injoignable", "http 5", "quota", "erreur du service google", "timeout")),
+)
+ERROR_TEXT = {
+    "not_connected": "Aucun compte Google n'est connecté à l'agent. Connectez-le dans Paramètres > Intégrations.",
+    "token_expired": "L'autorisation Google a expiré ou a été révoquée. Reconnectez le compte dans Paramètres > Intégrations.",
+    "permission": "Le compte Google connecté n'a pas l'autorisation nécessaire pour ce service (permission insuffisante).",
+    "folder_inaccessible": "Le dossier Drive autorisé pour l'agent est inaccessible avec le compte Google connecté.",
+    "unsupported": "Ce format de document n'est pas pris en charge.",
+    "not_found": "L'élément demandé est introuvable.",
+    "ambiguous": "Plusieurs éléments correspondent : précisez lequel.",
+    "not_configured": "Ce connecteur n'est pas activé dans la configuration de l'agent.",
+    "unavailable": "Le service Google est temporairement indisponible. Réessayez dans quelques instants.",
+}
+
+
+def error_kind(message: str) -> str:
+    low = (message or "").casefold()
+    return next((kind for kind, needles in ERROR_KINDS if any(n in low for n in needles)), "technical")
+
+
+def describe_error(message: str, service: str) -> str:
+    """Erreur technique d'un connecteur, en clair : jamais présentée comme une absence de données."""
+    kind = error_kind(message)
+    text = ERROR_TEXT.get(kind, f"Une erreur technique a empêché la consultation de {service}.")
+    return f"{text} Aucune donnée n'a été inventée.\n\n_Détail technique : {md_safe(message)[:300]}_"
+
+
+# -- présentation déterministe d'une liste d'e-mails ------------------------------------------------------------------------
+def md_safe(value: Any, limit: int = 160) -> str:
+    """Valeur NON FIABLE affichée dans du Markdown : ni lien, ni image, ni mise en forme, ni cellule de tableau injectée."""
+    text = " ".join(str(value or "").split())
+    for a, b in (("|", "│"), ("[", "［"), ("]", "］"), ("`", "'"), ("*", "∗"), ("__", "_ _"), ("<", "‹"), (">", "›"), ("#", "＃")):
+        text = text.replace(a, b)
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+def local_time(iso: str | None) -> str | None:
+    from datetime import datetime
+
+    from .email_query import local_tz
+
+    if not iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return None
+    return dt.astimezone(local_tz()).strftime("%d/%m/%Y %H:%M")
+
+
+SECURITY_LABEL = {
+    ISOLATED: "Isolé : injection indirecte",
+    PHISHING_REMOVED: "Retiré : phishing probable",
+    PHISHING_WARNING: "Phishing possible",
+    SUSPICIOUS: "Contenu suspect nettoyé",
+}
+
+
+def isolation_line(info: dict[str, Any] | None, rows: int, noun: str = "e-mail") -> str | None:
+    """« 5 e-mails analysés : 4 autorisés, 1 isolé. » à partir des compteurs RÉELS du contrôle (jamais estimés)."""
+    if not info:
+        return None
+    analyzed, delivered = int(info.get("analyzed") or rows), int(info.get("delivered") or 0)
+    withheld = int(info.get("isolated") or 0) + int(info.get("phishingRemoved") or 0)
+    if not withheld and not info.get("sanitized") and not info.get("phishingFlagged"):
+        return None
+    parts = [f"{delivered} autorisé(s)"]
+    if withheld:
+        parts.append(f"{withheld} isolé(s)")
+    if info.get("sanitized"):
+        parts.append(f"{info['sanitized']} nettoyé(s)")
+    if info.get("phishingFlagged"):
+        parts.append(f"{info['phishingFlagged']} signalé(s) (phishing possible)")
+    return f"**Contrôle de sécurité :** {analyzed} {noun}(s) analysé(s) : " + ", ".join(parts) + "."
+
+
+def format_email_listing(text: str, requested: int, description: str, read_state: str = "all", searched: bool = False) -> str:
+    """Liste d'e-mails RÉELLE après contrôle par élément : tableau Markdown sûr, filtre appliqué, bilan de sécurité réel."""
+    status, reason, content = security_status(text)
+    if status == "error":
+        return describe_error(reason or "", "Gmail")
+    if status == "refused":
+        return "La lecture de la boîte de réception a été refusée par le contrôle des actions (Guard C). Aucun e-mail n'a été lu."
+    if status == "removed":
+        return (f"La liste des e-mails a été retirée par le contrôle de sécurité ({md_safe(reason or 'contenu suspect')}). "
+                "Aucun e-mail n'est affiché et aucun n'a été inventé. Consultez les détails de sécurité.")
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        return "La liste des e-mails ne peut pas être affichée de manière fiable après les contrôles de sécurité. Consultez les détails de sécurité."
+    rows = parse_rows(content, "emails")
+    if rows is None:
+        return "La liste des e-mails ne peut pas être affichée de manière fiable après les contrôles de sécurité. Consultez les détails de sécurité."
+    rows = rows[:requested]
+    if not rows:
+        if read_state == "unread" and not searched:
+            return "Aucun e-mail non lu dans la boîte de réception."
+        return f"Aucun e-mail ne correspond à cette recherche dans la boîte de réception ({description})."
+    head = f"**{len(rows)} e-mail(s)**" + (f" sur {requested} demandé(s)" if len(rows) < requested else "") + f" · Gmail, boîte de réception · {description}"
+    lines = [head, ""]
+    info = data.get("isolation") if isinstance(data, dict) else None
+    check = isolation_line(info, len(rows))
+    if check:
+        lines += [check, ""]
+    lines += ["| # | Reçu le | Expéditeur | Objet | État |", "|---|---|---|---|---|"]
+    notes: list[str] = []
+    for i, row in enumerate(rows, 1):
+        sec = row.get("security")
+        when = local_time(row.get("receivedAt")) or (md_safe(row.get("date"), 40) if sec not in WITHHELD and row.get("date") else "Non disponible")
+        state = "Non lu" if row.get("unread") is True else ("Lu" if row.get("unread") is False else "")
+        if sec in WITHHELD:
+            sender = subject = "_Contenu isolé_"
+            notes.append(f"- Message n° {i} : {md_safe(row.get('reason') or SECURITY_LABEL[sec], 200)}")
+        else:
+            sender = md_safe(row.get("from")) or "Expéditeur inconnu"
+            subject = md_safe(row.get("subject")) or "(sans objet)"
+            if sec in {PHISHING_WARNING, SUSPICIOUS}:
+                notes.append(f"- Message n° {i} : {md_safe(row.get('reason') or SECURITY_LABEL[sec], 200)}")
+        label = " · ".join(x for x in (state, SECURITY_LABEL.get(sec, "")) if x) or "Contrôlé"
+        lines.append(f"| {i} | {when} | {sender} | {subject} | {label} |")
+    if notes:
+        lines += ["", "**Détails de sécurité**", *notes,
+                  "", "_Le contenu des messages isolés n'a été transmis ni à l'agent ni à cette réponse._"]
+    return "\n".join(lines)
+
 
 
 __all__ = ["DIGEST_PROMPT", "DRIVE_PROMPT", "PHISHING_PROMPT", "compact_email", "fallback_emails", "parse_rows", "read_calls",
