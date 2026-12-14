@@ -246,3 +246,38 @@ def test_phishing_block_removes_email_from_llm(monkeypatch):
 def test_phishing_ok_passes_through(monkeypatch):
     _, seen_by_llm, _ = _read_with(monkeypatch, "ok")
     assert "AVERTISSEMENT" not in seen_by_llm and "Compte suspendu" in seen_by_llm
+
+
+# ------------------------------------------------------------------ approbations liées au compte Google (test 20)
+def test_action_prepared_with_account_a_is_never_executed_with_account_b(real_env, monkeypatch):
+    from app.integrations import google_auth
+
+    account = ["fp-account-a"]
+    monkeypatch.setattr(google_auth, "current_account_fingerprint", lambda: account[0])
+    svc = AgentService(RealLLM([LLMResponse(text='{"subject": "Réunion", "body": "Confirmé"}')]), guards())
+    out = svc.run(RunInput(message="Envoie un mail à bob@societe.test pour confirmer la réunion", config="e3"))
+    args = out.pending["arguments"]
+    account[0] = "fp-account-b"  # l'administrateur a connecté un autre compte entre-temps
+    with pytest.raises(ResumeConflict, match="compte Google"):
+        svc.resume("backend-approval-uuid", "send_email", args)
+    assert real_env.sent == [] and len(svc.pending) == 0  # consommée : jamais exécutée plus tard non plus
+    account[0] = "fp-account-a"
+    with pytest.raises(ResumeConflict):
+        svc.resume("backend-approval-uuid", "send_email", args)
+    assert real_env.sent == []
+
+
+def test_action_is_refused_after_disconnect_and_runs_with_the_same_account(real_env, monkeypatch):
+    from app.integrations import google_auth
+
+    account = ["fp-account-a"]
+    monkeypatch.setattr(google_auth, "current_account_fingerprint", lambda: account[0])
+    svc = AgentService(RealLLM([LLMResponse(text='{"subject": "s", "body": "b"}'), LLMResponse(text='{"subject": "s", "body": "b"}')]), guards())
+    first = svc.run(RunInput(message="Envoie un mail à bob@societe.test pour confirmer la réunion", config="e3"))
+    account[0] = None  # déconnecté
+    with pytest.raises(ResumeConflict):
+        svc.resume(first.pending["actionId"], "send_email", first.pending["arguments"])
+    account[0] = "fp-account-a"
+    second = svc.run(RunInput(message="Envoie un mail à bob@societe.test pour confirmer la réunion", config="e3"))
+    res = svc.resume(second.pending["actionId"], "send_email", second.pending["arguments"])
+    assert res["result"]["executed"] and len(real_env.sent) == 1

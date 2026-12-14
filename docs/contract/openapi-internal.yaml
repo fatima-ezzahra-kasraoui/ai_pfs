@@ -202,8 +202,8 @@ paths:
     post:
       tags: [health]
       operationId: googleDisconnect
-      summary: "Déconnecte le compte connecté depuis l'interface (révocation Google au mieux, suppression du jeton chiffré)"
-      description: "Après déconnexion, `token.json` (s'il est monté) redevient la source des identifiants."
+      summary: "Déconnecte le compte Google de l'agent (révocation Google au mieux, suppression du jeton chiffré, marqueur de déconnexion)"
+      description: "Après une déconnexion explicite, aucun repli silencieux : ni `token.json` ni l'ancien jeton court ne sont réutilisés (même avec `GOOGLE_LAB_TOKEN_FALLBACK=true`) jusqu'à une nouvelle connexion depuis l'interface."
       requestBody:
         required: true
         content:
@@ -216,7 +216,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GoogleAccountResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { description: "Aucun compte connecté depuis l'interface.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "409": { description: "Aucun compte Google connecté.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /internal/integrations/google/drive-folder:
+    post:
+      tags: [health]
+      operationId: googleDriveFolder
+      summary: "Définit le dossier Drive autorisé (administrateur), après vérification de son accessibilité avec le compte connecté"
+      description: "Refusé (422) si l'identifiant n'est pas un dossier accessible (introuvable, autre compte, corbeille). La restriction n'est jamais levée par cette opération."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DriveFolderRequest" }
+      responses:
+        "200":
+          description: Dossier enregistré.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [driveFolder]
+                properties:
+                  driveFolder: { $ref: "#/components/schemas/DriveFolder" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /internal/agent/run:
@@ -600,6 +624,7 @@ components:
       properties:
         realTools: { type: boolean }
         account: { $ref: "#/components/schemas/GoogleAccount" }
+        driveFolder: { $ref: "#/components/schemas/DriveFolder" }
         items:
           type: array
           items:
@@ -619,10 +644,13 @@ components:
         restrictions: { type: object, additionalProperties: { type: [boolean, integer] } }
     GoogleAccount:
       type: object
-      description: "Compte Google utilisé par l'agent, sans aucun secret. `source` : `ui` (connecté depuis l'interface, prioritaire), `file` (token.json), `legacy`, `none`."
+      description: "Compte Google utilisé par l'agent, sans aucun secret. `source` : `ui` (connecté depuis l'interface, prioritaire), `file` (token.json, mode laboratoire), `legacy` (mode laboratoire), `disconnected` (déconnexion explicite : aucun repli), `none`."
       required: [source, connectable]
       properties:
-        source: { enum: [ui, file, legacy, none] }
+        source: { enum: [ui, file, legacy, disconnected, none] }
+        disconnectedAt: { type: [string, "null"] }
+        disconnectedBy: { type: [string, "null"] }
+        labFallback: { type: boolean }
         email: { type: [string, "null"] }
         connectedAt: { type: [string, "null"] }
         connectedBy: { type: [string, "null"] }
@@ -651,6 +679,24 @@ components:
         state: { type: string, minLength: 16, maxLength: 200 }
         code: { type: [string, "null"], maxLength: 2048 }
         error: { type: [string, "null"], maxLength: 200 }
+    DriveFolder:
+      type: object
+      description: "Dossier Drive autorisé. `accessible` : null tant qu'il n'est pas vérifié (probe)."
+      required: [configured, source]
+      properties:
+        configured: { type: boolean }
+        source: { enum: [admin, env, none] }
+        folderId: { type: [string, "null"] }
+        name: { type: [string, "null"] }
+        accessible: { type: [boolean, "null"] }
+        reason: { type: [string, "null"] }
+    DriveFolderRequest:
+      type: object
+      required: [actor, folderId]
+      additionalProperties: false
+      properties:
+        actor: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9._@+-]+$" }
+        folderId: { type: string, minLength: 10, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }
     GoogleDisconnectRequest:
       type: object
       required: [actor]

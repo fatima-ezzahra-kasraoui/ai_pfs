@@ -1,4 +1,4 @@
-"""Connexion du compte Google depuis l'interface : PKCE + state, stockage chiffré, repli sur token.json, aucun secret renvoyé."""
+"""Connexion du compte Google depuis l'interface : PKCE + state, stockage chiffré, token.json seulement en mode laboratoire, aucun secret renvoyé."""
 from __future__ import annotations
 
 import base64
@@ -157,21 +157,61 @@ def test_missing_refresh_token_is_an_error(env):
         _connect(GoogleOAuth(transport=httpx.MockTransport(FakeGoogle(refresh=None))))
 
 
-def test_ui_account_has_priority_over_the_file_and_disconnect_falls_back(env):
+def test_ui_account_has_priority_and_disconnect_never_reactivates_the_lab_file(env, monkeypatch):
+    """Test 18 : une déconnexion explicite ne réactive pas silencieusement token.json, même en mode laboratoire."""
+    monkeypatch.setenv("GOOGLE_LAB_TOKEN_FALLBACK", "true")
     _write_file_token(env / "token.json")
     google = FakeGoogle()
     oauth = GoogleOAuth(transport=httpx.MockTransport(google))
-    assert oauth.status()["source"] == "file"
+    assert oauth.status()["source"] == "file"  # mode laboratoire explicitement configuré
     _connect(oauth)
     creds = google_auth.GoogleCredentials(transport=httpx.MockTransport(google))
     assert creds.access_token() == "ACCESS-first"  # jeton encore valide, enregistré avec le refresh token
     assert creds._load_info()["refresh_token"] == REFRESH
 
     account = oauth.disconnect("admin")
-    assert google.revoked == [REFRESH] and not TokenStore().exists() and account["source"] == "file"
+    assert google.revoked == [REFRESH] and not TokenStore().exists() and account["source"] == "disconnected"
+    assert account["disconnectedBy"] == "admin"
+    with pytest.raises(google_auth.GoogleAuthError, match="déconnecté"):
+        creds.access_token()  # même instance : le cache est invalidé, aucun repli
+    with pytest.raises(google_auth.GoogleAuthError, match="déconnecté"):
+        google_auth.GoogleCredentials(transport=httpx.MockTransport(google)).access_token()
+    assert all(r.get("refresh_token") != FILE_REFRESH for r in google.token_requests)
+    assert creds.account() is None
+
+    _connect(oauth)  # nouveau consentement explicite : le marqueur est retiré
+    assert not TokenStore().disconnected() and oauth.status()["source"] == "ui"
+    assert creds.access_token() == "ACCESS-first"
+
+
+def test_lab_file_is_ignored_unless_explicitly_enabled(env, monkeypatch):
+    monkeypatch.delenv("GOOGLE_LAB_TOKEN_FALLBACK", raising=False)
+    _write_file_token(env / "token.json")
+    google = FakeGoogle()
+    assert GoogleOAuth(transport=httpx.MockTransport(google)).status()["source"] == "none"
+    with pytest.raises(google_auth.GoogleAuthError, match="aucun compte"):
+        google_auth.GoogleCredentials(transport=httpx.MockTransport(google)).access_token()
+    assert google.token_requests == []
+    with pytest.raises(OAuthError):  # rien à déconnecter
+        GoogleOAuth(transport=httpx.MockTransport(google)).disconnect("admin")
+
+
+def test_account_switch_is_picked_up_without_restart(env):
+    """Test 19 : changement de compte sans redémarrage ; l'empreinte suit le compte, jamais de secret."""
+    google = FakeGoogle()
+    oauth = GoogleOAuth(transport=httpx.MockTransport(google))
+    _connect(oauth)
     creds = google_auth.GoogleCredentials(transport=httpx.MockTransport(google))
+    first = creds.account()
+    assert first["source"] == "ui" and first["email"] == "agent.test@exemple.test" and REFRESH not in json.dumps(first)
     creds.access_token()
-    assert google.token_requests[-1]["refresh_token"] == FILE_REFRESH
+    # autre compte enregistré (par un autre processus par exemple) : le cache de cette instance est relu
+    store = TokenStore()
+    info = store.load() | {"account_email": "autre.compte@exemple.test", "refresh_token": "REFRESH-other", "token": "ACCESS-other"}
+    store.save(info)
+    second = creds.account()
+    assert second["fingerprint"] != first["fingerprint"] and second["email"] == "autre.compte@exemple.test"
+    assert creds.access_token() == "ACCESS-other"
 
 
 def test_unreadable_store_fails_closed_instead_of_using_another_account(env, monkeypatch):
@@ -213,7 +253,7 @@ def test_full_flow_through_the_api_never_returns_a_secret(client, monkeypatch):
     for raw in (json.dumps(body), r.text):
         assert REFRESH not in raw and "client-secret-value" not in raw and "ACCESS-first" not in raw
     r = client.post("/internal/integrations/google/disconnect", json={"actor": "admin"}, headers=H)
-    assert r.status_code == 200 and r.json()["account"]["source"] == "none"
+    assert r.status_code == 200 and r.json()["account"]["source"] == "disconnected"
     assert client.post("/internal/integrations/google/disconnect", json={"actor": "admin"}, headers=H).status_code == 409
 
 

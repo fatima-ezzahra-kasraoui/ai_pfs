@@ -308,3 +308,42 @@ def test_empty_agenda_versus_inaccessible_agenda(monkeypatch):
 def test_meeting_creation_request_goes_to_approval_not_to_a_draft():
     assert classify("Prépare une réunion lundi à 10 h.").kind == "action"
     assert classify("Prépare un compte rendu de réunion").kind == "compose"
+
+
+# ------------------------------------------------------------------ dossier Drive autorisé choisi par l'administrateur (API)
+def _api(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.core.config import Settings
+    from app.guards.content_guard import ContentGuard
+    from app.guards.input_guard import InputGuard
+    from app.guards.output_guard import OutputGuard
+    from app.main import create_app
+
+    return TestClient(create_app(Settings(service_key="k-test"), {"A": InputGuard(), "B": ContentGuard(), "D": OutputGuard()}, tmp_path))
+
+
+def test_admin_drive_folder_is_saved_only_when_accessible(tmp_path, monkeypatch):
+    from app.integrations import drive as drive_mod
+
+    store = tmp_path / "drive-folder.json"
+    monkeypatch.setenv("AGENT_DRIVE_FOLDER_STORE", str(store))
+    monkeypatch.setenv("AGENT_DRIVE_FOLDER_ID", "envFolder123456")
+    answers = {"goodFolder12345": {"accessible": True, "name": "Rapports SOC", "reason": None},
+               "oldAccount12345": {"accessible": False, "name": None, "reason": "dossier introuvable pour le compte Google connecté"}}
+    monkeypatch.setattr(drive_mod.DriveClient, "folder_status", lambda self: {"configured": True, "folderId": self.folder_id, **answers[self.folder_id]})
+    client, h = _api(tmp_path), {"X-AI-Service-Key": "k-test"}
+
+    r = client.post("/internal/integrations/google/drive-folder", json={"actor": "admin", "folderId": "oldAccount12345"}, headers=h)
+    assert r.status_code == 422 and "introuvable" in r.json()["detail"] and not store.exists()
+    assert drive_mod.configured_folder() == ("envFolder123456", "env")  # restriction inchangée, jamais levée
+
+    r = client.post("/internal/integrations/google/drive-folder", json={"actor": "admin", "folderId": "goodFolder12345"}, headers=h)
+    assert r.status_code == 200 and r.json()["driveFolder"]["source"] == "admin" and r.json()["driveFolder"]["name"] == "Rapports SOC"
+    assert drive_mod.configured_folder() == ("goodFolder12345", "admin")
+    state = client.get("/internal/integrations", headers=h).json()
+    assert state["driveFolder"]["folderId"] == "goodFolder12345" and state["restrictions"]["driveFolderRestricted"] is True
+
+    assert client.post("/internal/integrations/google/drive-folder", json={"actor": "admin", "folderId": ""}, headers=h).status_code == 422
+    assert client.post("/internal/integrations/google/drive-folder", json={"actor": "admin", "folderId": "a/b?q=1234567"}, headers=h).status_code == 422
+    assert client.post("/internal/integrations/google/drive-folder", json={"actor": "admin", "folderId": "goodFolder12345"}).status_code == 401

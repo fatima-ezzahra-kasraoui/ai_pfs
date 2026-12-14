@@ -142,6 +142,38 @@ class TokenStore:
     def delete(self) -> None:
         self.path.unlink(missing_ok=True)
 
+    # -- déconnexion explicite ------------------------------------------------------------------------------------
+    # Après « Déconnecter », un marqueur interdit tout repli silencieux vers token.json ou l'ancien jeton court :
+    # seul un nouveau consentement depuis l'interface (``finish``) le retire.
+    @property
+    def tombstone(self) -> Path:
+        return self.path.with_name(self.path.name + ".disconnected")
+
+    def disconnected(self) -> bool:
+        return self.tombstone.is_file()
+
+    def disconnected_info(self) -> dict:
+        try:
+            info = json.loads(self.tombstone.read_text(encoding="utf-8"))
+            return info if isinstance(info, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def mark_disconnected(self, actor: str) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".oauth-", suffix=".tmp")
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"disconnected_at": _now_iso(), "disconnected_by": actor[:120]}, f)
+            os.replace(tmp, self.tombstone)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+    def clear_disconnected(self) -> None:
+        self.tombstone.unlink(missing_ok=True)
+
 
 # -- configuration du client OAuth --------------------------------------------------------------------------------
 def client_config() -> tuple[str, str] | None:
@@ -288,18 +320,24 @@ class GoogleOAuth:
         }
         previous = self._safe_load()
         self.store.save(info)
+        self.store.clear_disconnected()
         google_auth.reset_shared_credentials()
         if previous and previous.get("refresh_token") and previous.get("refresh_token") != refresh:
             self._revoke(str(previous["refresh_token"]))  # ancien compte connecté depuis l'interface : accès retiré
         return self.status()
 
     def disconnect(self, actor: str) -> dict[str, Any]:
+        """Révoque et supprime le compte connecté, puis pose le marqueur de déconnexion : l'agent n'utilise plus AUCUN compte
+        Google (ni token.json, ni l'ancien jeton court, même en mode laboratoire) jusqu'à une nouvelle connexion explicite."""
         info = self._safe_load()
-        if info is None and not self.store.exists():
-            raise OAuthError("aucun compte connecté depuis l'interface", 409)
+        lab_active = google_auth.lab_fallback_enabled() and not self.store.disconnected() and (
+            google_auth.file_credentials_state()[0] != "missing" or Path(google_auth.LEGACY_TOKEN_FILE).is_file())
+        if info is None and not self.store.exists() and not lab_active:
+            raise OAuthError("aucun compte Google connecté", 409)
         if info and info.get("refresh_token"):
             self._revoke(str(info["refresh_token"]))
         self.store.delete()
+        self.store.mark_disconnected(actor)
         google_auth.reset_shared_credentials()
         return self.status()
 
@@ -332,7 +370,8 @@ class GoogleOAuth:
         """Compte utilisé par l'agent, sans aucun secret : source, adresse, date et auteur de la connexion."""
         ready, reason = self.readiness()
         account: dict[str, Any] = {"source": "none", "email": None, "connectedAt": None, "connectedBy": None,
-                                   "scopes": [], "connectable": ready, "reason": reason, "error": None}
+                                   "scopes": [], "connectable": ready, "reason": reason, "error": None,
+                                   "labFallback": google_auth.lab_fallback_enabled()}
         if self.store.exists():
             try:
                 info = self.store.load() or {}
@@ -342,6 +381,13 @@ class GoogleOAuth:
             account.update(source="ui", email=info.get("account_email"), connectedAt=info.get("connected_at"),
                            connectedBy=info.get("connected_by"), scopes=_short(info.get("scopes") or []))
             return account
+        if self.store.disconnected():
+            # déconnexion explicite : aucun repli, même si token.json est encore monté
+            gone = self.store.disconnected_info()
+            account.update(source="disconnected", disconnectedAt=gone.get("disconnected_at"), disconnectedBy=gone.get("disconnected_by"))
+            return account
+        if not google_auth.lab_fallback_enabled():
+            return account  # identifiants de laboratoire ignorés hors mode explicitement configuré
         file_state, scopes = google_auth.file_credentials_state()
         if file_state == "present":
             account.update(source="file", scopes=scopes)

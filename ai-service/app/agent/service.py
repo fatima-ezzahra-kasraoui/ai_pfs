@@ -16,7 +16,7 @@ from ..guards.tool_guard import ToolGuard
 from ..llm.client import LLMClient
 from ..llm.types import ToolCall
 from ..models.verdict import Verdict
-from .approvals import PendingStore, ResumeConflict
+from .approvals import PendingStore, ResumeConflict, active_account, check_account
 from .composition import DRAFT_INSTRUCTION, split_composition, unwrap_composition
 from .graph import CONNECTED_SYSTEM_PROMPT, SYSTEM_PROMPT, RunContext, build_graph, execute_tool
 from .hooks import EngineHooks, PassthroughHooks, SecurityHooks, public_verdict
@@ -372,7 +372,8 @@ class AgentService:
 
             engine = gate.engine
             action_id = f"{run_id}-1"
-            self.pending.add(action_id, tool, final_args, config="e3", real=real, user_request=request, correlation_id=correlation)
+            self.pending.add(action_id, tool, final_args, config="e3", real=real, user_request=request, correlation_id=correlation,
+                             account=active_account(real))
             out["pending"] = {
                 "actionId": action_id, "kind": "tool_call", "tool": tool, "arguments": final_args,
                 "riskLevel": engine.verdict.risk_level if engine else "high",
@@ -411,6 +412,11 @@ class AgentService:
         CONFIRM vaut approbation) -> outil -> Guard B sur le contenu. Renvoie ``{"verdict": <verdict ENGINE>, "result": {...}}``.
         """
         entry = self.pending.claim(approval_id, tool, arguments)
+        try:
+            check_account(entry)  # préparée avec le compte A : jamais exécutée avec le compte B
+        except ResumeConflict:
+            log.warning("agent.resume action_id=%s tool=%s status=refused reason=google_account_changed", entry.action_id, tool)
+            raise
         correlation = correlation_id or entry.correlation_id
         hooks = self._hooks(entry.config)
         if entry.real:

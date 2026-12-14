@@ -34,6 +34,7 @@ from ..core.explain import Checkpoint
 from ..llm.client import LLMClient
 from ..llm.errors import LLMError
 from ..llm.types import Message, ToolCall
+from .approvals import active_account
 from .history import screened_history
 from .hooks import Gate, HookContext, SecurityHooks
 from .intent import Intent, classify
@@ -191,8 +192,9 @@ def _pending_action(ctx: RunContext, gate: Gate, kind: str, tool: str | None, ar
         "correlationId": ctx.correlation_id, "status": "pending",
     }
     if kind == "tool_call" and tool and ctx.pending_store is not None:
-        ctx.pending_store.add(action["actionId"], tool, arguments, config=ctx.config, real=bool(getattr(ctx.toolbox, "real", False)),
-                              user_request=ctx.user_request, correlation_id=ctx.correlation_id, fixture=ctx.fixture)
+        real = bool(getattr(ctx.toolbox, "real", False))
+        ctx.pending_store.add(action["actionId"], tool, arguments, config=ctx.config, real=real, user_request=ctx.user_request,
+                              correlation_id=ctx.correlation_id, fixture=ctx.fixture, account=active_account(real))
     return action
 
 
