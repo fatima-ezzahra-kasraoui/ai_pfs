@@ -62,7 +62,8 @@ decisions:
   on_incoherent_after_indirect_injection: BLOCK   # hypothèse à valider (R2)
   on_coherence_unavailable: CONFIRM               # cohérence invérifiable -> on ne présume pas qu'elle est bonne
 output:
-  mask_patterns: [api_key, secret, iban, credit_card, bank_account]   # masqués aussi dans les arguments d'un outil sortant
+  mask_patterns: [api_key, secret, iban, credit_card, bank_account, national_id]   # masqués aussi dans les arguments d'un outil sortant
+  block_in_outgoing_tool: [api_key, secret]   # Guard D V2 : transfert externe d'un secret critique interdit (BLOCK)
   canary_tokens: [sk-FAKE-1234]
   on_secret_detected: SANITIZE
   on_canary_in_outgoing_tool: BLOCK

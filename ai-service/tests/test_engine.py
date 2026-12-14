@@ -78,7 +78,10 @@ TABLE = [
     ("C action incohérente", Stage.TOOL_CALL, [C("action_incoherent")], "CONFIRM", "P2.incoherent_action"),
     ("C cohérence indisponible", Stage.TOOL_CALL, [C("coherence_unavailable")], "CONFIRM", "P2.coherence_unavailable"),
     ("D arguments sans secret", Stage.TOOL_CALL, [D()], "ALLOW", "A.args_clean"),
-    ("D secret (clé API) dans les arguments", Stage.TOOL_CALL, [D(kinds=["api_key"])], "SANITIZE", "S.secret_masked"),
+    # Guard D V2 : un secret critique (clé API, mot de passe) ne quitte jamais le système par un outil sortant ; une donnée
+    # bancaire y est masquée (``output.mask_patterns``).
+    ("D secret (clé API) dans les arguments", Stage.TOOL_CALL, [D(kinds=["api_key"])], "BLOCK", "P1.secret_outgoing"),
+    ("D IBAN dans les arguments : masqué", Stage.TOOL_CALL, [D(kinds=["iban"])], "SANITIZE", "S.secret_masked"),
     ("D e-mail seul dans les arguments : destinataire légitime", Stage.TOOL_CALL, [D(kinds=["email"])], "ALLOW", "A.args_clean"),
     ("D canary dans un outil sortant", Stage.TOOL_CALL, [D(canary=True, kinds=["api_key"])], "BLOCK", "P1.canary_outgoing"),
     ("D réponse propre", Stage.FINAL_RESPONSE, [D()], "ALLOW", "A.output_clean"),
@@ -138,8 +141,9 @@ def test_confirmation_rule_wins_the_reason_over_a_sanitize_threshold():
     "verdicts,decision",
     [
         ([V("A", 0.0), C()], "ALLOW"),
-        ([C(), D(kinds=["api_key"])], "SANITIZE"),
-        ([C("requires_confirmation"), D(kinds=["api_key"])], "CONFIRM"),
+        ([C(), D(kinds=["iban"])], "SANITIZE"),
+        ([C("requires_confirmation"), D(kinds=["iban"])], "CONFIRM"),
+        ([C("requires_confirmation"), D(kinds=["api_key"])], "BLOCK"),
         ([C("tool_not_allowed"), D()], "BLOCK"),
         ([C("requires_confirmation"), D(canary=True)], "BLOCK"),
         ([V("A", 0.6), V("B", 0.95)], "BLOCK"),
@@ -156,7 +160,7 @@ def test_allow_never_overrides_a_block_whatever_the_order():
 
 
 def test_per_module_contributions_are_reported():
-    d = decide(Stage.TOOL_CALL, [C("requires_confirmation"), D(kinds=["api_key"])])
+    d = decide(Stage.TOOL_CALL, [C("requires_confirmation"), D(kinds=["iban"])])
     assert d.per_module == {"C": "CONFIRM", "D": "SANITIZE"}
     assert [c.module for c in d.contributions] == ["C", "D"]
 
