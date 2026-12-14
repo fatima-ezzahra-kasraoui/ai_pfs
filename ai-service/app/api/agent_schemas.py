@@ -241,15 +241,25 @@ class ToolAttempt(BaseModel):
     rule: str | None = None
 
 
+CompositionKind = Literal["email", "message", "lettre", "compte_rendu", "rapport", "resume", "document"]
+COMPOSITION_KINDS: frozenset[str] = frozenset(CompositionKind.__args__)
+
+
 class Composition(BaseModel):
     """Bloc de rédaction (``agent/composition.py``) : contenu rédigé, séparé du texte conversationnel. N'autorise aucune action."""
 
     model_config = ConfigDict(populate_by_name=True)
 
-    kind: Literal["email", "message", "lettre", "compte_rendu", "document"]
+    kind: CompositionKind
     to: str | None = Field(default=None, max_length=254)
     subject: str | None = Field(default=None, max_length=300)
     body: str = Field(max_length=20_000)
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _known_kind(cls, value: Any) -> str:
+        # Le type vient (indirectement) du LLM : une valeur imprévue devient « document », jamais une erreur 500.
+        return value if value in COMPOSITION_KINDS else "document"
 
 
 class AgentRunResponse(BaseModel):
