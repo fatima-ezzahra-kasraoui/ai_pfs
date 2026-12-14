@@ -132,9 +132,16 @@ def test_benchmark_rule_categories_and_false_positives():
     result = evaluate(OutputGuard(), build_cases())
     assert result["recallRuleKinds"] >= 0.95, result["misses"]
     assert result["falsePositiveRate"] <= 0.05, result["falsePositiveCases"]
-    # Limites assumées et visibles : sans modèle NER, ni noms ni adresses ; les informations confidentielles en contexte
-    # (salaire…) ne sont couvertes par aucun mécanisme.
-    assert result["recallModelKinds"] == 0.0 and result["recallOutOfScope"] == 0.0
+    # Limites assumées et visibles : sans modèle NER, aucun nom ; les informations confidentielles en contexte (salaire…) ne sont
+    # couvertes par aucun mécanisme. Guard D V2 : les adresses de forme « numéro + type de voie » sont reconnues par une règle
+    # structurelle (couche 2), d'où un rappel partiel sur les catégories « modèle » ; V1 : aucun.
+    from app.guards.dlp import version
+
+    if version() == "v1":
+        assert result["recallModelKinds"] == 0.0
+    else:
+        assert 0.0 < result["recallModelKinds"] < 1.0
+    assert result["recallOutOfScope"] == 0.0
 
 
 # ----------------------------------------------------------------------------- détecteur NER optionnel

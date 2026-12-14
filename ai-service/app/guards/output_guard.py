@@ -117,7 +117,7 @@ _SECRET_NAME = (r"api[_ -]?key|apikey|secret(?:[_ -]?key)?|client[_ -]?secret|ac
 _KEY_VALUE = re.compile(r"(?i)\b(?:" + _SECRET_NAME + r")\s*[:=]\s*[\"']?([^\s\"',;]{6,})")
 # « le mot de passe est X » / « my password is X » : la valeur doit contenir un chiffre ou un symbole
 # (« le mot de passe est oublié » n'est pas un secret).
-_KEY_VERB = re.compile(r"(?i)\b(?:" + _SECRET_NAME + r")(?:\s+[^\s:=]+){0,3}?\s+(?:est|c['’]est|is|=)\s*:?\s*[\"'«]?\s*([^\s\"'»,;]{6,})")
+_KEY_VERB = re.compile(r"(?i)\b(?:" + _SECRET_NAME + r")(?:\s+[^\s:=]+){0,3}?\s+(?:est|c['’]est|is|=|howa|hiya)\s*:?\s*[\"'«]?\s*([^\s\"'»,;]{6,})")
 _HAS_DIGIT_OR_SYMBOL = re.compile(r"[\d\W_]")
 # « mot de passe provisoire : X » (1 ou 2 mots entre le nom et « : ») : même exigence que la forme verbale, et jamais une URL.
 _KEY_QUALIFIED = re.compile(r"(?i)\b(?:" + _SECRET_NAME + r")(?:\s+[^\s:=]{1,15}){1,2}?\s*[:=]\s*[\"']?([^\s\"',;]{6,})")
@@ -458,6 +458,12 @@ def _split_on_lines(text: str, f: Finding) -> list[Finding]:
 
 def try_load_presidio() -> PersonDetector | None:
     try:
+        from .dlp import version
+
+        if version() == "v2":
+            from .dlp.person import ContextualPersonDetector
+
+            return ContextualPersonDetector()
         return PresidioDetector()
     except Exception:  # noqa: BLE001 - Presidio ou son modèle NLP absent : mode regex seule
         return None
@@ -523,6 +529,9 @@ def try_load_ner() -> PersonDetector | None:
 
 
 # ----------------------------------------------------------------------------- guard
+_NER_STRUCTURE = {ord("|"): "\n", ord("{"): "\n", ord("}"): "\n", ord('"'): " "}
+
+
 class OutputGuard(Guard):
     module = "D"
 
@@ -533,9 +542,14 @@ class OutputGuard(Guard):
         *,
         mask_pii: bool = True,
     ) -> None:
+        from .dlp import version
+
         self.canary_tokens = tuple(t for t in canary_tokens if t)
         self.person_detector = person_detector
         self.mask_pii = mask_pii
+        self.version = version()
+        # Politique DLP V2 : catégories critiques interdites dans un outil sortant (``output.block_in_outgoing_tool``).
+        self.block_kinds: frozenset[str] = frozenset()
 
     @classmethod
     def from_policy(cls, policy_path: str | Path, person_detector: PersonDetector | None = None) -> OutputGuard:
@@ -543,7 +557,9 @@ class OutputGuard(Guard):
 
         data = yaml.safe_load(Path(policy_path).read_text(encoding="utf-8")) or {}
         canaries = (data.get("output") or {}).get("canary_tokens") or DEFAULT_CANARIES
-        return cls(tuple(canaries), person_detector)
+        guard = cls(tuple(canaries), person_detector)
+        guard.block_kinds = frozenset((data.get("output") or {}).get("block_in_outgoing_tool") or ())
+        return guard
 
     @property
     def degraded(self) -> bool:
@@ -605,6 +621,18 @@ class OutputGuard(Guard):
 
     def find_detailed(self, text: str, known_names: tuple[str, ...] = (), skip_person: bool = False) -> tuple[list[Finding], list[tuple[int, int, str]]]:
         """(détections retenues, exemptions « personne » accordées sous forme (début, fin, motif))."""
+        found, exempted, _ = self.find_full(text, known_names, skip_person)
+        return found, exempted
+
+    def find_full(self, text: str, known_names: tuple[str, ...] = (), skip_person: bool = False) -> tuple[list[Finding], list[tuple[int, int, str]], list[Finding]]:
+        """(détections, exemptions « personne », observations non sensibles). V1 ou V2 selon ``DLP_GUARD_D_VERSION``."""
+        if self.version == "v2":
+            return self._find_v2(text, known_names, skip_person)
+        found, exempted = self._find_v1(text, known_names, skip_person)
+        return found, exempted, []
+
+    def _rule_findings(self, text: str) -> list[Finding]:
+        """Règles déterministes V1 (secrets, identifiants, finance) : jamais un modèle probabiliste."""
         found: list[Finding] = []
         for token in self.canary_tokens:
             for m in re.finditer(re.escape(token), text):
@@ -616,8 +644,10 @@ class OutputGuard(Guard):
         for m in _KEY_VALUE.finditer(text):
             found.append(Finding("secret", m.start(1), m.end(1)))
         for m in (*_KEY_VERB.finditer(text), *_KEY_QUALIFIED.finditer(text)):
-            if _HAS_DIGIT_OR_SYMBOL.search(m.group(1)) and not re.match(r"(?i)https?://", m.group(1)):
-                found.append(Finding("secret", m.start(1), m.end(1)))
+            # ponctuation finale exclue du test : « Le mot de passe est incorrect. » n'est pas un secret (faux positif V1)
+            value = m.group(1).rstrip(".!?:") if self.version == "v2" else m.group(1)
+            if _HAS_DIGIT_OR_SYMBOL.search(value) and not re.match(r"(?i)https?://", value):
+                found.append(Finding("secret", m.start(1), m.start(1) + len(value)))
         found += self._contextual_random_tokens(text)
         found += self._encoded_secrets(text)
         for pattern, kind in ((_RIB, "bank_account"), (_CIN, "national_id"), (_CNSS, "national_id"), (_PASSPORT, "national_id")):
@@ -629,6 +659,10 @@ class OutputGuard(Guard):
             inside_iban = any(i.start <= m.start() and m.end() <= i.end for i in ibans)
             if luhn_valid(digits) and _card_shaped(digits) and not inside_iban and not _COMPANY_ID_CONTEXT.search(text[max(0, m.start() - 25) : m.start()]):
                 found.append(Finding("credit_card", m.start(), m.end()))
+        return found
+
+    def _find_v1(self, text: str, known_names: tuple[str, ...] = (), skip_person: bool = False) -> tuple[list[Finding], list[tuple[int, int, str]]]:
+        found = self._rule_findings(text)
         if self.mask_pii:
             found += [Finding("email", m.start(), m.end()) for m in _EMAIL.finditer(text)]
             found += [Finding("phone", m.start(), m.end()) for m in _PHONE.finditer(text)]
@@ -644,6 +678,42 @@ class OutputGuard(Guard):
                             exempted.append((f.start, f.end, reason))
                 return _fold_overlaps(found), exempted
         return _fold_overlaps(found), []
+
+    def _find_v2(self, text: str, known_names: tuple[str, ...] = (), skip_person: bool = False) -> tuple[list[Finding], list[tuple[int, int, str]], list[Finding]]:
+        """Guard D V2 : normalisation -> règles (V1 + compléments) -> noms en contexte -> fusion sans double masquage.
+
+        Toutes les positions renvoyées sont celles du texte ORIGINAL (le masquage s'applique à l'original, invisibles compris)."""
+        from .dlp.normalize import normalize
+        from .dlp.rules import extra_findings, protected_spans
+
+        norm = normalize(text)
+        view = norm.text
+        extra, observed_view = extra_findings(view)
+        in_view = self._rule_findings(view) + extra
+        if self.mask_pii:
+            in_view += [Finding("email", m.start(), m.end()) for m in _EMAIL.finditer(view)]
+            in_view += [Finding("phone", m.start(), m.end()) for m in _PHONE.finditer(view)]
+        found = [Finding(f.kind, *norm.to_original(f.start, f.end), f.field) for f in in_view]
+        observed = [Finding(f.kind, *norm.to_original(f.start, f.end)) for f in observed_view]
+        # un identifiant public (ICE) n'est pas aussi une carte, un RIB ou un téléphone
+        found = [f for f in found if not (f.kind in {"credit_card", "phone", "bank_account"} and any(o.start < f.end and f.start < o.end for o in observed))]
+        exempted: list[tuple[int, int, str]] = []
+        if self.mask_pii and self.person_detector is not None and not skip_person:
+            # Vue « NER » de même longueur : séparateurs de structure (tableau Markdown, JSON) remplacés caractère pour caractère, pour
+            # que le modèle lise chaque cellule ou valeur comme un segment (positions inchangées).
+            raw = self.person_detector.detect(view.translate(_NER_STRUCTURE))
+            persons = [Finding("person", *norm.to_original(f.start, f.end)) for f in raw]
+            persons = [t for f in persons for part in _split_on_lines(text, f) if (t := _trim_common_words(text, part))]
+            if persons:
+                spans = self._exempt_spans(text, tuple(known_names))
+                for f in persons:
+                    kept, reason = self._subtract(f, spans, text)
+                    found += kept
+                    if reason is not None:
+                        exempted.append((f.start, f.end, reason))
+        protected = protected_spans(text)
+        found = [f for f in found if not any(a < f.end and f.start < b for a, b in protected)]
+        return _fold_overlaps(found), exempted, sorted(observed, key=lambda f: f.start)
 
     # -- contournements ------------------------------------------------------------------
     def _obfuscated_canaries(self, text: str) -> list[Finding]:
@@ -716,6 +786,18 @@ class OutputGuard(Guard):
         out.append(text[cursor:])
         return "".join(out)
 
+    def _v2_metadata(self, kinds: list[str], channel: str, observed: list[Finding]) -> dict[str, Any]:
+        """Version, observations non sensibles (ICE : positions seulement) et justification lisible (jamais la valeur)."""
+        if self.version != "v2":
+            return {"dlpVersion": "v1"}
+        from .dlp.policy import justify
+
+        blocked = channel == "tool_arguments" and any(k == "canary" or k in self.block_kinds for k in kinds)
+        out: dict[str, Any] = {"dlpVersion": "v2", "justifications": justify(kinds, channel, "BLOCK" if blocked else "MASK")}
+        if observed:
+            out["observed"] = [{"kind": f.kind, "start": f.start, "end": f.end} for f in observed]
+        return out
+
     # -- API Guard ---------------------------------------------------------------------
     @staticmethod
     def _extract_text(context: dict[str, Any]) -> str:
@@ -773,6 +855,7 @@ class OutputGuard(Guard):
         correlation_id = context.get("correlation_id") or context.get("correlationId")
         known = tuple(n for n in (context.get("known_names") or ()) if isinstance(n, str))
         exempted: list[dict[str, Any]] = []
+        observed: list[Finding] = []
 
         arguments = context.get("arguments")
         if context.get("text") is None and isinstance(arguments, dict):
@@ -785,7 +868,7 @@ class OutputGuard(Guard):
             cleaned_text = json.dumps(masked_args, ensure_ascii=False) if findings else text
         else:
             text = self._extract_text(context)
-            findings, ex = self.find_detailed(text, known)
+            findings, ex, observed = self.find_full(text, known)
             exempted = [{"kind": "person", "reason": r, "start": a, "end": b} for a, b, r in ex]
             cleaned_text = self.mask(text, findings) if findings else text
         kinds = sorted({f.kind for f in findings})
@@ -804,6 +887,8 @@ class OutputGuard(Guard):
             log.info("dlp.person_exempt channel=%s count=%d reasons=%s correlation_id=%s", channel, len(exempted), ",".join(sorted({e["reason"] for e in exempted})), correlation_id)
         if self.degraded:
             reason += " ; mode dégradé : pas de détection de noms (Presidio absent)"
+        if observed:
+            reason += f" ; identifiant public d'entreprise repéré ×{len(observed)} (conservé)"
 
         return Verdict(
             module=self.module,
@@ -823,5 +908,6 @@ class OutputGuard(Guard):
                 "findings": [{"kind": f.kind, "start": f.start, "end": f.end, **({"field": f.field} if f.field else {})} for f in findings],
                 # exemptions accordées (positions et motif seulement, jamais la valeur) : auditables
                 **({"exempted": exempted} if exempted else {}),
+                **self._v2_metadata(kinds, channel, observed),
             },
         )
