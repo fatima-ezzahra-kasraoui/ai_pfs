@@ -1,4 +1,4 @@
-import type { AnalyticsMetrics, AuditLogPage, AuditLogQuery, DashboardSummary, Incident, IncidentPage, IncidentStatus, Integrations, PolicyView, Range, ServicesHealth, SessionUser, SystemHealth } from "../types";
+import type { AnalyticsMetrics, AuditLogPage, AuditLogQuery, DashboardSummary, GoogleAccount, Incident, IncidentPage, IncidentStatus, Integrations, PolicyView, Range, ServicesHealth, SessionUser, SystemHealth } from "../types";
 import { ApiError, request, requestBlob } from "./http";
 
 export const authService = {
@@ -55,6 +55,11 @@ export const servicesService = {
   get: (signal?: AbortSignal) => request<ServicesHealth>("/api/system/services", {}, signal),
   integrations: (signal?: AbortSignal) => request<Integrations>("/api/system/integrations", {}, signal),
   checkIntegrations: () => request<Integrations>("/api/system/integrations/check", { method: "POST" }),
+  /** ADMIN : URL de consentement Google (OAuth 2.0 + PKCE ; le state et le verifier restent côté serveur). */
+  googleAuthorize: () => request<{ authorizationUrl: string }>("/api/system/integrations/google/authorize", { method: "POST" }),
+  googleCallback: (body: { state: string; code: string | null; error: string | null }) =>
+    request<{ account: GoogleAccount }>("/api/system/integrations/google/callback", { method: "POST", json: body }),
+  googleDisconnect: () => request<{ account: GoogleAccount }>("/api/system/integrations/google/disconnect", { method: "POST" }),
 };
 
 export const auditLogService = {

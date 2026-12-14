@@ -65,6 +65,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/approvals/**").hasAnyRole("APPROVER", "ADMIN")
                         // Le role est controle avant la validation du corps (sinon un role interdit obtiendrait un 400).
                         .requestMatchers(HttpMethod.POST, "/api/simulations/run").hasAnyRole("ANALYST", "ADMIN")
+                        // Compte Google de l'agent (unique pour l'instance) : connexion et deconnexion reservees a l'ADMIN.
+                        .requestMatchers("/api/system/integrations/google/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) ->

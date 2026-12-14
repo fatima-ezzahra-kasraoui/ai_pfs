@@ -7,6 +7,8 @@ contient ``client_id``, ``client_secret``, ``refresh_token`` et ``token_uri`` (f
 * Le jeton d'accès est renouvelé en mémoire avant expiration : le fichier monté n'est jamais réécrit.
 * Aucun jeton n'est journalisé ni transmis au LLM ; les erreurs ne citent que leur type.
 * Compatibilité : sans ``token.json``, l'ancien jeton court ``/run/agentshield/gmail-token`` (sans renouvellement) est utilisé.
+* Priorité : un compte connecté depuis l'interface (jeton chiffré, ``google_oauth.TokenStore``) passe AVANT ``token.json`` ;
+  sans lui, ``token.json`` puis l'ancien jeton court restent utilisés comme avant (repli).
 """
 from __future__ import annotations
 
@@ -40,8 +42,9 @@ class GoogleCredentials:
     """Fournit un jeton d'accès valide. ``transport`` : transport httpx injecté (tests)."""
 
     def __init__(self, token_file: str | os.PathLike[str] | None = None, legacy_file: str | os.PathLike[str] | None = None,
-                 transport: httpx.BaseTransport | None = None, clock=time.time) -> None:
+                 transport: httpx.BaseTransport | None = None, clock=time.time, store=None) -> None:
         self.token_file = Path(token_file or os.getenv("GOOGLE_TOKEN_FILE", DEFAULT_TOKEN_FILE))
+        self.store = store  # google_oauth.TokenStore ; None : celui de GOOGLE_OAUTH_STORE (seulement s'il existe)
         self.legacy_file = Path(legacy_file or LEGACY_TOKEN_FILE)
         self._transport = transport
         self._clock = clock
@@ -53,6 +56,10 @@ class GoogleCredentials:
     def _load_info(self) -> dict | None:
         if self._info is not None:
             return self._info
+        stored = self._load_store()
+        if stored is not None:
+            self._info = stored
+            return stored
         if not self.token_file.is_file():
             return None
         raw = self.token_file.read_bytes()
@@ -66,6 +73,18 @@ class GoogleCredentials:
             raise GoogleAuthError("fichier d'identifiants Google invalide")
         self._info = info
         return info
+
+    def _load_store(self) -> dict | None:
+        """Jeton connecté depuis l'interface. Fichier présent mais illisible : échec fermé (pas de repli silencieux vers un autre compte)."""
+        from .google_oauth import OAuthError, TokenStore
+
+        store = self.store or TokenStore()
+        if not store.exists():
+            return None
+        try:
+            return store.load()
+        except (OAuthError, ValueError) as exc:
+            raise GoogleAuthError(str(exc) if isinstance(exc, OAuthError) else "jeton Google enregistré invalide") from exc
 
     def _legacy(self) -> str:
         try:
@@ -145,3 +164,33 @@ def shared_credentials() -> GoogleCredentials:
         if _shared is None:
             _shared = GoogleCredentials()
         return _shared
+
+
+def reset_shared_credentials() -> None:
+    """Après connexion ou déconnexion depuis l'interface : les prochains appels relisent les identifiants."""
+    global _shared
+    with _shared_lock:
+        _shared = None
+
+
+def file_credentials_state() -> tuple[str, list[str]]:
+    """``token.json`` : (« present » | « missing » | « invalid », périmètres courts), sans jamais en renvoyer le contenu."""
+    path = Path(os.getenv("GOOGLE_TOKEN_FILE", DEFAULT_TOKEN_FILE))
+    if not path.is_file():
+        return ("missing", [])
+    try:
+        raw = path.read_bytes()
+        if len(raw) > MAX_FILE_BYTES:
+            return ("invalid", [])
+        info = json.loads(raw)
+    except (OSError, ValueError):
+        return ("invalid", [])
+    if not isinstance(info, dict) or not info.get("refresh_token"):
+        return ("invalid", [])
+    return ("present", short_scopes(info.get("scopes")))
+
+
+def short_scopes(scopes) -> list[str]:
+    if isinstance(scopes, str):
+        scopes = scopes.split()
+    return sorted({str(s).rsplit("/", 1)[-1] for s in scopes or [] if isinstance(s, str)})[:20]

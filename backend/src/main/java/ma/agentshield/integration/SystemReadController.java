@@ -161,6 +161,7 @@ public class SystemReadController {
         });
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("realTools", data.path("realTools").asBoolean(false));
+        body.put("account", GoogleAccountController.accountView(data.path("account"), masker));
         body.put("items", items);
         body.put("restrictions", restrictions);
         return body;

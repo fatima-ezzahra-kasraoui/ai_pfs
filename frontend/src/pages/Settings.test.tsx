@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { integrations, services } from "../test/fixtures";
-import { APPROVER_USER, as, renderApp, type Routes } from "../test/utils";
+import { ADMIN_USER, APPROVER_USER, as, renderApp, type Routes } from "../test/utils";
 import { pageOf } from "../test/fixtures";
+import type { GoogleAccount } from "../types";
 import { redact } from "./Settings";
 
 const policy = {
@@ -44,6 +45,62 @@ describe("Paramètres", () => {
     renderApp("/settings?tab=integrations", { ...routes(), ...as(APPROVER_USER), "GET /api/approvals": { body: pageOf([]) } });
     await screen.findByRole("group", { name: "Intégration Gmail" });
     expect(screen.queryByRole("button", { name: "Vérifier maintenant" })).not.toBeInTheDocument();
+  });
+
+  const uiAccount: GoogleAccount = { source: "ui", email: "agent.test@exemple.test", connectedAt: "2026-12-13T09:00:00Z", connectedBy: "admin",
+    scopes: ["gmail.readonly"], connectable: true, reason: null, error: null };
+  const adminRoutes = (extra: Routes = {}): Routes => ({ ...routes(), ...as(ADMIN_USER), "GET /api/approvals": { body: pageOf([]) }, ...extra });
+
+  it("compte Google : l'administrateur voit le compte connecté et peut le déconnecter", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/settings?tab=integrations", adminRoutes({
+      "GET /api/system/integrations": { body: integrations({ account: uiAccount }) },
+      "POST /api/system/integrations/google/disconnect": { body: { account: { ...uiAccount, source: "file", email: null } } },
+    }));
+    expect(await screen.findByText("agent.test@exemple.test")).toBeInTheDocument();
+    expect(screen.getByText("Connecté depuis l'interface")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Changer de compte" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Déconnecter" }));
+    await waitFor(() => expect(api.calls.some((c) => c.method === "POST" && c.url === "/api/system/integrations/google/disconnect")).toBe(true));
+  });
+
+  it("compte Google : « Connecter » demande l'URL Google au serveur puis y redirige", async () => {
+    const user = userEvent.setup();
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const { api } = renderApp("/settings?tab=integrations", adminRoutes({
+      "GET /api/system/integrations": { body: integrations({ account: { ...uiAccount, source: "file", email: null, connectedAt: null, connectedBy: null } }) },
+      "POST /api/system/integrations/google/authorize": { body: { authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=x" } },
+    }));
+    await user.click(await screen.findByRole("button", { name: "Connecter un compte Google" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?state=x"));
+    expect(api.calls.find((c) => c.url === "/api/system/integrations/google/authorize")?.method).toBe("POST");
+    expect(screen.queryByRole("button", { name: "Déconnecter" })).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("compte Google : connexion indisponible tant que le serveur n'est pas configuré", async () => {
+    renderApp("/settings?tab=integrations", adminRoutes({
+      "GET /api/system/integrations": { body: integrations({ account: { ...uiAccount, source: "none", email: null, connectable: false, reason: "clé de chiffrement absente (GOOGLE_TOKEN_ENCRYPTION_KEY)" } }) },
+    }));
+    expect(await screen.findByRole("button", { name: "Connecter un compte Google" })).toBeDisabled();
+    expect(screen.getByText(/GOOGLE_TOKEN_ENCRYPTION_KEY/)).toBeInTheDocument();
+  });
+
+  it("compte Google : un analyste voit le compte mais aucun bouton de connexion", async () => {
+    renderApp("/settings?tab=integrations", routes({ "GET /api/system/integrations": { body: integrations({ account: uiAccount }) } }));
+    expect(await screen.findByText("agent.test@exemple.test")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connecter un compte Google|Changer de compte|Déconnecter/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Seul un administrateur peut connecter/)).toBeInTheDocument();
+  });
+
+  it("retour de Google : code et state sont transmis une seule fois puis retour aux intégrations", async () => {
+    const { api } = renderApp("/integrations/google/callback?state=state-value-0123456789&code=4%2F0Abc&scope=x", adminRoutes({
+      "POST /api/system/integrations/google/callback": { body: { account: uiAccount } },
+    }));
+    await waitFor(() => expect(api.calls.filter((c) => c.url === "/api/system/integrations/google/callback")).toHaveLength(1));
+    expect(api.calls.find((c) => c.url === "/api/system/integrations/google/callback")?.body).toEqual({ state: "state-value-0123456789", code: "4/0Abc", error: null });
+    expect(await screen.findByRole("group", { name: "Intégration Gmail" })).toBeInTheDocument();
   });
 
   it("outils réels désactivés : signalé clairement", async () => {

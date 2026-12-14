@@ -13,7 +13,17 @@ services:
       AGENT_WEB_HOSTS: ${AGENT_WEB_HOSTS:-}
       APPROVAL_TTL_S: ${APPROVAL_TTL_S:-1920}            # > APPROVAL_TTL du backend (30 min) : le backend expire toujours en premier
       GOOGLE_TOKEN_FILE: /run/agentshield/google/token.json
+      # Bouton « Connecter un compte Google » (Paramètres > Intégrations, ADMIN) : client OAuth « Application Web » dont l'URI de
+      # redirection autorisée est {origine}/integrations/google/callback. Sans ces deux variables, le client de token.json est repris.
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_ALLOWED_ORIGINS: ${GOOGLE_OAUTH_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      # Clé AES-256 (base64 de 32 octets) chiffrant le refresh token au repos. Obligatoire pour connecter depuis l'interface.
+      GOOGLE_TOKEN_ENCRYPTION_KEY: ${GOOGLE_TOKEN_ENCRYPTION_KEY:-}
+      GOOGLE_OAUTH_STORE: /var/lib/agentshield/google/oauth-token.enc
     volumes:
+      # Jeton connecté depuis l'interface (chiffré). Prioritaire sur token.json ; « Déconnecter » le supprime et token.json reprend.
+      - google_oauth:/var/lib/agentshield/google
       # Produit par scripts/google_oauth_setup.py ; dossier ignoré par Git, monté en lecture seule.
       - type: bind
         source: ./local-credentials/google
@@ -27,3 +37,5 @@ services:
       AGENT_WEB_HOSTS: ${AGENT_WEB_HOSTS:-}
 networks:
   google_egress: {}
+volumes:
+  google_oauth: {}

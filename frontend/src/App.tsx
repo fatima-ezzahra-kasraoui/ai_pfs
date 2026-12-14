@@ -5,6 +5,7 @@ import { MainLayout } from "./components/layout/MainLayout";
 import ApprovalCenter from "./pages/ApprovalCenter";
 import AuditTrail from "./pages/AuditTrail";
 import DetectionAnalytics from "./pages/DetectionAnalytics";
+import GoogleCallback from "./pages/GoogleCallback";
 import LiveSecurityMonitor from "./pages/LiveSecurityMonitor";
 import LiveWorkspace from "./pages/LiveWorkspace";
 import Login from "./pages/Login";
@@ -27,6 +28,8 @@ export default function App() {
           <Route path="audit" element={<RequirePermission permission="audit:view"><AuditTrail /></RequirePermission>} />
           <Route path="analytics" element={<RequirePermission permission="analytics:view"><DetectionAnalytics /></RequirePermission>} />
           <Route path="settings" element={<RequirePermission permission="settings:view"><Settings /></RequirePermission>} />
+          {/* Retour du consentement Google (OAuth). Le backend n'accepte la fin de connexion que d'un ADMIN. */}
+          <Route path="integrations/google/callback" element={<RequirePermission permission="integrations:manage"><GoogleCallback /></RequirePermission>} />
           {/* Redirections d'anciennes adresses. Le laboratoire de simulation est retiré : /lab affiche « Page introuvable ». */}
           <Route path="inspector" element={<Navigate to="/workspace" replace />} />
           <Route path="incidents" element={<Navigate to="/threats?tab=incidents" replace />} />

@@ -9,23 +9,25 @@ Jamais renvoyés : jeton, client_secret, refresh_token, adresse de l'expéditeur
 """
 from __future__ import annotations
 
-import json
+import logging
 import os
 import threading
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..integrations.google_api import GoogleAPI, GoogleAPIError
-from ..integrations.google_auth import DEFAULT_TOKEN_FILE, MAX_FILE_BYTES, GoogleAuthError, shared_credentials
+from ..integrations.google_auth import GoogleAuthError, file_credentials_state, shared_credentials, short_scopes
+from ..integrations.google_oauth import OAuthError, TokenStore, shared_oauth
 from .security import require_service_key
 
 router = APIRouter(prefix="/internal", dependencies=[Depends(require_service_key)])
 _lock = threading.Lock()
+log = logging.getLogger("agentshield.integrations")
 
 # (libellé, variable, valeur attendue, préfixe des périmètres, base REST, chemin de la sonde en lecture, paramètres)
 SERVICES: dict[str, tuple[str, str, str, str, str, str, dict[str, Any]]] = {
@@ -40,24 +42,15 @@ SAFE_PROVIDER = {"gmail", "lab", "gdrive", "gcal", "off"}
 
 
 def _credentials() -> tuple[str, list[str]]:
-    """(« present » | « missing » | « invalid », périmètres OAuth courts). Lit le fichier monté sans jamais en renvoyer le contenu."""
-    path = Path(os.getenv("GOOGLE_TOKEN_FILE", DEFAULT_TOKEN_FILE))
-    if not path.is_file():
-        return ("missing", [])
-    try:
-        raw = path.read_bytes()
-        if len(raw) > MAX_FILE_BYTES:
+    """(« present » | « missing » | « invalid », périmètres OAuth courts) : compte connecté depuis l'interface, sinon ``token.json``."""
+    store = TokenStore()
+    if store.exists():
+        try:
+            info = store.load() or {}
+        except (OAuthError, ValueError):
             return ("invalid", [])
-        info = json.loads(raw)
-    except (OSError, ValueError):
-        return ("invalid", [])
-    if not isinstance(info, dict) or not info.get("refresh_token"):
-        return ("invalid", [])
-    scopes = info.get("scopes") or []
-    if isinstance(scopes, str):
-        scopes = scopes.split()
-    short = sorted({str(s).rsplit("/", 1)[-1] for s in scopes if isinstance(s, str)})[:20]
-    return ("present", short)
+        return ("present", short_scopes(info.get("scopes"))) if info.get("refresh_token") else ("invalid", [])
+    return file_credentials_state()
 
 
 def _probe(base: str, path: str, params: dict[str, Any]) -> tuple[str, str, float]:
@@ -90,7 +83,7 @@ def integrations_state(app, probe: bool = False) -> dict[str, Any]:
             item["detail"] = f"{env}={provider} : service non activé."
         elif credentials != "present":
             item["status"] = "ERROR"
-            item["detail"] = "Identifiants OAuth absents ou invalides : lancer scripts/google_oauth_setup.py."
+            item["detail"] = "Identifiants OAuth absents ou invalides : connecter un compte Google (administrateur) ou lancer scripts/google_oauth_setup.py."
         elif probe:
             status, detail, ms = _probe(base, path, params)
             item.update(status=status, detail=detail, latencyMs=round(ms, 1), checkedAt=datetime.now(timezone.utc).isoformat(timespec="seconds"))
@@ -106,6 +99,7 @@ def integrations_state(app, probe: bool = False) -> dict[str, Any]:
     allow = [a for a in os.getenv("AGENT_SEND_ALLOWLIST", "").split(",") if a.strip()]
     return {
         "realTools": real,
+        "account": shared_oauth().status(),
         "items": items,
         "restrictions": {
             "sendAllowlist": bool(allow), "sendAllowlistSize": len(allow),
@@ -120,3 +114,66 @@ def integrations_state(app, probe: bool = False) -> dict[str, Any]:
 @router.get("/integrations")
 def integrations(request: Request, probe: bool = False) -> dict:
     return integrations_state(request.app, probe=probe)
+
+
+# -- connexion du compte Google depuis l'interface (le backend n'appelle ces routes que pour un ADMIN) ---------------------
+Actor = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._@+-]+$")
+
+
+class GoogleAuthorizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actor: str = Actor
+    origin: str = Field(min_length=8, max_length=200)
+
+
+class GoogleCallbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actor: str = Actor
+    state: str = Field(min_length=16, max_length=200)
+    code: str | None = Field(default=None, max_length=2048)
+    error: str | None = Field(default=None, max_length=200)
+
+
+class GoogleDisconnectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actor: str = Actor
+
+
+def _fail(exc: OAuthError) -> HTTPException:
+    log.warning("connexion Google : %s", exc)  # messages sans secret
+    return HTTPException(status_code=exc.status, detail=str(exc))
+
+
+def _reset_probes(request: Request) -> None:
+    with _lock:
+        request.app.state.integrations_last = {}  # le compte a changé : les anciens résultats de vérification ne valent plus
+
+
+@router.post("/integrations/google/authorize")
+def google_authorize(body: GoogleAuthorizeRequest) -> dict:
+    try:
+        return {"authorizationUrl": shared_oauth().start(body.actor, body.origin)}
+    except OAuthError as exc:
+        raise _fail(exc) from exc
+
+
+@router.post("/integrations/google/callback")
+def google_callback(body: GoogleCallbackRequest, request: Request) -> dict:
+    try:
+        account = shared_oauth().finish(body.actor, body.state, body.code, body.error)
+    except OAuthError as exc:
+        raise _fail(exc) from exc
+    _reset_probes(request)
+    log.info("compte Google connecté depuis l'interface par %s", body.actor)
+    return {"account": account}
+
+
+@router.post("/integrations/google/disconnect")
+def google_disconnect(body: GoogleDisconnectRequest, request: Request) -> dict:
+    try:
+        account = shared_oauth().disconnect(body.actor)
+    except OAuthError as exc:
+        raise _fail(exc) from exc
+    _reset_probes(request)
+    log.info("compte Google déconnecté depuis l'interface par %s", body.actor)
+    return {"account": account}

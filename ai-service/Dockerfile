@@ -13,6 +13,10 @@ RUN python -m spacy download fr_core_news_md
 
 RUN pip install --no-cache-dir pypdf==6.1.3
 
+# Connexion du compte Google depuis l'interface : chiffrement du refresh token au repos (AES-256-GCM).
+# Ligne séparée pour ne pas invalider le cache des couches lourdes (spaCy, Presidio).
+RUN pip install --no-cache-dir "cryptography>=43,<47"
+
 # Guard D, option GLiNER (DLP_NER=gliner) : PyTorch CPU + gliner, environ 1 Go de plus. Désactivé par défaut.
 # docker compose -p agentshield build --build-arg INSTALL_GLINER=true ai-service
 ARG INSTALL_GLINER=false
@@ -35,6 +39,8 @@ RUN python -m evaluation.train_classifier \
 
 RUN useradd --system --create-home --home-dir /home/appuser appuser
 RUN mkdir -p /models && chown appuser /models
+# Jeton Google connecté depuis l'interface (chiffré) : volume nommé, accessible au seul utilisateur du service.
+RUN mkdir -p /var/lib/agentshield/google && chown -R appuser /var/lib/agentshield && chmod 700 /var/lib/agentshield/google
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

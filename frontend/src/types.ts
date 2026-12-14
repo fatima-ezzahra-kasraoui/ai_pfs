@@ -199,7 +199,18 @@ export interface Integration {
   checkedAt: string | null;
   latencyMs: number | null;
 }
-export interface Integrations { realTools: boolean; items: Integration[]; restrictions: Record<string, boolean | number> }
+/** Compte Google utilisé par l'agent (unique pour l'instance), sans aucun secret. */
+export interface GoogleAccount {
+  source: "ui" | "file" | "legacy" | "none";
+  email: string | null;
+  connectedAt: string | null;
+  connectedBy: string | null;
+  scopes: string[];
+  connectable: boolean;
+  reason: string | null;
+  error: string | null;
+}
+export interface Integrations { realTools: boolean; account?: GoogleAccount; items: Integration[]; restrictions: Record<string, boolean | number> }
 
 export type IncidentStatus = "OPEN" | "INVESTIGATING" | "RESOLVED" | "CLOSED";
 export interface Incident {

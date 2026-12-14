@@ -24,6 +24,8 @@ public final class Permissions {
     public static final String ANALYTICS_VIEW = "analytics:view";
     public static final String SETTINGS_VIEW = "settings:view";
     public static final String INTEGRATIONS_CHECK = "integrations:check";
+    /** Connecter / deconnecter le compte Google de l'agent (compte unique de l'instance) : administrateur seulement. */
+    public static final String INTEGRATIONS_MANAGE = "integrations:manage";
 
     private static final List<String> COMMON = List.of(OVERVIEW_VIEW, WORKSPACE_USE, EVENTS_VIEW, INCIDENTS_VIEW,
             ANALYTICS_VIEW, SETTINGS_VIEW);
@@ -33,7 +35,7 @@ public final class Permissions {
         BY_ROLE.put(Role.ANALYST, concat(COMMON, INCIDENTS_MANAGE, AUDIT_VIEW, INTEGRATIONS_CHECK));
         BY_ROLE.put(Role.APPROVER, concat(COMMON, APPROVALS_VIEW, APPROVALS_DECIDE));
         BY_ROLE.put(Role.ADMIN, concat(COMMON, INCIDENTS_MANAGE, APPROVALS_VIEW, APPROVALS_DECIDE, AUDIT_VIEW, AUDIT_EXPORT,
-                INTEGRATIONS_CHECK));
+                INTEGRATIONS_CHECK, INTEGRATIONS_MANAGE));
     }
 
     private Permissions() {

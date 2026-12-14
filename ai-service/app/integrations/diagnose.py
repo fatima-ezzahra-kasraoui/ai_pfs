@@ -45,6 +45,13 @@ def main() -> int:
     _line("Dossier Drive restreint", "oui" if os.getenv("AGENT_DRIVE_FOLDER_ID", "").strip() else "non (tout le Drive lisible)")
     allow = [a for a in os.getenv("AGENT_SEND_ALLOWLIST", "").split(",") if a.strip()]
     _line("Liste d'envoi (AGENT_SEND_ALLOWLIST)", f"{len(allow)} entrée(s)" if allow else "vide (toute adresse, après approbation)")
+    from .google_oauth import shared_oauth
+
+    account = shared_oauth().status()
+    _line("Compte connecté depuis l'interface", "oui (prioritaire sur le fichier)" if account["source"] == "ui" else "non")
+    if account.get("error"):
+        _line("Jeton enregistré", f"ERREUR : {account['error']}")
+    _line("Connexion depuis l'interface", "possible" if account["connectable"] else f"indisponible : {account['reason']}")
     _line("Fichier d'identifiants", "présent" if path.is_file() else f"ABSENT ({path})")
     recorded: list[str] = []
     if path.is_file():

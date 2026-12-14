@@ -4,7 +4,8 @@
  * La protection CSRF est assurée par un en-tête dérivé du cookie `XSRF-TOKEN` (à confirmer avec É3, AS-S3-008).
  */
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** `detail` : message lisible renvoyé par le serveur (ApiError.message), quand il existe. */
+  constructor(public status: number, message: string, public detail?: string) {
     super(message);
     this.name = "ApiError";
   }
@@ -15,6 +16,16 @@ const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
 function csrfHeader(): Record<string, string> {
   const match = /(?:^|;\s*)XSRF-TOKEN=([^;]+)/.exec(document.cookie);
   return match ? { "X-XSRF-TOKEN": decodeURIComponent(match[1]) } : {};
+}
+
+async function serverMessage(response: Response): Promise<string | undefined> {
+  try {
+    const body: unknown = await response.json();
+    const message = body && typeof body === "object" ? (body as { message?: unknown }).message : undefined;
+    return typeof message === "string" && message.length <= 300 ? message : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}, signal?: AbortSignal): Promise<T> {
@@ -33,7 +44,7 @@ export async function request<T>(path: string, init: RequestInit & { json?: unkn
     },
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
-  if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`);
+  if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`, await serverMessage(response));
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
