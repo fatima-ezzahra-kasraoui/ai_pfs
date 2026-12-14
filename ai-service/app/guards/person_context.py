@@ -19,6 +19,12 @@ Plutôt qu'une liste d'exceptions, chaque candidat est jugé sur des INDICES LIN
 3. promotion des entités ``MISC`` dont le sens est celui d'un prénom (vecteur proche de prénoms) ou qui suivent un indice
    de personne.
 
+4. indices de MARQUE ou de PRODUIT (test en direct après la PR 56 : « un rabais de 55% sur Grammarly Pro » masqué en
+   « [PERSONNE] ») : mot de gamme commerciale après le nom (« Grammarly Pro », « Canva Premium », « Notion Plus »), nom
+   repris dans le domaine d'un expéditeur ou d'un lien du même texte (« Grammarly <h***@mail.grammarly.com> », « Temu »
+   et ``temuemail.com``), ou vocabulaire d'offre autour du nom (« réduction sur X », « 55% off X », « abonnement à X »)
+   pour un mot qui n'a pas le sens d'un prénom. Un indice fort de personne (« Bonjour Sara ») l'emporte toujours.
+
 En dernier recours seulement, un glossaire de termes techniques du domaine (fichier de données, modifiable sans code) sert
 d'indice pour les mots qu'AUCUN modèle ne connaît (« Wazuh » n'a pas de vecteur). Un indice de personne fort l'emporte toujours.
 
@@ -64,6 +70,21 @@ _CLOSING = re.compile(r"(?im)^(?:cordialement|bien (?:à vous|cordialement)|salu
                       r"sincerely|respectueusement|merci(?: d'avance)?|bonne (?:journée|soirée))[ ,.!]*\n\s*$")
 _CAP_NAME = re.compile(r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+(?:[-'][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+)?(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+(?:[-'][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+)?){0,2}")
 _COORD = re.compile(r"^\s*(?:,|et|and|ou|or|&|/)\s*$", re.IGNORECASE)
+# Mots de GAMME qui suivent un nom de produit : morphologie des noms commerciaux, pas une liste de marques.
+PRODUCT_TIERS = frozenset("pro plus premium max ultra business enterprise lite mini team teams family student education "
+                          "starter basic essentials standard deluxe".split())
+# Vocabulaire d'offre commerciale (fr/en).
+_COMMERCIAL = (r"(?:rabais|réduction|reduction|remise|promo(?:tion)?s?|soldes?|offre|abonnement|essai gratuit|code promo|"
+               r"bon de réduction|tarif|prix|discount|deal|sale|offer|coupon|subscription|subscribe|upgrade|free trial|"
+               r"\d+\s?%\s?(?:off|de\s+(?:réduction|remise|rabais))?)")
+# L'entité est l'OBJET de l'offre (« réduction sur X », « 55% off X », « abonnement à X »), pas son bénéficiaire
+# (« remise accordée à Karim ») ni son auteur (« code promo envoyé par Fatima ») : prépositions d'objet uniquement.
+_COMMERCIAL_BEFORE = re.compile(
+    rf"(?i)\b{_COMMERCIAL}\b[^.!?\n]{{0,30}}?\b(?:sur|chez|on|off|at)\s+$|"
+    r"\b(?:abonnement|subscription|upgrade|essai gratuit|free trial|licence|license)\s+(?:à|a|au|de|d['’]|to|for|of)\s*$|"
+    r"\d\s?%\s?off\s+$"
+)
+_HOSTS = re.compile(r"(?i)(?:@|https?://|www\.)([a-z0-9.-]+\.[a-z]{2,})")
 LEXICON_PATH = Path(__file__).resolve().parent / "data" / "technical_terms.txt"
 
 
@@ -150,6 +171,22 @@ class PersonContext:
         folded = text.casefold().strip()
         return folded in self.lexicon or all(w.casefold() in self.lexicon for w in folded.split())
 
+    @staticmethod
+    def _clause_before(text: str, a: int) -> str:
+        """Début de la phrase avant l'entité (60 caractères au plus)."""
+        return re.split(r"[.!?\n]", text[max(0, a - 60): a])[-1]
+
+    def brand(self, text: str, a: int, b: int, words: list[str]) -> bool:
+        """Nom de marque ou de produit : gamme commerciale, domaine d'expéditeur ou de lien, vocabulaire d'offre."""
+        if any(self.sense(w) == "person" for w in words):
+            return False  # « Karim Benali <karim@benali.ma> », « réduction sur Sarah… » : un prénom reste un prénom
+        if len(words) >= 2 and words[-1].casefold() in PRODUCT_TIERS and words[0][:1].isupper():
+            return True
+        labels = [lab for host in _HOSTS.findall(text) for lab in host.casefold().split(".")[:-1]]
+        if any(len(w) >= 4 and any(lab == w.casefold() or lab.startswith(w.casefold()) for lab in labels) for w in words):
+            return True
+        return bool(_COMMERCIAL_BEFORE.search(self._clause_before(text, a)))
+
     # -- indices de contexte ---------------------------------------------------------------------------------------------
     @staticmethod
     def cue(text: str, start: int) -> str | None:
@@ -187,8 +224,13 @@ class PersonContext:
         else:
             blocked = []
         for m in _CAP_NAME.finditer(text):
-            if self.cue(text, m.start()) is not None:
-                candidates.append(Candidate(m.start(), m.end(), "cue"))
+            # « Merci Mohamed » : la formule elle-même porte la majuscule et absorbe le nom ; chaque mot du groupe peut ouvrir
+            # le candidat (le premier précédé d'un indice l'emporte).
+            for w in re.finditer(r"\S+", m.group()):
+                start = m.start() + w.start()
+                if self.cue(text, start) is not None:
+                    candidates.append(Candidate(start, m.end(), "cue"))
+                    break
         kept: list[tuple[int, int, str | None]] = []
         technical: list[tuple[int, int]] = []
         for c in candidates:
@@ -203,6 +245,9 @@ class PersonContext:
             cue = self.cue(text, a)
             sense = self._span_sense(words)
             lexical = self._in_lexicon(value)
+            if cue != "strong" and self.brand(text, a, b, words):
+                technical.append((a, b))
+                continue
             if c.source in {"misc", "cue"}:
                 # Promotion d'une entité non étiquetée « personne » : sens de prénom, ou indice de personne sans indice technique.
                 if (cue != "strong" and any(x <= a < y for x, y in blocked)) or not value[:1].isupper() or len(words) > 3:
@@ -237,4 +282,4 @@ class PersonContext:
         return [(a, b) for a, b, _ in kept]
 
 
-__all__ = ["PersonContext", "load_lexicon"]
+__all__ = ["PRODUCT_TIERS", "PersonContext", "load_lexicon"]
