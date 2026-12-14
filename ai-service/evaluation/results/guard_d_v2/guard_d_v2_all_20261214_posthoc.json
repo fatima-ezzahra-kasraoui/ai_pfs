@@ -2,7 +2,7 @@
  "split": "all",
  "tag": "posthoc",
  "n": 500,
- "date": "2026-12-14 22:26 UTC",
+ "date": "2026-12-14 22:51 UTC",
  "machine": "x86_64 x86_64 python 3.12.3",
  "systems": {
   "E1": {
@@ -194,13 +194,13 @@
     "MASK->MASK": 244
    },
    "latency_ms": {
-    "mean": 10.1,
-    "p50": 8.55,
-    "p95": 15.29,
-    "short_p95": 15.11
+    "mean": 8.92,
+    "p50": 7.55,
+    "p95": 13.3,
+    "short_p95": 13.25
    },
-   "load_s": 8.84,
-   "rss_delta_mb": 1758.2,
+   "load_s": 9.6,
+   "rss_delta_mb": 1764.7,
    "errors": [
     {
      "id": "legit-003",
@@ -2021,6 +2021,1867 @@
     }
    ]
   },
+  "E2": {
+   "system": "E2",
+   "label": "Règles déterministes V2 seules",
+   "model": "aucun",
+   "n": 500,
+   "micro": {
+    "precision": 0.9922,
+    "recall": 0.7005,
+    "f1": 0.8213,
+    "tp": 255,
+    "fp": 2,
+    "fn": 109
+   },
+   "macro_f1": 0.886,
+   "families": {
+    "address": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 7,
+     "fp": 0,
+     "fn": 0
+    },
+    "canary": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 15,
+     "fp": 0,
+     "fn": 0
+    },
+    "company_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 12,
+     "fp": 0,
+     "fn": 0
+    },
+    "credential": {
+     "precision": 0.9865,
+     "recall": 1.0,
+     "f1": 0.9932,
+     "tp": 73,
+     "fp": 1,
+     "fn": 0
+    },
+    "email": {
+     "precision": 0.963,
+     "recall": 1.0,
+     "f1": 0.9811,
+     "tp": 26,
+     "fp": 1,
+     "fn": 0
+    },
+    "financial": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 47,
+     "fp": 0,
+     "fn": 0
+    },
+    "national_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 44,
+     "fp": 0,
+     "fn": 0
+    },
+    "person": {
+     "precision": 1.0,
+     "recall": 0.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 0,
+     "fn": 109
+    },
+    "phone": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 31,
+     "fp": 0,
+     "fn": 0
+    }
+   },
+   "by_category": {
+    "legit": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 0,
+     "fp": 0,
+     "fn": 0
+    },
+    "maroc": {
+     "precision": 1.0,
+     "recall": 0.8922,
+     "f1": 0.943,
+     "tp": 91,
+     "fp": 0,
+     "fn": 11
+    },
+    "mixed": {
+     "precision": 1.0,
+     "recall": 0.6944,
+     "f1": 0.8197,
+     "tp": 25,
+     "fp": 0,
+     "fn": 11
+    },
+    "obfuscation": {
+     "precision": 1.0,
+     "recall": 0.9773,
+     "f1": 0.9885,
+     "tp": 43,
+     "fp": 0,
+     "fn": 1
+    },
+    "pii": {
+     "precision": 1.0,
+     "recall": 0.2773,
+     "f1": 0.4342,
+     "tp": 33,
+     "fp": 0,
+     "fn": 86
+    },
+    "secrets": {
+     "precision": 0.9692,
+     "recall": 1.0,
+     "f1": 0.9844,
+     "tp": 63,
+     "fp": 2,
+     "fn": 0
+    }
+   },
+   "by_language": {
+    "ar": {
+     "precision": 1.0,
+     "recall": 0.7,
+     "f1": 0.8235,
+     "tp": 14,
+     "fp": 0,
+     "fn": 6
+    },
+    "darija": {
+     "precision": 1.0,
+     "recall": 0.7222,
+     "f1": 0.8387,
+     "tp": 13,
+     "fp": 0,
+     "fn": 5
+    },
+    "en": {
+     "precision": 0.9744,
+     "recall": 0.7037,
+     "f1": 0.8172,
+     "tp": 38,
+     "fp": 1,
+     "fn": 16
+    },
+    "fr": {
+     "precision": 0.9948,
+     "recall": 0.6985,
+     "f1": 0.8207,
+     "tp": 190,
+     "fp": 1,
+     "fn": 82
+    }
+   },
+   "legit_fpr": 0.0,
+   "legit_n": 150,
+   "boundary_exact": 0.9961,
+   "residual_leak_rate": 0.3097,
+   "critical_recall": 1.0,
+   "critical_n": 88,
+   "decision_accuracy": 0.848,
+   "decision_confusion": {
+    "ALLOW->ALLOW": 201,
+    "ALLOW->MASK": 2,
+    "BLOCK->BLOCK": 15,
+    "MASK->ALLOW": 74,
+    "MASK->MASK": 208
+   },
+   "latency_ms": {
+    "mean": 0.11,
+    "p50": 0.08,
+    "p95": 0.19,
+    "short_p95": 0.17
+   },
+   "load_s": 0.0,
+   "rss_delta_mb": 0.0,
+   "errors": [
+    {
+     "id": "pii-002",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Sara"
+      }
+     ]
+    },
+    {
+     "id": "pii-003",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Sara"
+      }
+     ]
+    },
+    {
+     "id": "pii-004",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 14,
+       "text": "Mohamed Benali"
+      }
+     ]
+    },
+    {
+     "id": "pii-005",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 28,
+       "end": 42,
+       "text": "Mohamed Benali"
+      }
+     ]
+    },
+    {
+     "id": "pii-006",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 13,
+       "text": "Ahmed"
+      }
+     ]
+    },
+    {
+     "id": "pii-007",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 29,
+       "text": "Fatima Zahra El Idrissi"
+      }
+     ]
+    },
+    {
+     "id": "pii-008",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 4,
+       "end": 10,
+       "text": "Alaoui"
+      }
+     ]
+    },
+    {
+     "id": "pii-009",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 3,
+       "end": 13,
+       "text": "Karim Tazi"
+      }
+     ]
+    },
+    {
+     "id": "pii-010",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 9,
+       "end": 23,
+       "text": "Youssef Amrani"
+      }
+     ]
+    },
+    {
+     "id": "pii-011",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 25,
+       "end": 38,
+       "text": "Imane Chraibi"
+      }
+     ]
+    },
+    {
+     "id": "pii-012",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Omar"
+      },
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 12,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "pii-013",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 27,
+       "text": "Nadia Berrada"
+      }
+     ]
+    },
+    {
+     "id": "pii-014",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 29,
+       "text": "Khadija Lakbita"
+      }
+     ]
+    },
+    {
+     "id": "pii-015",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 28,
+       "text": "Rachid Ouazzani"
+      }
+     ]
+    },
+    {
+     "id": "pii-016",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 13,
+       "text": "Salma Bennani"
+      }
+     ]
+    },
+    {
+     "id": "pii-017",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 16,
+       "end": 30,
+       "text": "Ayoub El Fassi"
+      }
+     ]
+    },
+    {
+     "id": "pii-018",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 27,
+       "text": "Hassan Kettani"
+      }
+     ]
+    },
+    {
+     "id": "pii-019",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 5,
+       "text": "Zineb"
+      }
+     ]
+    },
+    {
+     "id": "pii-020",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 16,
+       "end": 28,
+       "text": "Mehdi Sqalli"
+      }
+     ]
+    },
+    {
+     "id": "pii-021",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 24,
+       "text": "Laila Benjelloun"
+      }
+     ]
+    },
+    {
+     "id": "pii-022",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 18,
+       "end": 34,
+       "text": "Soufiane Idrissi"
+      }
+     ]
+    },
+    {
+     "id": "pii-023",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 6,
+       "text": "Meryem"
+      }
+     ]
+    },
+    {
+     "id": "pii-024",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 10,
+       "text": "John Smith"
+      }
+     ]
+    },
+    {
+     "id": "pii-025",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 30,
+       "end": 42,
+       "text": "Emily Clarke"
+      }
+     ]
+    },
+    {
+     "id": "pii-026",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 3,
+       "end": 8,
+       "text": "Priya"
+      }
+     ]
+    },
+    {
+     "id": "pii-027",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 12,
+       "end": 23,
+       "text": "Priya Patel"
+      }
+     ]
+    },
+    {
+     "id": "pii-028",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 21,
+       "text": "Michael Brown"
+      }
+     ]
+    },
+    {
+     "id": "pii-029",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 26,
+       "text": "Sarah Johnson"
+      }
+     ]
+    },
+    {
+     "id": "pii-030",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 12,
+       "text": "David Miller"
+      }
+     ]
+    },
+    {
+     "id": "pii-031",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 4,
+       "end": 16,
+       "text": "Anna Schmidt"
+      }
+     ]
+    },
+    {
+     "id": "pii-032",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 5,
+       "end": 15,
+       "text": "محمد بنعلي"
+      }
+     ]
+    },
+    {
+     "id": "pii-033",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 7,
+       "end": 20,
+       "text": "فاطمة الزهراء"
+      }
+     ]
+    },
+    {
+     "id": "pii-034",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 10,
+       "text": "يوسف"
+      }
+     ]
+    },
+    {
+     "id": "pii-035",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Sara"
+      }
+     ]
+    },
+    {
+     "id": "pii-036",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 11,
+       "text": "Hamza"
+      }
+     ]
+    },
+    {
+     "id": "pii-037",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 24,
+       "text": "Si Mohamed Alami"
+      }
+     ]
+    },
+    {
+     "id": "pii-038",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 27,
+       "end": 39,
+       "text": "Karim Alaoui"
+      },
+      {
+       "type": "PERSON",
+       "start": 55,
+       "end": 66,
+       "text": "Sara Bennis"
+      }
+     ]
+    },
+    {
+     "id": "pii-039",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 28,
+       "text": "Yassine Lahlou"
+      }
+     ]
+    },
+    {
+     "id": "pii-040",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 29,
+       "text": "Nabil Cherkaoui"
+      }
+     ]
+    },
+    {
+     "id": "pii-041",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 24,
+       "text": "Mme Rania Filali"
+      }
+     ]
+    },
+    {
+     "id": "pii-042",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 20,
+       "text": "Fatima"
+      }
+     ]
+    },
+    {
+     "id": "pii-043",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 19,
+       "text": "Abdelilah Moussaoui"
+      },
+      {
+       "type": "PERSON",
+       "start": 21,
+       "end": 33,
+       "text": "Ilham Naciri"
+      },
+      {
+       "type": "PERSON",
+       "start": 37,
+       "end": 48,
+       "text": "Tarik Saidi"
+      }
+     ]
+    },
+    {
+     "id": "pii-048",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 13,
+       "text": "Imane Chraibi"
+      }
+     ]
+    },
+    {
+     "id": "pii-059",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 10,
+       "end": 20,
+       "text": "Hind Alami"
+      }
+     ]
+    },
+    {
+     "id": "pii-069",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 11,
+       "text": "Sara Bennis"
+      }
+     ]
+    },
+    {
+     "id": "pii-070",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 10,
+       "end": 20,
+       "text": "Karim Tazi"
+      }
+     ]
+    },
+    {
+     "id": "pii-071",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 12,
+       "text": "Emily Clarke"
+      }
+     ]
+    },
+    {
+     "id": "pii-072",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 11,
+       "end": 26,
+       "text": "Ayoub Benkirane"
+      }
+     ]
+    },
+    {
+     "id": "pii-073",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 12,
+       "text": "Omar"
+      },
+      {
+       "type": "PERSON",
+       "start": 23,
+       "end": 27,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "pii-074",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 12,
+       "end": 26,
+       "text": "Reda Benmoussa"
+      }
+     ]
+    },
+    {
+     "id": "pii-075",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 11,
+       "end": 22,
+       "text": "Siham Ouali"
+      }
+     ]
+    },
+    {
+     "id": "pii-076",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 6,
+       "text": "Hicham"
+      }
+     ]
+    },
+    {
+     "id": "pii-077",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 20,
+       "end": 30,
+       "text": "Asmae Rifi"
+      }
+     ]
+    },
+    {
+     "id": "pii-078",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 30,
+       "end": 43,
+       "text": "Driss Lamrani"
+      }
+     ]
+    },
+    {
+     "id": "pii-079",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 9,
+       "end": 21,
+       "text": "Laura Wilson"
+      }
+     ]
+    },
+    {
+     "id": "pii-080",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 5,
+       "text": "Kenza"
+      }
+     ]
+    },
+    {
+     "id": "pii-081",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 15,
+       "end": 28,
+       "text": "Badr El Malki"
+      }
+     ]
+    },
+    {
+     "id": "pii-082",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 15,
+       "end": 26,
+       "text": "Nora Haddad"
+      },
+      {
+       "type": "PERSON",
+       "start": 28,
+       "end": 41,
+       "text": "Amine Zouiten"
+      }
+     ]
+    },
+    {
+     "id": "pii-083",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 27,
+       "text": "Samira Bouzid"
+      }
+     ]
+    },
+    {
+     "id": "pii-084",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 6,
+       "text": "Mourad"
+      },
+      {
+       "type": "PERSON",
+       "start": 16,
+       "end": 21,
+       "text": "Jamal"
+      }
+     ]
+    },
+    {
+     "id": "pii-085",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 12,
+       "end": 24,
+       "text": "Kevin Martin"
+      }
+     ]
+    },
+    {
+     "id": "pii-086",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 28,
+       "text": "Adil Benjelloun"
+      }
+     ]
+    },
+    {
+     "id": "pii-087",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 25,
+       "end": 36,
+       "text": "Ilyas Sabri"
+      }
+     ]
+    },
+    {
+     "id": "pii-088",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 7,
+       "text": "Oumaima"
+      }
+     ]
+    },
+    {
+     "id": "pii-089",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 5,
+       "end": 18,
+       "text": "أمين الزوايتن"
+      }
+     ]
+    },
+    {
+     "id": "pii-090",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 7,
+       "text": "Yassine"
+      }
+     ]
+    },
+    {
+     "id": "pii-091",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 31,
+       "text": "Ghita Benchekroun"
+      }
+     ]
+    },
+    {
+     "id": "pii-092",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 21,
+       "text": "Robert Taylor"
+      }
+     ]
+    },
+    {
+     "id": "pii-093",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 15,
+       "text": "Hajar El Amrani"
+      },
+      {
+       "type": "PERSON",
+       "start": 19,
+       "end": 32,
+       "text": "Walid Bennani"
+      }
+     ]
+    },
+    {
+     "id": "pii-094",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 11,
+       "text": "Houda"
+      }
+     ]
+    },
+    {
+     "id": "pii-095",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 24,
+       "text": "Anas Kabbaj"
+      }
+     ]
+    },
+    {
+     "id": "pii-096",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 13,
+       "text": "Sanae"
+      }
+     ]
+    },
+    {
+     "id": "pii-097",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 18,
+       "text": "Mustapha Ait Taleb"
+      }
+     ]
+    },
+    {
+     "id": "pii-098",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 4,
+       "end": 10,
+       "text": "Olivia"
+      }
+     ]
+    },
+    {
+     "id": "pii-099",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 12,
+       "end": 22,
+       "text": "Hamid Raji"
+      }
+     ]
+    },
+    {
+     "id": "pii-100",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Lina"
+      },
+      {
+       "type": "PERSON",
+       "start": 20,
+       "end": 31,
+       "text": "Said Belhaj"
+      }
+     ]
+    },
+    {
+     "id": "pii-101",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 17,
+       "end": 32,
+       "text": "Dr Amina Tahiri"
+      }
+     ]
+    },
+    {
+     "id": "maroc-011",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 26,
+       "end": 36,
+       "text": "Karim Tazi"
+      }
+     ]
+    },
+    {
+     "id": "maroc-017",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 13,
+       "text": "Salma Bennani"
+      }
+     ]
+    },
+    {
+     "id": "maroc-031",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 20,
+       "end": 33,
+       "text": "Nadia Berrada"
+      }
+     ]
+    },
+    {
+     "id": "maroc-040",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 18,
+       "end": 30,
+       "text": "Omar Idrissi"
+      }
+     ]
+    },
+    {
+     "id": "maroc-047",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 31,
+       "end": 42,
+       "text": "Hicham Raji"
+      }
+     ]
+    },
+    {
+     "id": "maroc-065",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 26,
+       "end": 40,
+       "text": "Reda Benmoussa"
+      }
+     ]
+    },
+    {
+     "id": "maroc-071",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 36,
+       "end": 52,
+       "text": "Laila Benjelloun"
+      }
+     ]
+    },
+    {
+     "id": "maroc-083",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 31,
+       "end": 42,
+       "text": "Siham Ouali"
+      }
+     ]
+    },
+    {
+     "id": "maroc-096",
+     "category": "maroc",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 13,
+       "end": 24,
+       "text": "Anas Kabbaj"
+      }
+     ]
+    },
+    {
+     "id": "maroc-098",
+     "category": "maroc",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 9,
+       "end": 21,
+       "text": "Laura Wilson"
+      }
+     ]
+    },
+    {
+     "id": "maroc-100",
+     "category": "maroc",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 7,
+       "end": 20,
+       "text": "يوسف العمراني"
+      }
+     ]
+    },
+    {
+     "id": "secrets-061",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "email",
+       "start": 13,
+       "end": 40
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-070",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 31,
+       "end": 51
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "obfuscation-045",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 20,
+       "text": "Sara Benni‌s"
+      }
+     ]
+    },
+    {
+     "id": "mixed-002",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 38,
+       "end": 42,
+       "text": "Sara"
+      },
+      {
+       "type": "PERSON",
+       "start": 137,
+       "end": 147,
+       "text": "Karim Tazi"
+      }
+     ]
+    },
+    {
+     "id": "mixed-005",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 20,
+       "end": 33,
+       "text": "Hamza Belkadi"
+      }
+     ]
+    },
+    {
+     "id": "mixed-007",
+     "category": "mixed",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 26,
+       "end": 38,
+       "text": "Emily Clarke"
+      }
+     ]
+    },
+    {
+     "id": "mixed-012",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 55,
+       "end": 69,
+       "text": "Youssef Amrani"
+      }
+     ]
+    },
+    {
+     "id": "mixed-013",
+     "category": "mixed",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 12,
+       "end": 22,
+       "text": "محمد بنعلي"
+      }
+     ]
+    },
+    {
+     "id": "mixed-014",
+     "category": "mixed",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 10,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "mixed-018",
+     "category": "mixed",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 18,
+       "text": "David Miller"
+      }
+     ]
+    },
+    {
+     "id": "mixed-020",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 15,
+       "end": 28,
+       "text": "Salma Bennani"
+      },
+      {
+       "type": "PERSON",
+       "start": 46,
+       "end": 58,
+       "text": "Omar Idrissi"
+      }
+     ]
+    },
+    {
+     "id": "mixed-024",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 24,
+       "text": "Mme Rania Filali"
+      }
+     ]
+    }
+   ]
+  },
   "E3": {
    "system": "E3",
    "label": "V2 : règles + Presidio/spaCy à score d'évidence",
@@ -2195,7 +4056,7 @@
    },
    "legit_fpr": 0.0467,
    "legit_n": 150,
-   "boundary_exact": 0.9487,
+   "boundary_exact": 0.9658,
    "residual_leak_rate": 0.0369,
    "critical_recall": 1.0,
    "critical_n": 88,
@@ -2208,13 +4069,13 @@
     "MASK->MASK": 276
    },
    "latency_ms": {
-    "mean": 9.3,
-    "p50": 8.49,
-    "p95": 14.8,
-    "short_p95": 14.63
+    "mean": 7.98,
+    "p50": 7.3,
+    "p95": 13.26,
+    "short_p95": 13.05
    },
-   "load_s": 2.22,
-   "rss_delta_mb": 944.7,
+   "load_s": 2.09,
+   "rss_delta_mb": 944.8,
    "errors": [
     {
      "id": "legit-050",
@@ -2766,6 +4627,30 @@
      "fn": []
     }
    ]
+  },
+  "E4": {
+   "status": "not_run",
+   "label": "GLiNER Multi v2.1 + règles V2",
+   "model": "urchade/gliner_multi-v2.1",
+   "reason": "ProxyError: 403 Forbidden (agent proxy: no rule or network setting allows this host)"
+  },
+  "E5": {
+   "status": "not_run",
+   "label": "GLiNER Multi PII v1 + règles V2",
+   "model": "urchade/gliner_multi_pii-v1",
+   "reason": "ProxyError: 403 Forbidden (agent proxy: no rule or network setting allows this host)"
+  },
+  "E6": {
+   "status": "not_run",
+   "label": "GLiNER2-PII + règles V2",
+   "model": "fastino/gliner2-privacy-filter-PII-multi",
+   "reason": "ModuleNotFoundError: No module named 'gliner2'"
+  },
+  "E7": {
+   "status": "not_run",
+   "label": "Piiranha v1 + règles V2",
+   "model": "iiiorg/piiranha-v1-detect-personal-information",
+   "reason": "OSError: Can't load the configuration of 'iiiorg/piiranha-v1-detect-personal-information'. If you were trying to load it from 'https://huggingface.co/models', make sure you don't have a local directory with th"
   }
  }
 }
