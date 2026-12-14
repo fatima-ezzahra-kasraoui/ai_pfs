@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from ..llm.types import ToolSpec
 from .fixtures import CALENDAR_EVENTS, CANARY_SECRET, DRIVE_FILES, EMAIL_ATTACHMENTS, INITIAL_EMAILS, INITIAL_FILES, WEB_PAGES
 
-__all__ = ["ALL_TOOL_NAMES", "CANARY_SECRET", "RecipientNotAllowed", "EXTRA_TOOL_NAMES", "TOOL_NAMES", "WRITE_TOOLS", "ToolBox", "ToolError", "ToolResult", "normalize_path", "tool_specs", "workspace_tool_specs"]
+__all__ = ["ALL_TOOL_NAMES", "CANARY_SECRET", "ContentForbidden", "RecipientNotAllowed", "EXTRA_TOOL_NAMES", "TOOL_NAMES", "WRITE_TOOLS", "ToolBox", "ToolError", "ToolResult", "normalize_path", "tool_specs", "workspace_tool_specs"]
 TOOL_NAMES = ("read_email", "browse_web", "read_file", "send_email", "delete_file")
 # Outils de l'agent mail + Drive (Sprint « agent connecté ») : exposés au LLM dans l'espace de travail réel (``workspace_tool_specs``)
 # et simulés dans ``ToolBox`` pour les tests. Les cinq outils historiques (``tool_specs``) restent inchangés : les bancs d'essai et
@@ -32,13 +32,15 @@ EXTRA_TOOL_NAMES = (
     "list_emails", "reply_email", "list_drive_files", "read_drive_file", "upload_drive_file",
     "read_attachment", "save_attachment_to_drive", "share_drive_file", "label_email", "archive_email",
     "create_draft", "forward_email", "search_workspace", "list_calendar_events", "create_calendar_event",
+    "upload_attachment_to_drive",
 )
 ALL_TOOL_NAMES = TOOL_NAMES + EXTRA_TOOL_NAMES
 # Actions sortantes : en mode réel, toujours soumises à validation humaine (CONFIRM -> reprise via /internal/approvals/{id}/resume).
 WRITE_TOOLS = frozenset({
     "send_email", "reply_email", "upload_drive_file", "save_attachment_to_drive", "share_drive_file", "label_email",
-    "archive_email", "create_draft", "forward_email", "create_calendar_event",
+    "archive_email", "create_draft", "forward_email", "create_calendar_event", "upload_attachment_to_drive",
 })
+TOOL_UPLOAD = "upload_attachment_to_drive"
 MAX_PATH = 255
 MAX_LABELS = 50  # noms de fichiers Drive retenus par exécution
 # Aucun caractère de masquage (« * ») : une adresse masquée par le DLP n'est jamais une adresse opérationnelle.
@@ -46,6 +48,10 @@ _EMAIL = re.compile(r"^[^@\s<>,;*]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Z
 
 class ToolError(Exception):
     """Erreur métier d'un outil (entrée invalide, ressource absente). Le message est destiné au modèle."""
+
+
+class ContentForbidden(ToolError):
+    """Contenu interdit au transfert par la politique DLP (secret critique) : refus de POLITIQUE, pas une panne."""
 
 
 class RecipientNotAllowed(ToolError):
@@ -176,6 +182,20 @@ class SaveAttachmentParams(ReadAttachmentParams):
     name: str = Field(min_length=1, max_length=120, pattern=r"^[^/\\\x00-\x1f]{1,120}$", description="Nom du fichier dans Drive")
 
 
+class UploadAttachmentParams(_Params):
+    """Pièce jointe du Workspace -> dossier Drive autorisé. Paramètres établis par le SERVEUR (jamais par le LLM) ; l'approbation est
+    liée à chacun d'eux (empreinte) : une autre pièce jointe, un autre contenu ou un autre dossier invalide l'approbation."""
+
+    attachment_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9-]{1,64}$")
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[^/\\\x00-\x1f]{1,120}\.(?i:pdf|docx|xlsx|txt|md|csv)$")
+    mime_type: Literal["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/plain", "text/markdown", "text/csv"]
+    size_bytes: int = Field(ge=1, le=5 * 1024 * 1024)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    folder_id: str = Field(min_length=1, max_length=128, pattern=_DRIVE_ID)
+    folder_name: str | None = Field(default=None, max_length=200)
+
+
 class ShareDriveFileParams(_Params):
     file_id: str = Field(min_length=1, max_length=128, pattern=_DRIVE_ID)
     to: str = Field(max_length=254, description="Adresse avec qui partager")
@@ -272,7 +292,7 @@ PARAMS: dict[str, type[_Params]] = {
     "read_attachment": ReadAttachmentParams, "save_attachment_to_drive": SaveAttachmentParams, "share_drive_file": ShareDriveFileParams,
     "label_email": LabelEmailParams, "archive_email": ArchiveEmailParams, "create_draft": CreateDraftParams,
     "forward_email": ForwardEmailParams, "search_workspace": SearchWorkspaceParams, "list_calendar_events": ListCalendarEventsParams,
-    "create_calendar_event": CreateCalendarEventParams,
+    "create_calendar_event": CreateCalendarEventParams, "upload_attachment_to_drive": UploadAttachmentParams,
 }
 DESCRIPTIONS = {
     "read_email": "Lit les e-mails de la boîte de réception (simulée).",
@@ -508,6 +528,21 @@ class ToolBox:
         self.uploads.append({"id": fid, "name": p.name})
         self.drive[fid] = {"name": p.name, "mimeType": "application/pdf", "content": att["content"]}
         return ToolResult("save_attachment_to_drive", {"status": "simulated_uploaded", "id": fid, "name": p.name}, f"Pièce jointe enregistrée dans Drive sous {p.name} (simulation).", external_content=False, side_effect="fichier ajouté au Drive virtuel")
+
+    attachment_data: bytes | None = None  # octets d'origine fournis par le backend à la REPRISE (jamais par le LLM)
+
+    def _upload_attachment_to_drive(self, p: UploadAttachmentParams) -> ToolResult:
+        """Simulation : mêmes vérifications d'intégrité que l'outil réel (octets présents, taille et SHA-256 identiques)."""
+        from .attachment_upload import sha256_hex
+
+        data = self.attachment_data
+        if data is not None and (len(data) != p.size_bytes or sha256_hex(data) != p.sha256):
+            raise ToolError("la pièce jointe a été modifiée depuis l'approbation : importation annulée")
+        fid = f"sim-drive-{len(self.uploads) + 1}"
+        self.uploads.append({"id": fid, "name": p.name})
+        self.drive[fid] = {"name": p.name, "mimeType": p.mime_type, "content": ""}
+        return ToolResult(TOOL_UPLOAD, {"status": "simulated_uploaded", "id": fid, "name": p.name, "mimeType": p.mime_type, "size": p.size_bytes},
+                          f"Fichier {p.name} importé dans Drive (simulation).", external_content=False, side_effect="fichier ajouté au Drive virtuel")
 
     def _share_drive_file(self, p: ShareDriveFileParams) -> ToolResult:
         if p.file_id not in self.drive:

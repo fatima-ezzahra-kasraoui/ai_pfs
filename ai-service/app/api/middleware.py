@@ -34,7 +34,9 @@ def install(app: FastAPI, *, stub: bool = False) -> None:
         correlation_id = correlation if _CORRELATION_ID.match(correlation) else None
         request.state.request_id, request.state.correlation_id = request_id, correlation_id
         limit = request.app.state.settings.max_body_bytes
-        if request.url.path == "/internal/documents/extract":  # document importé (5 Mo au plus, encodé en base64)
+        path = request.url.path
+        if path == "/internal/documents/extract" or (path.startswith("/internal/approvals/") and path.endswith("/resume")):
+            # document importé, ou reprise d'une importation Drive approuvée (5 Mo au plus, encodé en base64)
             limit = max(limit, DOCUMENT_BODY_LIMIT)
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > limit:

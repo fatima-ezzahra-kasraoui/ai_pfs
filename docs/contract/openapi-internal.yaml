@@ -704,7 +704,7 @@ components:
       properties:
         actor: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9._@+-]+$" }
     ToolName:
-      enum: [read_email, browse_web, read_file, send_email, delete_file, list_emails, reply_email, list_drive_files, read_drive_file, upload_drive_file, read_attachment, save_attachment_to_drive, share_drive_file, label_email, archive_email, create_draft, forward_email, search_workspace, list_calendar_events, create_calendar_event]
+      enum: [read_email, browse_web, read_file, send_email, delete_file, list_emails, reply_email, list_drive_files, read_drive_file, upload_drive_file, read_attachment, save_attachment_to_drive, share_drive_file, label_email, archive_email, create_draft, forward_email, search_workspace, list_calendar_events, create_calendar_event, upload_attachment_to_drive]
     ToolFixture:
       type: object
       required: [name, content]
@@ -758,6 +758,10 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
         text: { type: string, minLength: 1, maxLength: 40000 }
+        id: { type: [string, "null"], pattern: "^[A-Za-z0-9-]{1,64}$", description: "Identifiant de la pièce jointe conservée par le backend (importation Drive)." }
+        mimeType: { type: [string, "null"], maxLength: 120 }
+        sizeBytes: { type: [integer, "null"], minimum: 0, maximum: 5242880 }
+        sha256: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: "Empreinte SHA-256 des octets originaux (jamais les octets eux-mêmes)." }
     Composition:
       type: object
       required: [kind, body]
@@ -949,6 +953,10 @@ components:
         tool: { $ref: "#/components/schemas/ToolName" }
         arguments: { type: object, additionalProperties: true, description: "Paramètres EXACTS de l'action suspendue (comparés à ceux conservés par le service)." }
         correlationId: { type: string, maxLength: 128 }
+        attachmentBase64:
+          type: string
+          maxLength: 7000000
+          description: "upload_attachment_to_drive uniquement : octets ORIGINAUX de la pièce jointe (base64), conservés par le backend. Hors empreinte ; taille et SHA-256 revérifiés avant l'écriture."
     ResumeResponse:
       type: object
       required: [verdict, result]

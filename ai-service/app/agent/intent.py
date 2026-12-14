@@ -178,6 +178,9 @@ class Intent:
     follow_up: bool = False  # modification d'un contenu déjà rédigé (« traduis-le », « raccourcis-le »)
     word_limit: int | None = None
     target_language: str | None = None
+    # Importer une pièce jointe du Workspace dans Drive (« enregistre le PDF joint dans mon Drive ») : parcours déterministe dédié,
+    # jamais un résumé ni un bloc de rédaction (agent/attachment_upload.py).
+    attachment_upload: bool = False
 
     def allowed_tools(self, all_tools: frozenset[str] | set[str]) -> frozenset[str] | None:
         """Outils proposés au modèle ; ``None`` : aucun filtrage (comportement historique)."""
@@ -240,9 +243,16 @@ def _number(token: str | None) -> int | None:
 
 
 def classify(text: str) -> Intent:
+    from .attachment_upload import strip_negations, wants_upload
+
     t = fold(text).strip()
     if not t:
         return Intent("general")
+    if wants_upload(text):
+        # « Je ne souhaite ni résumer ni analyser ce PDF ; importe-le dans Drive » : la négation exclut résumé et analyse.
+        return Intent("action", workspace=True, drive=True, attachment_upload=True)
+    # Propositions niées retirées avant toute règle (« ne pas résumer » n'est pas une demande de résumé).
+    t = strip_negations(t).strip() or t
     workspace = bool(WORKSPACE_REF.search(t))
     # Question THÉORIQUE sur un service (« Qu'est-ce que Gmail ? », « Comment fonctionne Google Drive ? ») : aucune référence aux
     # données de l'utilisateur -> aucune consultation de l'espace de travail.

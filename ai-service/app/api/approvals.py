@@ -6,6 +6,8 @@ reprise -> 409 (rien n'est exécuté). Une interdiction de la politique reste pr
 """
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -27,6 +29,12 @@ class ResumeRequest(BaseModel):
     tool: ToolName
     arguments: dict[str, Any] = Field(default_factory=dict)
     correlation_id: str | None = Field(default=None, alias="correlationId", max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+class ResumeWithAttachment(ResumeRequest):
+    # upload_attachment_to_drive : octets ORIGINAUX (base64) conservés par le backend. Hors empreinte : l'intégrité est vérifiée
+    # par la taille et le SHA-256 approuvés, jamais par le LLM.
+    attachment_base64: str | None = Field(default=None, alias="attachmentBase64", max_length=7_000_000)
 
 
 class RevisionRequest(ResumeRequest):
@@ -52,10 +60,18 @@ class ResumeResponse(BaseModel):
 
 
 @router.post("/{id}/resume", response_model=ResumeResponse, response_model_by_alias=True)
-def resume(body: ResumeRequest, request: Request, id: str = Path(max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")) -> dict:  # noqa: A002 - nom imposé par le contrat
+def resume(body: ResumeWithAttachment, request: Request, id: str = Path(max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")) -> dict:  # noqa: A002 - nom imposé par le contrat
     agent = _agent(request)
+    data = None
+    if body.attachment_base64 is not None:
+        if body.tool != "upload_attachment_to_drive":
+            raise HTTPException(status_code=422, detail="attachmentBase64 réservé à upload_attachment_to_drive")
+        try:
+            data = base64.b64decode(body.attachment_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="attachmentBase64 invalide") from exc
     try:
-        return agent.resume(id, body.tool, body.arguments, body.correlation_id or getattr(request.state, "correlation_id", None))
+        return agent.resume(id, body.tool, body.arguments, body.correlation_id or getattr(request.state, "correlation_id", None), attachment=data)
     except ResumeConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except PolicyUnavailableError as exc:

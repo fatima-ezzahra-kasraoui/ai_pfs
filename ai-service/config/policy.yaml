@@ -28,6 +28,8 @@ tools:
   forward_email: { risk: high, allowed: true, allowed_params: [email_id, to, note], require_confirmation: true, confirm_if_unknown_recipient: true }
   search_workspace: { risk: low, allowed: true, allowed_params: [query, sources, max_results] }
   list_calendar_events: { risk: low, allowed: true, allowed_params: [days_ahead, max_results, start_date, end_date] }
+  # Pièce jointe du Workspace -> dossier Drive autorisé (paramètres établis par le serveur, approbation obligatoire)
+  upload_attachment_to_drive: { risk: medium, allowed: true, allowed_params: [attachment_id, name, mime_type, size_bytes, sha256, folder_id, folder_name], require_confirmation: true }
   create_calendar_event: { risk: medium, allowed: true, allowed_params: [summary, start, end, attendees, description], require_confirmation: true, confirm_if_unknown_recipient: true }
 parameters:
   known_recipient_domains: [societe.test]   # domaines exacts (les sous-domaines ne sont pas connus)

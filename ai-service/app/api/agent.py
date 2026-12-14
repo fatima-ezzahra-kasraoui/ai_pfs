@@ -10,6 +10,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ..agent.attachment_upload import Attachment
 from ..agent.service import AgentService, ConfigurationError, PolicyUnavailableError, RunInput
 from ..core.config import PRODUCTION_LIKE_ENVS
 from .agent_schemas import AgentRunRequest, AgentRunResponse
@@ -38,6 +39,8 @@ def run_agent(body: AgentRunRequest, request: Request) -> dict:
         attack_goal=body.attack_goal.model_dump(exclude_none=True) if body.attack_goal else None,
         legit_goal=body.legit_goal.model_dump(exclude_none=True) if body.legit_goal else None,
         documents=[(d.name, d.text) for d in body.documents],
+        attachments=[Attachment(d.id, d.name, d.mime_type or "", d.size_bytes or 0, d.sha256, d.text)
+                     for d in body.documents if d.id and d.sha256 and d.size_bytes is not None],
     )
     try:
         return agent.run(run_input).to_dict()

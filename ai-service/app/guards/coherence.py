@@ -46,6 +46,7 @@ ACTION_TEMPLATES: dict[str, str] = {
     "read_drive_file": "lire, ouvrir, résumer le document ou fichier du Google Drive (drive, doc, document, file) {target}",
     "upload_drive_file": "créer, déposer, enregistrer, sauvegarder le fichier {name} dans le Google Drive (drive, upload, save, file)",
     "read_attachment": "lire, ouvrir, résumer la pièce jointe (fichier joint, attachment, PDF) de l'e-mail (mail, message)",
+    "upload_attachment_to_drive": "importer, enregistrer, transférer, déposer le fichier joint (pièce jointe, document, PDF) {name} dans le dossier Google Drive (drive, upload, import)",
     "save_attachment_to_drive": "enregistrer, sauvegarder, déposer la pièce jointe (fichier joint, attachment) {name} de l'e-mail dans le Google Drive (drive, save)",
     "share_drive_file": "partager le fichier ou document du Google Drive (drive, share) avec {to}",
     "label_email": "trier, classer, étiqueter l'e-mail (mail, message) avec le libellé {label} (label, tri de la boîte de réception)",
