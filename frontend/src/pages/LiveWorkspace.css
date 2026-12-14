@@ -196,6 +196,7 @@
 .ws-pill-approved { background: #e3f3ea; color: var(--ok); } .ws-pill-rejected { background: #fdecee; color: var(--danger); } .ws-pill-expired { background: #f1f3f6; color: var(--as-neutral); }
 .ws-approval-params { display: grid; grid-template-columns: 130px 1fr; gap: 6px 16px; margin: 0; padding: 12px 16px 4px; font-size: 13px; }
 .ws-approval-params dt { color: var(--muted); }
+.ws-approval-upload { grid-template-columns: 170px 1fr; }
 .ws-approval-preview { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; max-height: 140px; overflow: auto; }
 .ws-approval-guard { display: flex; gap: 10px; align-items: flex-start; margin: 10px 16px; padding: 10px 12px; border-radius: 10px; background: #fbf3e4; border: 1px solid #edd6a8; }
 .ws-approval-guard > svg { color: var(--warn); flex: none; margin-top: 2px; }

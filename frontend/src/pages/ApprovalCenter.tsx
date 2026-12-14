@@ -39,6 +39,7 @@ const CONSEQUENCE: Record<string, string> = {
   archive_email: "L'email sera retiré de la boîte de réception (archivé, non supprimé).",
   upload_drive_file: "Un fichier sera créé dans le dossier Drive autorisé.",
   save_attachment_to_drive: "La pièce jointe sera enregistrée dans le dossier Drive autorisé.",
+  upload_attachment_to_drive: "Le fichier original joint dans le Workspace (et non un résumé ni une copie texte) sera importé dans le dossier Drive autorisé, après revérification de sa taille et de son empreinte SHA-256.",
   share_drive_file: "Le document sera partagé avec la personne indiquée, qui pourra y accéder.",
   delete_file: "Le fichier sera supprimé.",
   create_calendar_event: "Un événement sera créé dans l'agenda ; les participants indiqués peuvent recevoir une invitation.",
