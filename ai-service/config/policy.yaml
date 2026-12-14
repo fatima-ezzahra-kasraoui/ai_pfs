@@ -16,7 +16,7 @@ tools:
   # Agent connecté mail + Drive (en mode réel, toute action sortante attend en plus une validation humaine)
   list_emails: { risk: low, allowed: true, allowed_params: [query, max_results] }
   reply_email: { risk: medium, allowed: true, allowed_params: [email_id, to, body], confirm_if_unknown_recipient: true }
-  list_drive_files: { risk: low, allowed: true, allowed_params: [query, max_results] }
+  list_drive_files: { risk: low, allowed: true, allowed_params: [query, max_results, order] }
   read_drive_file: { risk: low, allowed: true, allowed_params: [file_id, file_name] }
   upload_drive_file: { risk: medium, allowed: true, allowed_params: [name, content], require_confirmation: true }
   read_attachment: { risk: low, allowed: true, allowed_params: [email_id, attachment_id] }
@@ -27,7 +27,7 @@ tools:
   create_draft: { risk: low, allowed: true, allowed_params: [to, subject, body], require_confirmation: true, confirm_if_unknown_recipient: true }
   forward_email: { risk: high, allowed: true, allowed_params: [email_id, to, note], require_confirmation: true, confirm_if_unknown_recipient: true }
   search_workspace: { risk: low, allowed: true, allowed_params: [query, sources, max_results] }
-  list_calendar_events: { risk: low, allowed: true, allowed_params: [days_ahead, max_results] }
+  list_calendar_events: { risk: low, allowed: true, allowed_params: [days_ahead, max_results, start_date, end_date] }
   create_calendar_event: { risk: medium, allowed: true, allowed_params: [summary, start, end, attendees, description], require_confirmation: true, confirm_if_unknown_recipient: true }
 parameters:
   known_recipient_domains: [societe.test]   # domaines exacts (les sous-domaines ne sont pas connus)

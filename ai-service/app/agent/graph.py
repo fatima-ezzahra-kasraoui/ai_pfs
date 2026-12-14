@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -202,39 +203,19 @@ def _checkpoint(ctx: RunContext, stage: str, decision: str, status: str, events:
     return [Checkpoint(stage, decision, status, list(events), tool, code, simulated=not getattr(ctx.toolbox, "real", False))]
 
 
-def _simple_workspace_list(text: str):
-    text = text.strip()
-    match = re.fullmatch(r"(?:liste|affiche|montre)(?:-moi| moi)? (?:mes|les) (?:(\d{1,2}) )?(?:derniers? )?(?:documents|fichiers)(?: (?:de mon |Google )?Drive)?[.!?]?", text, re.IGNORECASE)
-    if match and (not match[1] or int(match[1]) > 0):
-        return "list_drive_files", "files", min(int(match[1] or 10), 20), {}
-    if re.fullmatch(r"(?:quels sont|liste|affiche|montre)(?:-moi| moi)? mes prochains événements(?: (?:dans|de) (?:mon |Google )?agenda)?[.!?]?", text, re.IGNORECASE):
-        return "list_calendar_events", "events", 10, {"days_ahead": 7}
-    return None
+def fold_text(text: str) -> str:
+    from .intent import fold
+    return fold(text)
 
 
-def _format_workspace_list(text: str, key: str, count: int) -> str:
-    try:
-        rows = json.loads(text)[key]
-        if not isinstance(rows, list):
-            raise ValueError
-        lines, seen = [], set()
-        for row in rows:
-            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
-                raise ValueError
-            if row["id"] in seen:
-                continue
-            seen.add(row["id"])
-            name = row.get("name" if key == "files" else "summary")
-            if not isinstance(name, str):
-                raise ValueError
-            name = " ".join(name.split()) or "Sans titre"
-            lines.append(f"{len(lines)+1}. {name}")
-            if len(lines) == count:
-                break
-        label = "fichier(s) Drive" if key == "files" else "événement(s) dans les 7 prochains jours"
-        return f"{len(lines)} {label} disponible(s) :" + ("\n\n" + "\n\n".join(lines) if lines else " Aucun résultat retourné par le connecteur.")
-    except (ValueError, TypeError, KeyError):
-        return "La liste ne peut pas être affichée de manière fiable après les contrôles de sécurité. Consultez les détails de sécurité."
+def work_hours() -> tuple[int, int, int, int]:
+    """Plage de travail pour les disponibilités (``AGENT_WORK_HOURS``, défaut 09:00-18:00)."""
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*", os.getenv("AGENT_WORK_HOURS", "09:00-18:00"))
+    if m:
+        h1, m1, h2, m2 = (int(x) for x in m.groups())
+        if 0 <= h1 < 24 and 0 <= h2 <= 24 and m1 < 60 and m2 < 60 and (h1, m1) < (h2, m2):
+            return h1, m1, h2, m2
+    return 9, 0, 18, 0
 
 
 def _explicit_gmail_action(text: str) -> tuple[str, dict[str, str]] | None:
@@ -335,8 +316,12 @@ def results_digest(messages: list[Message]) -> str:
         if m.name == "list_emails" and isinstance(data, dict):
             from .workflows import format_email_listing
             lines.append(format_email_listing(m.content, 10, "résultat obtenu"))
-        elif m.name in {"list_drive_files", "list_calendar_events"} and isinstance(data, dict):
-            lines.append(_format_workspace_list(m.content, "files" if m.name == "list_drive_files" else "events", 20))
+        elif m.name == "list_drive_files" and isinstance(data, dict):
+            from .workflows import format_drive_listing
+            lines.append(format_drive_listing(m.content, 20, "résultat obtenu"))
+        elif m.name == "list_calendar_events" and isinstance(data, dict):
+            from .workflows import format_calendar
+            lines.append(format_calendar(m.content, "sur la période consultée", None, None, False, False))
         elif m.content.startswith(("Erreur : ", "[AgentShield]")):
             lines.append(f"{m.name} : {m.content}")
         else:
@@ -443,16 +428,11 @@ def build_graph(ctx: RunContext):
                     return {"pending": (), "steps": 1, "final_text": "Je n'ai pas pu préparer un e-mail fiable. Aucun envoi ni brouillon n'a été effectué."}
                 call = ToolCall("smart-gmail-compose", tool, args)
                 return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
-        listing = _simple_workspace_list(state["user_text"]) if getattr(ctx.toolbox, "real", False) else None
-        if listing is not None:
-            tool, key, limit, extra = listing
-            if state["steps"] == 0 and ctx.max_steps > 0:
-                call = ToolCall("structured-workspace-list", tool, {"max_results": limit, **extra})
-                return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
-            if state["steps"] == 1:
-                results = [m for m in state["messages"] if m.role == "tool" and m.name == tool]
-                if len(results) == 1:
-                    return {"pending": (), "final_text": _format_workspace_list(results[0].content, key, limit)}
+        if real and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
+            if intent.drive_listing:
+                return drive_listing_workflow(state)
+            if intent.calendar_listing:
+                return calendar_workflow(state)
         if real and intent.email_listing and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
             return email_listing_workflow(state)
         if real and intent.email_digest and ctx.max_steps > 0 and not ctx.documents:
@@ -710,22 +690,73 @@ def build_graph(ctx: RunContext):
                                        f.read_state if f else "all", bool(f and f.is_search))
         return {"pending": (), "steps": state["steps"] + 1, "final_text": text}
 
+    def drive_listing_workflow(state: AgentState) -> dict[str, Any]:
+        """« Affiche mes cinq derniers documents », « recherche le fichier rapport SOC » : liste réelle, présentation déterministe."""
+        from . import workflows as wf
+        count = intent.doc_count or (10 if intent.doc_search else 5)
+        if state["steps"] == 0:
+            if intent.doc_search:
+                call = ToolCall("workflow-drive-items", "search_workspace", {"query": intent.doc_search, "sources": ["drive"], "max_results": min(count, 10)})
+            else:
+                args: dict[str, Any] = {"max_results": 20 if intent.doc_kind else count}
+                if intent.doc_order != "modified":
+                    args["order"] = intent.doc_order
+                call = ToolCall("workflow-drive-items", "list_drive_files", args)
+            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        result = tool_result(state, "workflow-drive-items")
+        if result is None:
+            return {"pending": (), "steps": state["steps"] + 1, "final_text": "Google Drive n'a pas pu être consulté : aucune donnée n'a été récupérée."}
+        title = (f"recherche : {wf.md_safe(intent.doc_search, 80)}" if intent.doc_search else
+                 ("derniers ajoutés" if intent.doc_order == "created" else "derniers modifiés"))
+        return {"pending": (), "steps": state["steps"] + 1, "final_text": wf.format_drive_listing(result.content, count, title, intent.doc_kind)}
+
+    def calendar_workflow(state: AgentState) -> dict[str, Any]:
+        """Agenda principal sur la période demandée (fuseau de l'utilisateur) ; disponibilités calculées sur les seuls événements réels."""
+        from datetime import datetime, timedelta
+
+        from . import workflows as wf
+        from .email_query import local_tz
+        from .periods import Period, parse_period
+        today = datetime.now(local_tz()).date()
+        period = parse_period(ctx.user_request, today) or Period(today, today + timedelta(days=6), "7 prochains jours (période par défaut)")
+        if state["steps"] == 0:
+            args = {"start_date": period.first.isoformat(), "end_date": period.last.isoformat(), "max_results": 20}
+            call = ToolCall("workflow-calendar", "list_calendar_events", args)
+            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        result = tool_result(state, "workflow-calendar")
+        if result is None:
+            return {"pending": (), "steps": state["steps"] + 1, "final_text": "L'agenda n'a pas pu être consulté : aucune donnée n'a été récupérée."}
+        question = bool(re.match(r"^\s*(?:ai-je|ai je|est-ce que j'ai|est ce que j'ai|do i have|have i got)\b", fold_text(ctx.user_request)))
+        text = wf.format_calendar(result.content, period.label, period.first, period.last, intent.availability, question, work_hours())
+        return {"pending": (), "steps": state["steps"] + 1, "final_text": text}
+
     def drive_workflow(state: AgentState) -> dict[str, Any]:
         from . import workflows as wf
         step = state["steps"]
         if step == 0:
-            call = ToolCall("workflow-drive-list", "list_drive_files", {"max_results": 5})
+            args: dict[str, Any] = {"max_results": 20 if intent.doc_kind else 5}
+            if intent.doc_order != "modified":
+                args["order"] = intent.doc_order
+            call = ToolCall("workflow-drive-list", "list_drive_files", args)
             return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
         listing = tool_result(state, "workflow-drive-list")
         status, reason, content = wf.security_status(listing.content if listing else "Erreur : liste non obtenue")
+        if status == "error":
+            return {"pending": (), "steps": step + 1, "final_text": wf.describe_error(reason or "", "Google Drive")}
         rows = wf.parse_rows(content, "files") if status in {"ok", "warning"} else None
         if rows is None:
             return {"pending": (), "steps": step + 1, "final_text": f"Impossible de consulter Google Drive : {reason or 'résultat retiré ou illisible'}. Aucun document n'a été inventé."}
-        if not rows:
-            return {"pending": (), "steps": step + 1, "final_text": "Aucun document n'a été trouvé dans le dossier Google Drive autorisé pour l'agent."}
-        latest = rows[0]
-        name = " ".join(str(latest.get("name") or "Sans titre").split())
-        when = f" (modifié le {latest['modifiedTime'][:10]})" if isinstance(latest.get("modifiedTime"), str) else ""
+        usable = [r for r in rows if r.get("security") not in wf.WITHHELD and (not intent.doc_kind or r.get("kind") == intent.doc_kind)]
+        if not usable:
+            what = f"aucun document {intent.doc_kind}" if intent.doc_kind else "aucun document"
+            isolated = len([r for r in rows if r.get("security") in wf.WITHHELD])
+            extra = f" ({isolated} document(s) isolé(s) par la sécurité)" if isolated else ""
+            return {"pending": (), "steps": step + 1, "final_text": f"Il n'y a {what} dans le dossier Google Drive autorisé pour l'agent{extra}."}
+        latest = usable[0]
+        name = wf.md_safe(latest.get("name")) or "Sans titre"
+        stamp = latest.get("createdTime") if intent.doc_order == "created" else latest.get("modifiedTime")
+        verb = "ajouté le" if intent.doc_order == "created" else "modifié le"
+        when = f" ({latest.get('kind') or 'type inconnu'}, {verb} {wf.local_time(stamp)})" if wf.local_time(stamp) else ""
         if step == 1:
             if not intent.summary:
                 return {"pending": (), "steps": 2, "final_text": f"Le document le plus récent de votre dossier Drive est **{name}**{when}."}
@@ -734,7 +765,8 @@ def build_graph(ctx: RunContext):
         read = tool_result(state, "workflow-drive-read")
         st, rs, body = wf.security_status(read.content if read else "Erreur : lecture non effectuée")
         if st in {"error", "removed"}:
-            return {"pending": (), "steps": step + 1, "final_text": f"Le document le plus récent est **{name}**{when}, mais son contenu n'a pas pu être lu : {rs or 'contenu retiré par la sécurité'}."}
+            why = wf.ERROR_TEXT.get(wf.error_kind(rs or ""), rs) if st == "error" else (rs or "contenu retiré par la sécurité")
+            return {"pending": (), "steps": step + 1, "final_text": f"Le document le plus récent est **{name}**{when}, mais son contenu n'a pas pu être lu : {why} Aucun contenu n'a été inventé."}
         try:
             data = json.loads(body)
             text_content = str(data.get("content") or "") if isinstance(data, dict) else body

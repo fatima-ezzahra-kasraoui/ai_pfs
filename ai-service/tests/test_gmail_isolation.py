@@ -333,9 +333,9 @@ def test_same_incoherent_action_without_injection_only_requires_confirmation(mon
 
 
 def test_guard_d_still_masks_sensitive_data_of_delivered_emails(monkeypatch):
-    setup(monkeypatch, [mail("k", "Ops <ops@societe.test>", "Clé AKIAIOSFODNN7EXAMPLE", "voir clé")])
+    setup(monkeypatch, [mail("k", "Compta <compta@societe.test>", "IBAN MA64011519000001205000534921", "voir pièce")])
     out, _ = run("Affiche mes 1 derniers e-mails")
-    assert "AKIAIOSFODNN7EXAMPLE" not in out.final_text and "AKI****" in out.final_text
+    assert "MA64011519000001205000534921" not in out.final_text and "MA64****" in out.final_text
 
 
 # ============================================================================ 21-23, 25. données réelles, actions, erreurs, audit

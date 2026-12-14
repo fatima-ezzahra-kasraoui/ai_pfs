@@ -127,6 +127,7 @@ class ReplyEmailParams(_Params):
 class ListDriveFilesParams(_Params):
     query: str | None = Field(default=None, max_length=100, description="Partie du nom de fichier (facultatif)")
     max_results: int = Field(default=10, ge=1, le=20)
+    order: Literal["modified", "created", "name"] = Field(default="modified", description="Tri : dernier modifié (défaut), dernier ajouté, nom")
 
 
 _DRIVE_NAME = r"^[^/\\\x00-\x1f]{1,120}$"
@@ -211,9 +212,28 @@ class SearchWorkspaceParams(_Params):
     max_results: int = Field(default=5, ge=1, le=10)
 
 
+_DAY = r"^\d{4}-\d{2}-\d{2}$"
+
+
 class ListCalendarEventsParams(_Params):
     days_ahead: int = Field(default=7, ge=1, le=30)
     max_results: int = Field(default=10, ge=1, le=20)
+    start_date: str | None = Field(default=None, pattern=_DAY, description="Premier jour (AAAA-MM-JJ, fuseau de l'utilisateur) ; défaut : maintenant")
+    end_date: str | None = Field(default=None, pattern=_DAY, description="Dernier jour INCLUS (AAAA-MM-JJ) ; défaut : start_date + days_ahead")
+
+    @model_validator(mode="after")
+    def _range(self) -> ListCalendarEventsParams:
+        from datetime import date
+        try:
+            first = date.fromisoformat(self.start_date) if self.start_date else None
+            last = date.fromisoformat(self.end_date) if self.end_date else None
+        except ValueError as exc:
+            raise ValueError("date invalide (AAAA-MM-JJ)") from exc
+        if last and not first:
+            raise ValueError("end_date exige start_date")
+        if first and last and not 0 <= (last - first).days <= 61:
+            raise ValueError("période invalide (fin après le début, 62 jours maximum)")
+        return self
 
 
 class CreateCalendarEventParams(_Params):
@@ -222,6 +242,21 @@ class CreateCalendarEventParams(_Params):
     end: str = Field(max_length=40, description="Fin ISO 8601 avec fuseau")
     attendees: list[str] = Field(default_factory=list, max_length=10)
     description: str = Field(default="", max_length=4_000)
+
+    @model_validator(mode="after")
+    def _times(self) -> CreateCalendarEventParams:
+        """Plage vérifiée AVANT l'approbation (avant : une date sans fuseau n'échouait qu'APRÈS la validation humaine)."""
+        from datetime import datetime, timedelta
+        try:
+            s = datetime.fromisoformat(self.start.replace("Z", "+00:00"))
+            e = datetime.fromisoformat(self.end.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("date invalide : ISO 8601 avec fuseau attendu (2026-12-08T10:00:00+01:00)") from exc
+        if s.tzinfo is None or e.tzinfo is None:
+            raise ValueError("date sans fuseau horaire : préciser le décalage (ex. +01:00)")
+        if not timedelta(0) < e - s <= timedelta(hours=24):
+            raise ValueError("plage horaire invalide (fin après le début, 24 h maximum)")
+        return self
 
     @field_validator("attendees")
     @classmethod

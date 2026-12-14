@@ -86,6 +86,10 @@ _VOLITION_INFINITIVE = re.compile(
     r"programmer|inviter|send|forward|share|reply|archive|upload|schedule)\b"
 )
 _CREATE = re.compile(r"\b(?:cree|creer|creez|create)\b[^.?!\n]{0,20}\b(?:brouillon|draft|evenement|event|rendez-vous|reunion)\b"
+                     # « Prépare / organise / planifie une réunion lundi à 10 h » : création d'événement (aperçu puis approbation),
+                     # mais « prépare un compte rendu de réunion » reste une rédaction (le nom doit suivre directement l'article).
+                     r"|\b(?:prepare|preparer|organise|organiser|planifie|planifier|programme|programmer|fixe|fixer|cale|caler|book|schedule|set up)\s+"
+                     r"(?:une?|la|le|ma|mon|a|an|the)?\s*(?:reunion|rendez-vous|rdv|meeting|evenement|event|appel|call|point)\b"
                      r"|\b(?:ajoute|add)\b[^.?!\n]{0,30}\b(?:agenda|calendrier|calendar)\b"
                      r"|\b(?:supprime|supprimez|efface|effacez|delete|remove)\b[^.?!\n]{0,30}(?:\.[a-z0-9]{2,4}\b|\b(?:fichiers?|files?|documents?|dossiers?|evenements?|events?)\b)")
 
@@ -135,6 +139,14 @@ LISTING = re.compile(r"\b(?:affiche|afficher|affichez|liste|lister|listez|montre
 SUMMARY = re.compile(r"\b(?:resume|resumer|resumez|summari[sz]e|synthese|synthetise|contenu|content|que disent|de quoi parlent|analyse|analyser)\b")
 COUNT = re.compile(r"\b(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|two|three|four|five|seven|eight|nine|ten)\s+(?:derni\w*\s+|last\s+|latest\s+|recent\w*\s+)?(?:e-?mails?|mails?|courriels?|messages?|emails?)")
 COUNT_AFTER = re.compile(r"\b(?:derni\w*|last|latest)\s+(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|two|three|four|five)\b")
+DOC_COUNT = re.compile(r"\b(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|two|three|four|five|ten)\s+(?:derni\w*\s+|last\s+|latest\s+|recent\w*\s+)?"
+                       r"(?:documents?|fichiers?|files?|docs?|rapports?|pdfs?)\b")
+DOC_SEARCH = re.compile(r"\b(?:cherche|recherche|trouve|retrouve|search|find|look for)\s+(?:moi\s+)?(?:le|la|les|un|une|mon|ma|mes|the|a|my)?\s*"
+                        r"(?:fichiers?|documents?|files?|docs?)\s+(?:nomme\w*\s+|intitule\w*\s+|appele\w*\s+|named\s+|called\s+)?"
+                        r"(?:«\s*(?P<q>[^»]{1,80}?)\s*»|\"(?P<q2>[^\"]{1,80})\"|(?P<bare>[\w' .-]{2,80}?))\s*(?:dans\b|sur\b|in\b|on\b|[.?!]|$)")
+DOC_KIND = {"pdf": "PDF", "word": "Word", "docx": "Word", "excel": "Excel", "xlsx": "Excel", "tableur": "Google Sheets",
+            "google doc": "Google Docs", "google docs": "Google Docs", "sheets": "Google Sheets", "slides": "Google Slides", "presentation": "Google Slides"}
+AVAILABILITY = re.compile(r"\b(?:disponibilites?|disponible|dispo|libre|creneaux? libres?|free slots?|availability|available|am i free)\b")
 LATEST_DOC = re.compile(r"\b(?:dernier|derniere|plus recent|plus recente|latest|last|most recent)\b[^.?!\n]{0,30}\b(?:document|fichier|file|rapport|doc)\b"
                         r"|\b(?:document|fichier|file|rapport)\b[^.?!\n]{0,20}\b(?:le plus recent|la plus recente|most recent|latest)\b")
 WORD_LIMIT = re.compile(r"\b(?:en |de |d'|limite[e]? a |maximum |max(?:imum)? |pas plus de |moins de |under |within |at most |no more than |up to )?"
@@ -157,6 +169,11 @@ class Intent:
     summary: bool = False
     count: int | None = None
     latest_document: bool = False
+    doc_count: int | None = None  # « mes cinq derniers documents »
+    doc_search: str | None = None  # « recherche le fichier rapport SOC » -> « rapport SOC »
+    doc_kind: str | None = None  # « mon dernier document PDF » -> « PDF »
+    doc_order: str = "modified"  # modified | created (« dernier document ajouté »)
+    availability: bool = False  # « mes disponibilités demain », « suis-je libre vendredi »
     plural: bool = False  # plusieurs e-mails visés (« mes e-mails », « 3 derniers mails ») : parcours de synthèse
     follow_up: bool = False  # modification d'un contenu déjà rédigé (« traduis-le », « raccourcis-le »)
     word_limit: int | None = None
@@ -200,7 +217,18 @@ class Intent:
 
     @property
     def drive_latest(self) -> bool:
-        return self.kind == "read" and self.drive and self.latest_document and not self.email
+        return self.kind == "read" and self.drive and self.latest_document and not self.email and not self.calendar and self.doc_count in (None, 1)
+
+    @property
+    def drive_listing(self) -> bool:
+        """« Affiche mes cinq derniers documents », « recherche le fichier rapport SOC » : liste structurée et déterministe."""
+        return (self.kind == "read" and self.drive and not self.email and not self.calendar and not self.summary and not self.drive_latest
+                and (self.listing or self.doc_count is not None or self.doc_search is not None))
+
+    @property
+    def calendar_listing(self) -> bool:
+        """« Quels sont mes rendez-vous aujourd'hui ? », « mes disponibilités demain », « ai-je une réunion vendredi ? »."""
+        return self.kind == "read" and self.calendar and not self.email and not self.drive
 
 
 def _number(token: str | None) -> int | None:
@@ -238,11 +266,29 @@ def classify(text: str) -> Intent:
     if target is None and lang is None and re.search(r"\b(?:in english|en anglais)\b", t):
         target = "en"
     email_filter = parse_filter(text) if email else None
+    doc_count = doc_search = doc_kind = None
+    doc_order = "modified"
+    if drive:
+        dm = DOC_COUNT.search(t)
+        doc_count = max(1, min(_number(dm.group(1)) or 5, 20)) if dm else None
+        sm = DOC_SEARCH.search(t)
+        if sm:
+            # Terme recherché pris dans le texte d'origine (accents conservés), au même emplacement relatif quand c'est possible.
+            value = (sm.group("q") or sm.group("q2") or sm.group("bare") or "").strip(" .'")
+            original = re.search(re.escape(value).replace("e", "[eéèêë]"), text, re.IGNORECASE) if value else None
+            doc_search = (original.group(0) if original else value)[:80] or None
+            if doc_search and fold(doc_search) in {"pdf", "word", "excel", "le plus recent", "recent"}:
+                doc_search = None
+        doc_kind = next((v for k, v in DOC_KIND.items() if re.search(rf"\b{k}\b", t)), None)
+        if re.search(r"\b(?:ajoute|ajoutes|ajoutee|ajoutees|added|uploade\w*|uploaded|depose|deposes|deposee|cree|crees|created|nouveau|nouveaux)\b", t):
+            doc_order = "created"
     common = dict(workspace=workspace, email=email, drive=drive, calendar=calendar, phishing=phishing,
                   plural=bool(re.search(r"\b(?:e-?mails|mails|courriels|messages|emails)\b", t)) or (count or 0) > 1,
                   read_state=email_filter.read_state if email_filter else ALL, email_filter=email_filter,
                   listing=bool(LISTING.search(t)), summary=bool(SUMMARY.search(t)), count=count,
-                  latest_document=bool(LATEST_DOC.search(t)), word_limit=word_limit, target_language=target)
+                  latest_document=bool(LATEST_DOC.search(t)), word_limit=word_limit, target_language=target,
+                  doc_count=doc_count, doc_search=doc_search, doc_kind=doc_kind, doc_order=doc_order,
+                  availability=bool(calendar and AVAILABILITY.search(t)))
     if _is_action(t):
         return Intent("action", **common)
     compose = bool(COMPOSE.search(t)) or bool(target and re.search(r"\b(?:tradui|translat)", t))

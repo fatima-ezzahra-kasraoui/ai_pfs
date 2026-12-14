@@ -17,6 +17,9 @@ RUN pip install --no-cache-dir pypdf==6.1.3
 # Ligne séparée pour ne pas invalider le cache des couches lourdes (spaCy, Presidio).
 RUN pip install --no-cache-dir "cryptography>=43,<47"
 
+# Base de fuseaux IANA (AGENT_TIMEZONE=Africa/Casablanca) : agenda et dates Gmail dans l'heure locale de l'utilisateur.
+RUN pip install --no-cache-dir "tzdata>=2024.1"
+
 # Guard D, option GLiNER (DLP_NER=gliner) : PyTorch CPU + gliner, environ 1 Go de plus. Désactivé par défaut.
 # docker compose -p agentshield build --build-arg INSTALL_GLINER=true ai-service
 ARG INSTALL_GLINER=false

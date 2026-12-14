@@ -24,6 +24,7 @@ from app.llm import LLMResponse, ToolCall
 from app.llm.errors import LLMTimeoutError
 from app.llm.providers.mock import ScriptedLLM
 from app.models.verdict import Verdict
+from tests.drive_mock import folder_aware
 
 
 # ============================================================================ doublures
@@ -309,7 +310,7 @@ def test_drive_listing_excludes_folders_and_shortcuts():
         seen.append(request.url.params.get("q", ""))
         return httpx.Response(200, json={"files": []})
 
-    DriveClient(Creds(), httpx.MockTransport(handler), folder_id="lab").list_files(None, 5)
+    DriveClient(Creds(), httpx.MockTransport(folder_aware(handler)), folder_id="lab").list_files(None, 5)
     assert "mimeType != 'application/vnd.google-apps.folder'" in seen[0] and "'lab' in parents" in seen[0]
     assert "application/vnd.google-apps.shortcut" in seen[0]
 
