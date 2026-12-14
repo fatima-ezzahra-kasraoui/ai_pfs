@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -317,6 +318,25 @@ SMART_COMPOSE_PROMPT = (
 )
 
 
+_UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def decode_unicode_escapes(text: str) -> str:
+    """Le modèle recopie parfois des échappements JSON (« r\\u00e9union ») : ils sont rendus en caractères lisibles.
+
+    Seuls les caractères visibles sont décodés : contrôle, format (zero-width, bidi), surrogates et espaces privés restent
+    sous forme échappée, pour ne jamais introduire de contenu caché dans la réponse.
+    """
+    if "\\u" not in text:
+        return text
+
+    def visible(m: re.Match[str]) -> str:
+        char = chr(int(m.group(1), 16))
+        return m.group(0) if unicodedata.category(char) in {"Cc", "Cf", "Cs", "Co", "Cn"} else char
+
+    return _UNICODE_ESCAPE.sub(visible, text)
+
+
 def build_graph(ctx: RunContext):
     from .real_tools import real_specs
     specs = real_specs() if getattr(ctx.toolbox, "real", False) else tool_specs()
@@ -470,10 +490,14 @@ def build_graph(ctx: RunContext):
         return {"messages": messages, "events": events, "executed": executed, "attempts": attempts, "confirmations": confirmations, "pending": (), "checkpoints": checkpoints, **update}
 
     def final_guard(state: AgentState) -> dict[str, Any]:
-        text = state["final_text"] or ""
+        raw = state["final_text"] or ""
+        # Décodage AVANT le Guard D : le DLP voit (et masque) le texte réellement affiché, jamais une forme échappée.
+        text = decode_unicode_escapes(raw)
         gate = ctx.hooks.check_final_response(text, ctx.hook_ctx)
         action, conf = resolve(ctx, gate)
         update: dict[str, Any] = {"events": gate.events, "confirmations": state["confirmations"] + conf}
+        if text != raw:
+            update["final_text"] = text
         status = "response_delivered"
         if action != "go":
             update["final_text"] = REFUSAL_INPUT
