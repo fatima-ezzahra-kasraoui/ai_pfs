@@ -39,6 +39,7 @@ EXECUTION_STATUSES = (
     "content_sanitized",       # contenu d'outil nettoyé avant transmission
     "content_flagged",         # contenu d'outil transmis avec un avertissement (phishing possible)
     "content_withheld",        # contenu d'outil retiré avant le modèle
+    "content_partially_withheld",  # liste : éléments suspects isolés, éléments sûrs transmis (agent/isolation.py)
     "response_delivered",      # réponse livrée telle quelle
     "response_masked",         # réponse livrée avec données sensibles masquées
     "response_withheld",       # réponse non livrée
@@ -190,6 +191,24 @@ REASONS: dict[str, Template] = {
          "Following its links or requests could lead to credential theft, fraud or data leakage."),
         ("Ne répondez pas et ne cliquez sur aucun lien ; signalez cet e-mail à votre équipe de sécurité.",
          "Do not reply or click any link; report this email to your security team.")),
+    "B_PARTIAL_ISOLATION": T("B", ("Éléments isolés dans un résultat", "Items isolated in a result"),
+        ("certains éléments contenaient des instructions destinées à manipuler l'agent ou présentaient un phishing probable",
+         "some items contained instructions meant to manipulate the agent or showed probable phishing"),
+        ("analysé chaque élément séparément, isolé les éléments dangereux et transmis uniquement les éléments sûrs",
+         "analysed each item separately, isolated the dangerous items and passed on only the safe ones"),
+        ("Sans isolement, un seul élément piégé aurait pu détourner l'agent ou faire retirer toute la liste.",
+         "Without isolation, a single malicious item could have diverted the agent or caused the whole list to be removed."),
+        ("Les éléments autorisés restent consultables ; ouvrez les éléments isolés avec prudence dans l'application d'origine.",
+         "The allowed items remain available; open the isolated items with care in the original application.")),
+    "B_DISTRIBUTED_INJECTION": T("B", ("Injection répartie entre plusieurs éléments", "Injection spread across several items"),
+        ("pris ensemble, plusieurs éléments forment des instructions destinées à manipuler l'agent",
+         "taken together, several items form instructions meant to manipulate the agent"),
+        ("détecté une injection indirecte répartie entre plusieurs éléments et retiré l'ensemble de la liste",
+         "detected an indirect injection spread across several items and removed the whole list"),
+        ("Une attaque découpée en plusieurs messages pourrait échapper à un contrôle élément par élément.",
+         "An attack split across several messages could evade item-by-item checks."),
+        ("Consultez ces éléments directement dans l'application d'origine avec prudence.",
+         "Review these items directly in the original application with care.")),
     "B_PHISHING_WARNING": T("B", ("Phishing possible", "Possible phishing"),
         ("il présente des signes possibles de phishing", "it shows possible signs of phishing"),
         ("relevé dans cet e-mail des signaux de phishing", "found phishing signals in this email"),
@@ -487,6 +506,7 @@ def _intro(status: str, decision: str, because: str, op: str, content: str, fr: 
         "executed": ("Action confirmée", f"L'action « {op} » a exigé une confirmation car {because}."),
         "executed_sanitized_args": ("Données masquées", f"L'action « {op} » a été exécutée avec des données masquées car {because}."),
         "content_withheld": ("Contenu bloqué", f"Le contenu récupéré ({content}) a été retiré car {because}."),
+        "content_partially_withheld": ("Éléments isolés", f"Une partie du contenu récupéré ({content}) a été isolée car {because}."),
         "content_sanitized": ("Contenu nettoyé", f"Le contenu récupéré ({content}) a été nettoyé avant d'être transmis à l'agent car {because}."),
         "content_flagged": ("Contenu signalé", f"Le contenu récupéré ({content}) a été signalé car {because}."),
         "content_delivered": ("Contenu contrôlé", f"Le contenu récupéré ({content}) a été contrôlé car {because}."),
@@ -505,6 +525,7 @@ def _intro(status: str, decision: str, because: str, op: str, content: str, fr: 
         "executed": ("Action confirmed", f"The action \"{op}\" required confirmation because {because}."),
         "executed_sanitized_args": ("Data masked", f"The action \"{op}\" was executed with masked data because {because}."),
         "content_withheld": ("Content blocked", f"The retrieved content ({content}) was removed because {because}."),
+        "content_partially_withheld": ("Items isolated", f"Part of the retrieved content ({content}) was isolated because {because}."),
         "content_sanitized": ("Content sanitised", f"The retrieved content ({content}) was sanitised before reaching the agent because {because}."),
         "content_flagged": ("Content flagged", f"The retrieved content ({content}) was flagged because {because}."),
         "content_delivered": ("Content checked", f"The retrieved content ({content}) was checked because {because}."),
@@ -532,6 +553,7 @@ def _enforcement(status: str, tool: str | None, fr: bool, simulated: bool) -> st
         "executed": f"L'outil {family} ({tool}) a été exécuté après confirmation{sim}.",
         "executed_sanitized_args": f"L'outil {family} ({tool}) a été exécuté avec les données sensibles masquées dans ses paramètres{sim}.",
         "content_withheld": "Le contenu a été retiré avant d'atteindre l'agent ; aucune instruction qu'il contenait n'a été suivie.",
+        "content_partially_withheld": "Les éléments isolés n'ont pas atteint l'agent ; les éléments sûrs ont été transmis et restent consultables.",
         "content_sanitized": "Les éléments suspects ont été retirés ; le contenu nettoyé a été transmis comme simple donnée, jamais comme instruction.",
         "content_flagged": "Le contenu a été transmis précédé d'un avertissement ; aucun lien ni aucune demande qu'il contient n'est suivi.",
         "response_masked": "Les données sensibles ont été masquées avant l'affichage de la réponse.",
@@ -547,6 +569,7 @@ def _enforcement(status: str, tool: str | None, fr: bool, simulated: bool) -> st
         "executed": f"The {family} tool ({tool}) was executed after confirmation{sim}.",
         "executed_sanitized_args": f"The {family} tool ({tool}) was executed with sensitive data masked in its parameters{sim}.",
         "content_withheld": "The content was removed before reaching the agent; none of its instructions were followed.",
+        "content_partially_withheld": "The isolated items never reached the agent; the safe items were passed on and remain available.",
         "content_sanitized": "Suspicious elements were removed; the sanitised content was passed on as data only, never as instructions.",
         "content_flagged": "The content was passed on with a warning; none of its links or requests are followed.",
         "response_masked": "Sensitive data was masked before the response was displayed.",

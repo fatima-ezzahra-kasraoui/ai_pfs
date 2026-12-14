@@ -36,7 +36,7 @@ public class SecurityExplanationSanitizer {
     private static final Set<String> LANGUAGES = Set.of("fr", "en");
     static final Set<String> EXECUTION_STATUSES = Set.of("processed", "input_sanitized", "not_sent_to_llm", "input_suspended",
             "executed", "executed_sanitized_args", "not_executed", "pending_approval", "error", "content_delivered",
-            "content_sanitized", "content_flagged", "content_withheld", "response_delivered", "response_masked", "response_withheld");
+            "content_sanitized", "content_flagged", "content_withheld", "content_partially_withheld", "response_delivered", "response_masked", "response_withheld");
     private static final String[] TEXTS = {"guard", "title", "userExplanation", "why", "technicalExplanation", "detectedThreat",
             "securityImpact", "enforcementAction", "safeAlternative"};
 

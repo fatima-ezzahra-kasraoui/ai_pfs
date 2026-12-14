@@ -35,6 +35,7 @@ def token(tmp_path, monkeypatch):
                                 "expiry": "2999-01-01T00:00:00Z", "scopes": ["https://www.googleapis.com/auth/gmail.readonly",
                                                                              "https://www.googleapis.com/auth/drive.file"]}))
     monkeypatch.setenv("GOOGLE_TOKEN_FILE", str(path))
+    monkeypatch.setenv("GOOGLE_LAB_TOKEN_FALLBACK", "true")  # token.json : mode laboratoire explicitement configuré
     monkeypatch.setenv("AGENT_REAL_TOOLS", "true")
     monkeypatch.setenv("AGENT_MAIL_PROVIDER", "gmail")
     monkeypatch.setenv("AGENT_DRIVE_PROVIDER", "gdrive")

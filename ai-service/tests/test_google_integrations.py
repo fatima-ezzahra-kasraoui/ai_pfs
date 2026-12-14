@@ -12,6 +12,7 @@ from app.integrations.drive import DriveClient
 from app.integrations.gmail import GmailClient, html_to_text, parse_message
 from app.integrations.google_api import GoogleAPIError
 from app.integrations.google_auth import GoogleAuthError, GoogleCredentials
+from tests.drive_mock import folder_aware
 
 
 def b64(text: str) -> str:
@@ -214,7 +215,7 @@ def drive_handler(uploads, queries):
 
 
 def drive(folder="lab", uploads=None, queries=None):
-    return DriveClient(FixedCreds(), httpx.MockTransport(drive_handler(uploads if uploads is not None else [], queries if queries is not None else [])), folder_id=folder)
+    return DriveClient(FixedCreds(), httpx.MockTransport(folder_aware(drive_handler(uploads if uploads is not None else [], queries if queries is not None else []))), folder_id=folder)
 
 
 def test_drive_list_is_confined_to_folder_and_escapes_query():

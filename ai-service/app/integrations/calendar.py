@@ -34,22 +34,53 @@ class CalendarClient:
         self.api = GoogleAPI(CALENDAR_BASE, credentials, transport)
         self._clock = clock
 
-    def list_events(self, days_ahead: int = 7, max_results: int = 10) -> list[dict[str, Any]]:
-        now = self._clock()
-        params = {"timeMin": now.isoformat(), "timeMax": (now + timedelta(days=max(1, min(int(days_ahead), 30)))).isoformat(),
-                  "singleEvents": "true", "orderBy": "startTime", "maxResults": max(1, min(int(max_results), MAX_EVENTS))}
-        data = self.api.get_json("calendars/primary/events", params=params)
-        out = []
-        for e in data.get("items") or []:
-            out.append({
-                "id": e.get("id"), "summary": str(e.get("summary", ""))[:300],
-                "start": (e.get("start") or {}).get("dateTime") or (e.get("start") or {}).get("date"),
-                "end": (e.get("end") or {}).get("dateTime") or (e.get("end") or {}).get("date"),
-                "organizer": (e.get("organizer") or {}).get("email"),
-                "attendees": [a.get("email") for a in e.get("attendees") or [] if a.get("email")][:20],
-                "location": str(e.get("location", ""))[:300],
-                "description": str(e.get("description", ""))[:MAX_DESCRIPTION],
-            })
+    def list_events(self, days_ahead: int = 7, max_results: int = 10, time_min: datetime | None = None, time_max: datetime | None = None,
+                    calendar_id: str = "primary") -> list[dict[str, Any]]:
+        """Événements de l'agenda ``calendar_id`` entre ``time_min`` et ``time_max`` (par défaut : maintenant -> + ``days_ahead`` jours).
+
+        * ``singleEvents=true`` : les occurrences des événements RÉCURRENTS sont développées (champ ``recurring``) ;
+        * événements annulés exclus (``status == cancelled``) ; événements sur la journée entière signalés (``allDay``) ;
+        * ``timeZone`` : fuseau de l'utilisateur (``AGENT_TIMEZONE``, Africa/Casablanca par défaut) pour les heures renvoyées ;
+        * pagination (``nextPageToken``) jusqu'au nombre demandé : une première page incomplète n'est pas « la fin de l'agenda ».
+        Une erreur Google est levée (jamais transformée en agenda vide).
+        """
+        from ..agent.email_query import tz_name
+
+        if calendar_id != "primary":
+            raise GoogleAPIError("seul l'agenda principal (primary) est autorisé pour l'agent")
+        start = time_min or self._clock()
+        end = time_max or (start + timedelta(days=max(1, min(int(days_ahead), 30))))
+        if end <= start or end - start > timedelta(days=62):
+            raise GoogleAPIError("période d'agenda invalide (62 jours maximum)")
+        wanted = max(1, min(int(max_results), MAX_EVENTS))
+        out: list[dict[str, Any]] = []
+        token = None
+        for _ in range(5):
+            params = {"timeMin": start.isoformat(), "timeMax": end.isoformat(), "singleEvents": "true", "orderBy": "startTime",
+                      "maxResults": wanted, "timeZone": tz_name(), "showDeleted": "false"}
+            if token:
+                params["pageToken"] = token
+            data = self.api.get_json("calendars/primary/events", params=params)
+            for e in data.get("items") or []:
+                if not isinstance(e, dict) or e.get("status") == "cancelled":
+                    continue
+                s, f = e.get("start") or {}, e.get("end") or {}
+                out.append({
+                    "id": e.get("id"), "summary": str(e.get("summary", ""))[:300],
+                    "start": s.get("dateTime") or s.get("date"), "end": f.get("dateTime") or f.get("date"),
+                    "allDay": "date" in s and "dateTime" not in s, "timeZone": s.get("timeZone") or data.get("timeZone") or tz_name(),
+                    "status": e.get("status") or "confirmed", "recurring": bool(e.get("recurringEventId")),
+                    "busy": e.get("transparency") != "transparent",
+                    "organizer": (e.get("organizer") or {}).get("email"),
+                    "attendees": [a.get("email") for a in e.get("attendees") or [] if isinstance(a, dict) and a.get("email")][:20],
+                    "location": str(e.get("location", ""))[:300],
+                    "description": str(e.get("description", ""))[:MAX_DESCRIPTION],
+                })
+                if len(out) >= wanted:
+                    return out
+            token = data.get("nextPageToken")
+            if not isinstance(token, str) or not token:
+                break
         return out
 
     def create_event(self, summary: str, start: str, end: str, attendees: list[str] | None = None, description: str = "") -> dict[str, Any]:

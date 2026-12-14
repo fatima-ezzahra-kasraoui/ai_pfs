@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AWAITING_APPROVAL, decisionReason, groupConversations, guardCForTools, lastDecisionOf, mergeRuns, securityNotices, visibleRuns, worstEvent } from "./model";
 import type { GuardEvent, RunResult } from "./types";
+import { isolationSummary, sanitizeHint } from "./RunDetails";
 
 const ev = (module: string, stage: string, decision: string, extra: Partial<GuardEvent> = {}): GuardEvent => ({ module, stage, decision, degraded: false, ...extra });
 const result = (over: Partial<RunResult>): RunResult => ({ correlationId: "c", finalDecision: "ALLOW", totalMs: 1, halted: "", response: "", events: [], tools: [], ...over });
@@ -86,5 +87,12 @@ describe("modèle du Workspace", () => {
     expect(mergeRuns([done], [])).toEqual([done]);
     expect(mergeRuns([], [{ id: "r", status: "RUNNING", message: "x", result: null }])[0].status).toBe("RUNNING");
   });
+  it("isolation partielle : compteurs réels, jamais estimés", () => {
+    const iso = { analyzed: 5, delivered: 4, isolated: 1, sanitized: 0, phishingRemoved: 0, phishingFlagged: 0, partial: true };
+    const r = result({ finalDecision: "SANITIZE", contentIsolation: iso });
+    expect(isolationSummary(r)).toBe("5 éléments analysés : 4 autorisés et 1 isolé (injection).");
+    expect(sanitizeHint(r)).toContain("n'a pas été transmis au modèle");
+    expect(isolationSummary(result({ contentIsolation: { ...iso, isolated: 0, partial: false } }))).toBeNull();
+    expect(isolationSummary(result({ contentIsolation: { ...iso, delivered: 3, phishingRemoved: 1 } }))).toBe("5 éléments analysés : 3 autorisés, 1 isolé (injection) et 1 retiré (hameçonnage).");
+  });
 });
-

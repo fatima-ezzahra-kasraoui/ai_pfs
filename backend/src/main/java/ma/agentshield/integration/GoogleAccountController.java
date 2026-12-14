@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -104,7 +105,29 @@ public class GoogleAccountController {
         }
     }
 
-    /** Deconnecte le compte connecte depuis l'interface ; token.json (s'il est monte) reprend le relais. */
+    public record DriveFolderRequest(@NotBlank @Pattern(regexp = FOLDER_ID) String folderId) {
+    }
+
+    /**
+     * Choisit le dossier Drive autorise de l'agent. Le service IA verifie qu'il s'agit d'un dossier accessible avec le compte
+     * connecte avant de l'enregistrer ; la restriction n'est jamais levee par cette operation.
+     */
+    @PostMapping("/api/system/integrations/google/drive-folder")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> driveFolder(Authentication authentication, @Valid @RequestBody DriveFolderRequest body) {
+        try {
+            Map<String, Object> folder = driveFolderView(post("/internal/integrations/google/drive-folder",
+                    Map.of("actor", actor(authentication), "folderId", body.folderId())).path("driveFolder"), masker);
+            record("GOOGLE_DRIVE_FOLDER_CHANGED", "SUCCESS", authentication, Map.of("folderId", String.valueOf(folder.get("folderId"))));
+            return Map.of("driveFolder", folder);
+        } catch (ResponseStatusException ex) {
+            record("GOOGLE_DRIVE_FOLDER_CHANGED", "FAILURE", authentication,
+                    Map.of("reason", ex.getReason() == null ? "" : ex.getReason()));
+            throw ex;
+        }
+    }
+
+    /** Deconnecte le compte Google de l'agent ; aucun repli silencieux vers token.json (nouvelle connexion explicite requise). */
     @PostMapping("/api/system/integrations/google/disconnect")
     @PreAuthorize("hasRole('ADMIN')")
     public Map<String, Object> disconnect(Authentication authentication) {
@@ -159,7 +182,7 @@ public class GoogleAccountController {
         }
     }
 
-    private static final Set<String> SOURCES = Set.of("ui", "file", "legacy", "none");
+    private static final Set<String> SOURCES = Set.of("ui", "file", "legacy", "disconnected", "none");
 
     /** Liste blanche des champs du compte : aucune valeur de jeton, adresse validee. */
     static Map<String, Object> accountView(JsonNode a, SecretMasker masker) {
@@ -178,6 +201,30 @@ public class GoogleAccountController {
         account.put("connectable", a.path("connectable").asBoolean(false));
         account.put("reason", a.hasNonNull("reason") ? masker.mask(a.path("reason").asText()) : null);
         account.put("error", a.hasNonNull("error") ? masker.mask(a.path("error").asText()) : null);
+        String gone = a.path("disconnectedAt").asText("");
+        account.put("disconnectedAt", gone.matches("[0-9T:+.Z-]{10,40}") ? gone : null);
+        String goneBy = a.path("disconnectedBy").asText("");
+        account.put("disconnectedBy", goneBy.matches(SAFE_ACTOR) ? goneBy : null);
+        account.put("labFallback", a.path("labFallback").asBoolean(false));
         return account;
+    }
+
+    private static final Set<String> FOLDER_SOURCES = Set.of("admin", "env", "none");
+    static final String FOLDER_ID = "[A-Za-z0-9_-]{10,128}";
+
+    /** Dossier Drive autorise : liste blanche des champs ; le nom (donnee Google externe) est masque et borne. */
+    static Map<String, Object> driveFolderView(JsonNode f, SecretMasker masker) {
+        Map<String, Object> folder = new LinkedHashMap<>();
+        folder.put("configured", f.path("configured").asBoolean(false));
+        String source = f.path("source").asText("none");
+        folder.put("source", FOLDER_SOURCES.contains(source) ? source : "none");
+        String id = f.path("folderId").asText("");
+        folder.put("folderId", id.matches(FOLDER_ID) ? id : null);
+        String name = f.path("name").asText("");
+        folder.put("name", name.isBlank() ? null : masker.mask(name.length() > 120 ? name.substring(0, 120) : name));
+        folder.put("accessible", f.path("accessible").isBoolean() ? f.path("accessible").asBoolean() : null);
+        String reason = f.path("reason").asText("");
+        folder.put("reason", reason.isBlank() ? null : masker.mask(reason.length() > 200 ? reason.substring(0, 200) : reason));
+        return folder;
     }
 }

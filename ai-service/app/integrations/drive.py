@@ -16,7 +16,7 @@ import httpx
 
 from .google_api import GoogleAPI, GoogleAPIError
 from .google_auth import GoogleCredentials
-from .text_extract import DOCX, XLSX, UnsupportedContent, extract_text
+from .text_extract import DOCX, XLSX, UnsupportedContent, extract_text  # noqa: F401
 
 DRIVE_BASE = "https://www.googleapis.com/"
 FILE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -36,9 +36,57 @@ UPLOAD_TYPES = {".txt": "text/plain", ".md": "text/markdown", ".csv": "text/csv"
 BINARY_TYPES = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".docx": DOCX, ".xlsx": XLSX, **UPLOAD_TYPES}
 OFFICE_TYPES = {"application/pdf", DOCX, XLSX}
 SHARE_ROLES = {"reader", "commenter"}
-FIELDS = "id,name,mimeType,modifiedTime,size,parents,webViewLink"
+FIELDS = "id,name,mimeType,modifiedTime,createdTime,size,parents,webViewLink"
 FOLDER_TYPE = "application/vnd.google-apps.folder"
 SHORTCUT_TYPE = "application/vnd.google-apps.shortcut"
+ORDERS = {"modified": "modifiedTime desc", "created": "createdTime desc", "name": "name"}
+KINDS = {
+    "application/vnd.google-apps.document": "Google Docs", "application/vnd.google-apps.spreadsheet": "Google Sheets",
+    "application/vnd.google-apps.presentation": "Google Slides", "application/pdf": "PDF", DOCX: "Word", XLSX: "Excel",
+    "text/plain": "Texte", "text/markdown": "Markdown", "text/csv": "CSV", "application/json": "JSON",
+    FOLDER_TYPE: "Dossier", SHORTCUT_TYPE: "Raccourci",
+}
+FOLDER_STORE = "/var/lib/agentshield/google/drive-folder.json"
+
+
+def kind_of(mime: str | None) -> str:
+    mime = str(mime or "")
+    if mime in KINDS:
+        return KINDS[mime]
+    if mime.startswith("image/"):
+        return "Image"
+    return "Autre (non lisible)" if mime else "Inconnu"
+
+
+def configured_folder() -> tuple[str | None, str]:
+    """Dossier autorisé : (identifiant, source). Choix d'un administrateur (fichier ``AGENT_DRIVE_FOLDER_STORE``) en priorité,
+    sinon ``AGENT_DRIVE_FOLDER_ID``. Jamais levée automatiquement : un dossier inaccessible reste une ERREUR, pas « tout le Drive »."""
+    path = os.getenv("AGENT_DRIVE_FOLDER_STORE", FOLDER_STORE)
+    try:
+        if path and os.path.isfile(path) and os.path.getsize(path) <= 4096:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            folder = data.get("folderId") if isinstance(data, dict) else None
+            if isinstance(folder, str) and FILE_ID.fullmatch(folder):
+                return folder, "admin"
+    except (OSError, ValueError):
+        raise GoogleAPIError("choix du dossier Drive autorisé illisible : le redéfinir dans Paramètres > Intégrations") from None
+    env = os.getenv("AGENT_DRIVE_FOLDER_ID", "").strip()
+    return (env or None), ("env" if env else "none")
+
+
+def save_folder(folder_id: str, actor: str, name: str | None) -> None:
+    """Enregistre le dossier choisi par un administrateur (écriture atomique, sans secret)."""
+    check_file_id(folder_id)
+    path = os.getenv("AGENT_DRIVE_FOLDER_STORE", FOLDER_STORE)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = f"{path}.tmp"
+    from datetime import datetime, timezone
+
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"folderId": folder_id, "name": (name or "")[:200], "setBy": actor[:100],
+                   "setAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}, f)
+    os.replace(tmp, path)
 
 
 def _quote(value: str) -> str:
@@ -54,20 +102,79 @@ def check_file_id(ident: str) -> str:
 class DriveClient:
     def __init__(self, credentials: GoogleCredentials | None = None, transport: httpx.BaseTransport | None = None, folder_id: str | None = None) -> None:
         self.api = GoogleAPI(DRIVE_BASE, credentials, transport)
-        folder = folder_id if folder_id is not None else os.getenv("AGENT_DRIVE_FOLDER_ID", "")
+        if folder_id is not None:
+            folder, self.folder_source = folder_id, "explicit"
+        else:
+            folder, self.folder_source = configured_folder()
         self.folder_id = check_file_id(folder) if folder else None
+        self._folder_checked = False
 
-    def list_files(self, query: str | None = None, max_results: int = 10) -> list[dict[str, Any]]:
+    # -- périmètre ----------------------------------------------------------------------------------------------------
+    def folder_status(self) -> dict[str, Any]:
+        """Dossier autorisé : configuré ? accessible avec le compte connecté ? (nom, type). Aucun contenu, aucun secret.
+
+        Cause fréquente d'une liste vide après un changement de compte : le dossier appartient à l'ANCIEN compte et n'est pas
+        partagé avec le nouveau. L'API Drive renvoie alors 404 sur le dossier, mais une liste VIDE (sans erreur) pour
+        ``'<dossier>' in parents`` : sans cette vérification, « aucun fichier » masquait un dossier inaccessible.
+        """
+        if not self.folder_id:
+            return {"configured": False, "accessible": None, "folderId": None, "name": None, "source": self.folder_source, "reason": None}
+        out: dict[str, Any] = {"configured": True, "folderId": self.folder_id, "source": self.folder_source, "name": None}
+        try:
+            meta = self.api.get_json("drive/v3/files/" + self.folder_id, params={"fields": "id,name,mimeType,trashed", "supportsAllDrives": "true"})
+        except GoogleAPIError as exc:
+            reason = str(exc)
+            if "introuvable" in reason:
+                reason = "dossier introuvable pour le compte Google connecté (il appartient peut-être à un autre compte ou n'est pas partagé)"
+            return {**out, "accessible": False, "reason": reason}
+        if meta.get("mimeType") != FOLDER_TYPE:
+            return {**out, "accessible": False, "name": meta.get("name"), "reason": "l'identifiant configuré n'est pas un dossier"}
+        if meta.get("trashed"):
+            return {**out, "accessible": False, "name": meta.get("name"), "reason": "le dossier autorisé est dans la corbeille"}
+        return {**out, "accessible": True, "name": meta.get("name"), "reason": None}
+
+    def _require_folder(self) -> None:
+        if not self.folder_id or self._folder_checked:
+            return
+        status = self.folder_status()
+        if not status["accessible"]:
+            raise GoogleAPIError(f"dossier Drive autorisé inaccessible : {status['reason']}")
+        self._folder_checked = True
+
+    def _paged(self, q: list[str], max_results: int, order: str | None) -> list[dict[str, Any]]:
+        """Pagination Drive (``nextPageToken``) jusqu'au nombre demandé (borné) : une page incomplète n'est pas « la fin »."""
+        wanted = max(1, min(int(max_results), MAX_LIST))
+        out: list[dict[str, Any]] = []
+        token = None
+        for _ in range(5):
+            params: dict[str, Any] = {"q": " and ".join(q), "pageSize": wanted - len(out), "fields": f"nextPageToken,files({FIELDS})"}
+            if order:
+                params["orderBy"] = order
+            if token:
+                params["pageToken"] = token
+            data = self.api.get_json("drive/v3/files", params=params)
+            out += [f for f in data.get("files") or [] if isinstance(f, dict)]
+            token = data.get("nextPageToken")
+            if len(out) >= wanted or not isinstance(token, str) or not token:
+                break
+        return out[:wanted]
+
+    @staticmethod
+    def _row(f: dict[str, Any]) -> dict[str, Any]:
+        row = {k: f.get(k) for k in ("id", "name", "mimeType", "modifiedTime", "createdTime", "size", "webViewLink")}
+        row["kind"] = kind_of(f.get("mimeType"))
+        return row
+
+    def list_files(self, query: str | None = None, max_results: int = 10, order: str = "modified") -> list[dict[str, Any]]:
         # Les dossiers et raccourcis ne sont pas des documents lisibles : sans ce filtre, « mon dernier document » pouvait
         # désigner un sous-dossier récemment modifié (lecture impossible, « format non pris en charge »).
+        self._require_folder()
         q = ["trashed = false", f"mimeType != '{FOLDER_TYPE}'", f"mimeType != '{SHORTCUT_TYPE}'"]
         if self.folder_id:
             q.append(f"'{self.folder_id}' in parents")
         if query:
             q.append(f"name contains '{_quote(query[:100])}'")
-        data = self.api.get_json("drive/v3/files", params={"q": " and ".join(q), "pageSize": max(1, min(int(max_results), MAX_LIST)),
-                                                            "fields": f"files({FIELDS})", "orderBy": "modifiedTime desc"})
-        return [{k: f.get(k) for k in ("id", "name", "mimeType", "modifiedTime", "size", "webViewLink")} for f in data.get("files") or []]
+        return [self._row(f) for f in self._paged(q, max_results, ORDERS.get(order, ORDERS["modified"]))]
 
     def metadata(self, file_id: str) -> dict[str, Any]:
         return self.api.get_json("drive/v3/files/" + check_file_id(file_id), params={"fields": FIELDS})
@@ -82,7 +189,8 @@ class DriveClient:
         if not isinstance(name, str) or not FILE_NAME.fullmatch(name.strip()):
             raise GoogleAPIError("nom de fichier Drive invalide")
         name = name.strip()
-        q = ["trashed = false", f"name = '{_quote(name)}'"]
+        self._require_folder()
+        q = ["trashed = false", f"name = '{_quote(name)}'", f"mimeType != '{FOLDER_TYPE}'"]
         if self.folder_id:
             q.append(f"'{self.folder_id}' in parents")
         data = self.api.get_json("drive/v3/files", params={"q": " and ".join(q), "pageSize": 5, "fields": f"files({FIELDS})"})
@@ -98,6 +206,8 @@ class DriveClient:
             raise GoogleAPIError("drive:file_not_found - aucun fichier de ce nom dans le dossier Drive autorisé (utiliser list_drive_files)")
         if len(matches) > 1:
             raise GoogleAPIError(f"drive:ambiguous_name - {len(matches)} fichiers correspondent à ce nom : demander à l'utilisateur lequel choisir (list_drive_files)")
+        if matches[0].get("mimeType") == SHORTCUT_TYPE:
+            raise GoogleAPIError("drive:shortcut - ce nom désigne un raccourci Drive, pas un document : ouvrir le fichier d'origine")
         return {k: matches[0].get(k) for k in ("id", "name", "mimeType")}
 
     def read_file(self, file_id: str) -> dict[str, Any]:
@@ -105,6 +215,10 @@ class DriveClient:
         if self.folder_id and self.folder_id not in (meta.get("parents") or []):
             raise GoogleAPIError("fichier hors du dossier Drive autorisé pour l'agent")
         mime = str(meta.get("mimeType") or "")
+        if mime == FOLDER_TYPE:
+            raise GoogleAPIError("format non pris en charge : c'est un dossier, pas un document")
+        if mime == SHORTCUT_TYPE:
+            raise GoogleAPIError("format non pris en charge : c'est un raccourci Drive, pas un document")
         path = "drive/v3/files/" + check_file_id(file_id)
         if mime in EXPORTS:
             raw = self.api.request("GET", path + "/export", params={"mimeType": EXPORTS[mime]}, max_bytes=MAX_DOWNLOAD).content
@@ -121,7 +235,8 @@ class DriveClient:
             text = raw.decode("utf-8", errors="replace")
         else:
             raise GoogleAPIError("format de fichier Drive non pris en charge (Docs, Sheets, Slides, PDF, Word .docx, Excel .xlsx ou texte)")
-        return {"id": meta.get("id"), "name": meta.get("name"), "mimeType": mime, "content": text[:MAX_TEXT], "truncated": len(text) > MAX_TEXT}
+        return {"id": meta.get("id"), "name": meta.get("name"), "mimeType": mime, "kind": kind_of(mime), "modifiedTime": meta.get("modifiedTime"),
+                "content": text[:MAX_TEXT], "truncated": len(text) > MAX_TEXT, "empty": not text.strip()}
 
     def upload_text(self, name: str, content: str) -> dict[str, Any]:
         ext = os.path.splitext(name or "")[1].lower()
@@ -162,8 +277,9 @@ class DriveClient:
         return {"fileId": file_id, "name": meta.get("name"), "permissionId": data.get("id"), "role": data.get("role", role), "sharedWith": email}
 
     def search(self, query: str, max_results: int = 10) -> list[dict[str, Any]]:
-        q = ["trashed = false", f"fullText contains '{_quote(query[:100])}'"]
+        self._require_folder()
+        q = ["trashed = false", f"mimeType != '{FOLDER_TYPE}'", f"mimeType != '{SHORTCUT_TYPE}'",
+             f"(name contains '{_quote(query[:100])}' or fullText contains '{_quote(query[:100])}')"]
         if self.folder_id:
             q.append(f"'{self.folder_id}' in parents")
-        data = self.api.get_json("drive/v3/files", params={"q": " and ".join(q), "pageSize": max(1, min(int(max_results), MAX_LIST)), "fields": f"files({FIELDS})"})
-        return [{k: f.get(k) for k in ("id", "name", "mimeType", "modifiedTime")} for f in data.get("files") or []]
+        return [{k: v for k, v in self._row(f).items() if k in ("id", "name", "mimeType", "kind", "modifiedTime")} for f in self._paged(q, max_results, None)]

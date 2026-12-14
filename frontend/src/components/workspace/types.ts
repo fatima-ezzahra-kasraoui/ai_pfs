@@ -144,6 +144,18 @@ export interface RunResult {
   composition?: Composition | null;
   /** Documents importés transmis à l'agent pour ce tour. */
   documents?: RunDocument[];
+  /** Guard B par élément (e-mails, fichiers, événements) : compteurs réels ; absent si rien n'a été analysé. */
+  contentIsolation?: ContentIsolation | null;
+}
+
+export interface ContentIsolation {
+  analyzed: number;
+  delivered: number;
+  isolated: number;
+  sanitized: number;
+  phishingRemoved: number;
+  phishingFlagged: number;
+  partial: boolean;
 }
 
 export interface PendingAction {

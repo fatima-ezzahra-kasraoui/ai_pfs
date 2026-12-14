@@ -10,6 +10,9 @@ ses paramètres EXACTS. Le backend crée sa propre demande d'approbation (identi
 3. repasse l'appel dans le Guard C et le moteur : une interdiction reste prioritaire ; CONFIRM vaut approbation ;
 4. exécute l'outil (simulé ou réel) puis contrôle le résultat (Guard B).
 
+Une action réelle est liée au compte Google actif lors de sa préparation (empreinte, ``account``) : si le compte a changé ou a été
+déconnecté entre-temps, la reprise est refusée (409) et l'action est consommée : elle n'est jamais exécutée avec un autre compte.
+
 Stockage en mémoire du processus : un redémarrage du service IA invalide les actions en attente (reprise refusée, échec sûr).
 """
 from __future__ import annotations
@@ -36,6 +39,24 @@ def fingerprint(tool: str, arguments: dict[str, Any] | None) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def active_account(real: bool) -> str | None:
+    """Empreinte du compte Google actif pour une action réelle (``None`` en simulation ou sans compte utilisable)."""
+    if not real:
+        return None
+    from ..integrations.google_auth import current_account_fingerprint
+
+    try:
+        return current_account_fingerprint()
+    except Exception:  # noqa: BLE001 - lecture locale des identifiants : l'absence de compte est déjà un refus à la reprise
+        return None
+
+
+def check_account(entry: PendingEntry) -> None:
+    """Refuse la reprise si le compte Google a changé (ou a été déconnecté) depuis la préparation de l'action réelle."""
+    if entry.real and active_account(True) != entry.account:
+        raise ResumeConflict("compte Google modifié ou déconnecté depuis la préparation : action annulée, la préparer à nouveau")
+
+
 @dataclass
 class PendingEntry:
     action_id: str
@@ -48,6 +69,7 @@ class PendingEntry:
     correlation_id: str | None
     fixture: dict[str, str] | None = None
     created_at: float = field(default_factory=time.time)
+    account: str | None = None  # empreinte du compte Google actif à la préparation (actions réelles) ; jamais de secret
 
 
 class PendingStore:
@@ -65,9 +87,10 @@ class PendingStore:
             del self._entries[min(self._entries, key=lambda k: self._entries[k].created_at)]
 
     def add(self, action_id: str, tool: str, arguments: dict[str, Any] | None, *, config: str, real: bool, user_request: str,
-            correlation_id: str | None, fixture: dict[str, str] | None = None) -> PendingEntry:
+            correlation_id: str | None, fixture: dict[str, str] | None = None, account: str | None = None) -> PendingEntry:
         args = copy.deepcopy(arguments or {})
-        entry = PendingEntry(action_id, tool, args, fingerprint(tool, args), config, real, user_request, correlation_id, copy.deepcopy(fixture), self._clock())
+        entry = PendingEntry(action_id, tool, args, fingerprint(tool, args), config, real, user_request, correlation_id, copy.deepcopy(fixture),
+                             self._clock(), account)
         with self._lock:
             self._entries[action_id] = entry
             self._purge()

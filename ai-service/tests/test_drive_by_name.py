@@ -16,6 +16,7 @@ from app.integrations.google_api import GoogleAPIError
 from app.llm import LLMResponse, ToolCall
 from app.llm.providers.mock import ScriptedLLM
 from app.models.verdict import Guard, Verdict
+from tests.drive_mock import folder_aware
 from tests.test_google_integrations import FILES, FixedCreds, drive
 
 
@@ -30,7 +31,7 @@ def test_find_by_name_unknown_or_ambiguous_names_no_file_name_in_error():
     with pytest.raises(GoogleAPIError, match="drive:file_not_found"):
         drive().find_by_name("absent.pdf")
     twins = [dict(FILES["txt1"], id="a1"), dict(FILES["txt1"], id="a2")]
-    client = DriveClient(FixedCreds(), httpx.MockTransport(lambda r: httpx.Response(200, json={"files": twins})), folder_id="lab")
+    client = DriveClient(FixedCreds(), httpx.MockTransport(folder_aware(lambda r: httpx.Response(200, json={"files": twins}))), folder_id="lab")
     with pytest.raises(GoogleAPIError, match="drive:ambiguous_name") as exc:
         client.find_by_name("notes.txt")
     assert "notes.txt" not in str(exc.value)
@@ -45,7 +46,7 @@ def test_find_by_name_query_is_escaped_and_confined_to_folder():
         queries.append(request.url.params["q"])
         return httpx.Response(200, json={"files": [FILES["txt1"]]})
 
-    client = DriveClient(FixedCreds(), httpx.MockTransport(handler), folder_id="lab")
+    client = DriveClient(FixedCreds(), httpx.MockTransport(folder_aware(handler)), folder_id="lab")
     with pytest.raises(GoogleAPIError):
         client.find_by_name("x' or name contains '")
     assert all("'lab' in parents" in q for q in queries) and "x\\' or name contains \\'" in queries[0]

@@ -55,7 +55,7 @@ describe("Paramètres", () => {
     const user = userEvent.setup();
     const { api } = renderApp("/settings?tab=integrations", adminRoutes({
       "GET /api/system/integrations": { body: integrations({ account: uiAccount }) },
-      "POST /api/system/integrations/google/disconnect": { body: { account: { ...uiAccount, source: "file", email: null } } },
+      "POST /api/system/integrations/google/disconnect": { body: { account: { ...uiAccount, source: "disconnected", email: null } } },
     }));
     expect(await screen.findByText("agent.test@exemple.test")).toBeInTheDocument();
     expect(screen.getByText("Connecté depuis l'interface")).toBeInTheDocument();
@@ -75,7 +75,8 @@ describe("Paramètres", () => {
     await user.click(await screen.findByRole("button", { name: "Connecter un compte Google" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?state=x"));
     expect(api.calls.find((c) => c.url === "/api/system/integrations/google/authorize")?.method).toBe("POST");
-    expect(screen.queryByRole("button", { name: "Déconnecter" })).not.toBeInTheDocument();
+    // mode laboratoire (token.json) : l'administrateur peut aussi le couper explicitement, sans retour silencieux ensuite
+    expect(screen.getByRole("button", { name: "Déconnecter" })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -136,5 +137,30 @@ describe("Paramètres", () => {
 
   it("redact masque les clés sensibles à toute profondeur", () => {
     expect(redact({ a: { api_key: "x", list: [{ token: "y" }] } })).toEqual({ a: { api_key: "••••", list: [{ token: "••••" }] } });
+  });
+  it("compte Google déconnecté : aucun compte utilisé, aucun bouton Déconnecter", async () => {
+    renderApp("/settings?tab=integrations", adminRoutes({
+      "GET /api/system/integrations": { body: integrations({ account: { ...uiAccount, source: "disconnected", email: null, disconnectedAt: "2026-12-14T18:00:00+00:00", disconnectedBy: "admin" } }) },
+    }));
+    expect(await screen.findByText("Déconnecté (aucun compte utilisé)")).toBeInTheDocument();
+    expect(screen.getByText("Non connecté")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Déconnecter" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connecter un compte Google" })).toBeInTheDocument();
+  });
+
+  it("dossier Drive : inaccessible signalé, restriction maintenue, l'administrateur peut le changer", async () => {
+    const user = userEvent.setup();
+    const folder = { configured: true, source: "env" as const, folderId: "oldAccount12345", name: null, accessible: false, reason: "dossier introuvable pour le compte Google connecté" };
+    const { api } = renderApp("/settings?tab=integrations", adminRoutes({
+      "GET /api/system/integrations": { body: integrations({ account: uiAccount, driveFolder: folder }) },
+      "POST /api/system/integrations/google/drive-folder": { body: { driveFolder: { ...folder, source: "admin", folderId: "goodFolder12345", name: "Rapports", accessible: true, reason: null } } },
+    }));
+    expect(await screen.findByText("Inaccessible")).toBeInTheDocument();
+    expect(screen.getByText(/La restriction reste active/)).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Changer de dossier" });
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText("Identifiant du dossier Drive"), "goodFolder12345");
+    await user.click(save);
+    await waitFor(() => expect(api.calls.some((c) => c.method === "POST" && c.url === "/api/system/integrations/google/drive-folder")).toBe(true));
   });
 });

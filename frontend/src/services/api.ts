@@ -1,4 +1,4 @@
-import type { AnalyticsMetrics, AuditLogPage, AuditLogQuery, DashboardSummary, GoogleAccount, Incident, IncidentPage, IncidentStatus, Integrations, PolicyView, Range, ServicesHealth, SessionUser, SystemHealth } from "../types";
+import type { AnalyticsMetrics, AuditLogPage, AuditLogQuery, DashboardSummary, DriveFolder, GoogleAccount, Incident, IncidentPage, IncidentStatus, Integrations, PolicyView, Range, ServicesHealth, SessionUser, SystemHealth } from "../types";
 import { ApiError, request, requestBlob } from "./http";
 
 export const authService = {
@@ -60,6 +60,8 @@ export const servicesService = {
   googleCallback: (body: { state: string; code: string | null; error: string | null }) =>
     request<{ account: GoogleAccount }>("/api/system/integrations/google/callback", { method: "POST", json: body }),
   googleDisconnect: () => request<{ account: GoogleAccount }>("/api/system/integrations/google/disconnect", { method: "POST" }),
+  googleDriveFolder: (folderId: string) =>
+    request<{ driveFolder: DriveFolder }>("/api/system/integrations/google/drive-folder", { method: "POST", json: { folderId } }),
 };
 
 export const auditLogService = {

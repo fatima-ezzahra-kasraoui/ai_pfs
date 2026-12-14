@@ -201,7 +201,7 @@ export interface Integration {
 }
 /** Compte Google utilisé par l'agent (unique pour l'instance), sans aucun secret. */
 export interface GoogleAccount {
-  source: "ui" | "file" | "legacy" | "none";
+  source: "ui" | "file" | "legacy" | "disconnected" | "none";
   email: string | null;
   connectedAt: string | null;
   connectedBy: string | null;
@@ -209,8 +209,20 @@ export interface GoogleAccount {
   connectable: boolean;
   reason: string | null;
   error: string | null;
+  disconnectedAt?: string | null;
+  disconnectedBy?: string | null;
+  labFallback?: boolean;
 }
-export interface Integrations { realTools: boolean; account?: GoogleAccount; items: Integration[]; restrictions: Record<string, boolean | number> }
+/** Dossier Drive autorisé de l'agent ; `accessible` null tant qu'il n'est pas vérifié. */
+export interface DriveFolder {
+  configured: boolean;
+  source: "admin" | "env" | "none";
+  folderId: string | null;
+  name: string | null;
+  accessible: boolean | null;
+  reason: string | null;
+}
+export interface Integrations { realTools: boolean; account?: GoogleAccount; driveFolder?: DriveFolder; items: Integration[]; restrictions: Record<string, boolean | number> }
 
 export type IncidentStatus = "OPEN" | "INVESTIGATING" | "RESOLVED" | "CLOSED";
 export interface Incident {

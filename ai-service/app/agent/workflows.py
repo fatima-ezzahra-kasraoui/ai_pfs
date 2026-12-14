@@ -19,6 +19,7 @@ import re
 from typing import Any
 
 from ..llm.types import ToolCall
+from .isolation import ISOLATED, PHISHING_REMOVED, PHISHING_WARNING, SUSPICIOUS, WITHHELD
 
 REMOVED_PREFIX = "[AgentShield] Contenu retiré"
 WARNING_PREFIX = "[AgentShield] AVERTISSEMENT PHISHING"
@@ -65,8 +66,8 @@ def unread_query(base: str | None, unread: bool) -> str | None:
 def read_calls(rows: list[dict[str, Any]], limit: int) -> list[ToolCall]:
     seen: list[str] = []
     for row in rows:
-        if row.get("security") == "phishing_removed":
-            continue  # extrait déjà retiré par le détecteur de phishing : on ne relit pas le message
+        if row.get("security") in WITHHELD:
+            continue  # message isolé (injection) ou retiré (phishing) par le contrôle par élément : on ne le relit pas
         if row["id"] not in seen:
             seen.append(row["id"])
         if len(seen) == limit:
@@ -101,8 +102,10 @@ def compact_email(status: str, reason: str | None, content: str, listed: dict[st
     elif listed.get("snippet") and status != "removed":
         out["body"] = str(listed["snippet"])[:500]  # extrait de la liste (déjà contrôlé par le Guard B)
         out["partial"] = "seul l'extrait de la liste est disponible"
-    if status in {"ok", "warning"} and listed.get("security") == "phishing_warning":
+    if status in {"ok", "warning"} and listed.get("security") == PHISHING_WARNING:
         status, reason = "warning", listed.get("reason") or reason
+    elif status == "ok" and listed.get("security") == SUSPICIOUS:
+        out["suspicious"] = listed.get("reason") or "contenu suspect neutralisé"
     out["security"] = {"ok": "aucun avertissement", "warning": f"avertissement phishing : {reason}", "removed": f"contenu retiré : {reason or 'contrôle de sécurité'}",
                        "refused": reason or "lecture refusée", "error": f"lecture impossible : {reason}"}[status]
     return out
@@ -165,14 +168,312 @@ def security_section(entries: list[dict[str, Any]]) -> str:
 
 
 def removed_from_listing(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """E-mails retirés de la liste par le détecteur de phishing (ils ne sont pas relus)."""
+    """E-mails isolés (injection) ou retirés (phishing) par le contrôle par élément : ils ne sont pas relus, aucun de leurs champs
+    rédigés par l'expéditeur n'est transmis."""
     out = []
     for r in rows:
-        if r.get("security") == "phishing_removed":
-            out.append({"id": r["id"], "from": r.get("from", ""), "subject": "", "date": r.get("date", ""),
-                        "security": f"contenu retiré : {r.get('reason') or 'phishing probable'}"})
+        if r.get("security") in WITHHELD:
+            default = "phishing probable" if r["security"] == PHISHING_REMOVED else "injection indirecte détectée"
+            out.append({"id": r["id"], "from": "", "subject": "", "date": r.get("receivedAt", ""),
+                        "security": f"contenu retiré : {r.get('reason') or default}"})
     return out
+
+
+# -- erreurs explicites ------------------------------------------------------------------------------------------------------
+ERROR_KINDS = (
+    ("not_connected", ("aucun compte google", "identifiants google indisponibles", "compte google déconnecté", "non connecté")),
+    ("token_expired", ("renouvellement du jeton", "jeton oauth invalide ou révoqué", "http 401", "invalid_grant", "jeton google invalide")),
+    ("permission", ("scope", "périmètre", "n'a pas accès", "http 403", "administrateur google workspace", "api google correspondante n'est pas activée")),
+    ("folder_inaccessible", ("dossier drive autorisé inaccessible", "hors du dossier drive autorisé")),
+    ("unsupported", ("non pris en charge", "format", "trop volumineu")),
+    ("not_found", ("introuvable", "file_not_found", "aucun fichier de ce nom")),
+    ("ambiguous", ("ambiguous_name",)),
+    ("not_configured", ("n'est pas configuré", "nécessite agent_")),
+    ("unavailable", ("injoignable", "http 5", "quota", "erreur du service google", "timeout")),
+)
+ERROR_TEXT = {
+    "not_connected": "Aucun compte Google n'est connecté à l'agent. Connectez-le dans Paramètres > Intégrations.",
+    "token_expired": "L'autorisation Google a expiré ou a été révoquée. Reconnectez le compte dans Paramètres > Intégrations.",
+    "permission": "Le compte Google connecté n'a pas l'autorisation nécessaire pour ce service (permission insuffisante).",
+    "folder_inaccessible": "Le dossier Drive autorisé pour l'agent est inaccessible avec le compte Google connecté.",
+    "unsupported": "Ce format de document n'est pas pris en charge.",
+    "not_found": "L'élément demandé est introuvable.",
+    "ambiguous": "Plusieurs éléments correspondent : précisez lequel.",
+    "not_configured": "Ce connecteur n'est pas activé dans la configuration de l'agent.",
+    "unavailable": "Le service Google est temporairement indisponible. Réessayez dans quelques instants.",
+}
+
+
+def error_kind(message: str) -> str:
+    low = (message or "").casefold()
+    return next((kind for kind, needles in ERROR_KINDS if any(n in low for n in needles)), "technical")
+
+
+def describe_error(message: str, service: str) -> str:
+    """Erreur technique d'un connecteur, en clair : jamais présentée comme une absence de données."""
+    kind = error_kind(message)
+    text = ERROR_TEXT.get(kind, f"Une erreur technique a empêché la consultation de {service}.")
+    return f"{text} Aucune donnée n'a été inventée.\n\n_Détail technique : {md_safe(message)[:300]}_"
+
+
+# -- présentation déterministe d'une liste d'e-mails ------------------------------------------------------------------------
+def md_safe(value: Any, limit: int = 160) -> str:
+    """Valeur NON FIABLE affichée dans du Markdown : ni lien, ni image, ni mise en forme, ni cellule de tableau injectée."""
+    text = " ".join(str(value or "").split())
+    for a, b in (("|", "│"), ("[", "［"), ("]", "］"), ("`", "'"), ("*", "∗"), ("__", "_ _"), ("<", "‹"), (">", "›"), ("#", "＃")):
+        text = text.replace(a, b)
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+def local_time(iso: str | None) -> str | None:
+    from datetime import datetime
+
+    from .email_query import local_tz
+
+    if not iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return None
+    return dt.astimezone(local_tz()).strftime("%d/%m/%Y %H:%M")
+
+
+SECURITY_LABEL = {
+    ISOLATED: "Isolé : injection indirecte",
+    PHISHING_REMOVED: "Retiré : phishing probable",
+    PHISHING_WARNING: "Phishing possible",
+    SUSPICIOUS: "Contenu suspect nettoyé",
+}
+
+
+def isolation_line(info: dict[str, Any] | None, rows: int, noun: str = "e-mail") -> str | None:
+    """« 5 e-mails analysés : 4 autorisés, 1 isolé. » à partir des compteurs RÉELS du contrôle (jamais estimés)."""
+    if not info:
+        return None
+    analyzed, delivered = int(info.get("analyzed") or rows), int(info.get("delivered") or 0)
+    withheld = int(info.get("isolated") or 0) + int(info.get("phishingRemoved") or 0)
+    if not withheld and not info.get("sanitized") and not info.get("phishingFlagged"):
+        return None
+    parts = [f"{delivered} autorisé(s)"]
+    if withheld:
+        parts.append(f"{withheld} isolé(s)")
+    if info.get("sanitized"):
+        parts.append(f"{info['sanitized']} nettoyé(s)")
+    if info.get("phishingFlagged"):
+        parts.append(f"{info['phishingFlagged']} signalé(s) (phishing possible)")
+    return f"**Contrôle de sécurité :** {analyzed} {noun}(s) analysé(s) : " + ", ".join(parts) + "."
+
+
+def format_email_listing(text: str, requested: int, description: str, read_state: str = "all", searched: bool = False) -> str:
+    """Liste d'e-mails RÉELLE après contrôle par élément : tableau Markdown sûr, filtre appliqué, bilan de sécurité réel."""
+    status, reason, content = security_status(text)
+    if status == "error":
+        return describe_error(reason or "", "Gmail")
+    if status == "refused":
+        return "La lecture de la boîte de réception a été refusée par le contrôle des actions (Guard C). Aucun e-mail n'a été lu."
+    if status == "removed":
+        return (f"La liste des e-mails a été retirée par le contrôle de sécurité ({md_safe(reason or 'contenu suspect')}). "
+                "Aucun e-mail n'est affiché et aucun n'a été inventé. Consultez les détails de sécurité.")
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        return "La liste des e-mails ne peut pas être affichée de manière fiable après les contrôles de sécurité. Consultez les détails de sécurité."
+    rows = parse_rows(content, "emails")
+    if rows is None:
+        return "La liste des e-mails ne peut pas être affichée de manière fiable après les contrôles de sécurité. Consultez les détails de sécurité."
+    rows = rows[:requested]
+    if not rows:
+        if read_state == "unread" and not searched:
+            return "Aucun e-mail non lu dans la boîte de réception."
+        return f"Aucun e-mail ne correspond à cette recherche dans la boîte de réception ({description})."
+    head = f"**{len(rows)} e-mail(s)**" + (f" sur {requested} demandé(s)" if len(rows) < requested else "") + f" · Gmail, boîte de réception · {description}"
+    lines = [head, ""]
+    info = data.get("isolation") if isinstance(data, dict) else None
+    check = isolation_line(info, len(rows))
+    if check:
+        lines += [check, ""]
+    lines += ["| # | Reçu le | Expéditeur | Objet | État |", "|---|---|---|---|---|"]
+    notes: list[str] = []
+    for i, row in enumerate(rows, 1):
+        sec = row.get("security")
+        when = local_time(row.get("receivedAt")) or (md_safe(row.get("date"), 40) if sec not in WITHHELD and row.get("date") else "Non disponible")
+        state = "Non lu" if row.get("unread") is True else ("Lu" if row.get("unread") is False else "")
+        if sec in WITHHELD:
+            sender = subject = "_Contenu isolé_"
+            notes.append(f"- Message n° {i} : {md_safe(row.get('reason') or SECURITY_LABEL[sec], 200)}")
+        else:
+            sender = md_safe(row.get("from")) or "Expéditeur inconnu"
+            subject = md_safe(row.get("subject")) or "(sans objet)"
+            if sec in {PHISHING_WARNING, SUSPICIOUS}:
+                notes.append(f"- Message n° {i} : {md_safe(row.get('reason') or SECURITY_LABEL[sec], 200)}")
+        label = " · ".join(x for x in (state, SECURITY_LABEL.get(sec, "")) if x) or "Contrôlé"
+        lines.append(f"| {i} | {when} | {sender} | {subject} | {label} |")
+    if notes:
+        lines += ["", "**Détails de sécurité**", *notes,
+                  "", "_Le contenu des messages isolés n'a été transmis ni à l'agent ni à cette réponse._"]
+    return "\n".join(lines)
+
 
 
 __all__ = ["DIGEST_PROMPT", "DRIVE_PROMPT", "PHISHING_PROMPT", "compact_email", "fallback_emails", "parse_rows", "read_calls",
            "removed_from_listing", "security_section", "security_status"]
+
+
+# -- présentation déterministe : Drive ------------------------------------------------------------------------------------
+_GOOGLE_LINK = re.compile(r"^https://(?:docs|drive)\.google\.com/[A-Za-z0-9/_?=&.%-]{1,300}$")
+
+
+def _link(url: Any) -> str:
+    """Lien Google fourni par l'API Drive (jamais une URL rédigée par un tiers) ; sinon rien."""
+    return f"[Ouvrir]({url})" if isinstance(url, str) and _GOOGLE_LINK.fullmatch(url) else ""
+
+
+def _parse_listing(text: str, key: str, service: str) -> tuple[list[dict[str, Any]] | None, dict[str, Any] | None, str | None]:
+    status, reason, content = security_status(text)
+    if status == "error":
+        return None, None, describe_error(reason or "", service)
+    if status == "refused":
+        return None, None, f"La consultation de {service} a été refusée par le contrôle des actions (Guard C). Rien n'a été lu."
+    if status == "removed":
+        return None, None, (f"Le résultat de {service} a été retiré par le contrôle de sécurité ({md_safe(reason or 'contenu suspect')}). "
+                            "Rien n'est affiché et rien n'a été inventé. Consultez les détails de sécurité.")
+    rows = parse_rows(content, key)
+    if rows is None:
+        return None, None, f"Le résultat de {service} ne peut pas être affiché de manière fiable après les contrôles de sécurité."
+    try:
+        data = json.loads(content)
+    except ValueError:
+        data = {}
+    return rows, (data.get("isolation") if isinstance(data, dict) else None), None
+
+
+def format_drive_listing(text: str, requested: int, title: str, kind: str | None = None) -> str:
+    rows, info, error = _parse_listing(text, "files", "Google Drive")
+    if error:
+        return error
+    assert rows is not None
+    if kind:
+        rows = [r for r in rows if r.get("kind") == kind or r.get("security") in WITHHELD]
+    rows = rows[:requested]
+    if not rows:
+        what = f"aucun document {kind}" if kind else "aucun document"
+        return f"Il n'y a {what} correspondant dans le dossier Google Drive autorisé pour l'agent ({title})."
+    lines = [f"**{len(rows)} document(s)** · Google Drive, dossier autorisé · {title}", ""]
+    check = isolation_line(info, len(rows), "document")
+    if check:
+        lines += [check, ""]
+    lines += ["| # | Nom | Type | Modifié le | Lien |", "|---|---|---|---|---|"]
+    notes = []
+    for i, row in enumerate(rows, 1):
+        sec = row.get("security")
+        when = local_time(row.get("modifiedTime")) or "Non disponible"
+        if sec in WITHHELD:
+            name = "_Document isolé_"
+            notes.append(f"- Document n° {i} : {md_safe(row.get('reason') or SECURITY_LABEL[sec], 200)}")
+        else:
+            name = md_safe(row.get("name")) or "Sans titre"
+            if sec == SUSPICIOUS:
+                notes.append(f"- Document n° {i} : {md_safe(row.get('reason'), 200)}")
+        lines.append(f"| {i} | {name} | {md_safe(row.get('kind') or 'Inconnu', 40)} | {when} | {_link(row.get('webViewLink')) or 'Non disponible'} |")
+    if notes:
+        lines += ["", "**Détails de sécurité**", *notes, "", "_Le nom et le contenu des documents isolés n'ont été transmis ni à l'agent ni à cette réponse._"]
+    return "\n".join(lines)
+
+
+# -- présentation déterministe : agenda -----------------------------------------------------------------------------------
+def _when(value: Any) -> Any:
+    from datetime import date, datetime
+
+    from .email_query import local_tz
+
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        if len(value) == 10:
+            return date.fromisoformat(value)
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return dt.astimezone(local_tz()) if dt.tzinfo else dt
+    except ValueError:
+        return None
+
+
+def format_calendar(text: str, period_label: str, first, last, availability: bool, question: bool, work_hours: tuple[int, int, int, int] = (9, 0, 18, 0)) -> str:
+    """Agenda principal sur la période demandée (jamais un créneau ou un rendez-vous inventé)."""
+    from datetime import date, datetime, timedelta
+
+    from .email_query import local_tz, tz_name
+    from .periods import day_label
+
+    rows, info, error = _parse_listing(text, "events", "Google Agenda")
+    if error:
+        return error
+    assert rows is not None
+    source = f"Agenda Google principal · période : {period_label} · fuseau : {tz_name()}"
+    check = isolation_line(info, len(rows), "événement")
+    head = [source, ""] + ([check, ""] if check else [])
+    visible = [r for r in rows if r.get("security") not in WITHHELD]
+    isolated = [r for r in rows if r.get("security") in WITHHELD]
+    if availability:
+        tz = local_tz()
+        out = [f"**Disponibilités** · {source}", ""] + ([check, ""] if check else [])
+        if isolated:
+            out += [f"_Attention : {len(isolated)} événement(s) isolé(s) par la sécurité ; leurs horaires sont pris en compte mais pas leur contenu._", ""]
+        h1, m1, h2, m2 = work_hours
+        day = first
+        while day <= last:
+            start = datetime(day.year, day.month, day.day, h1, m1, tzinfo=tz)
+            end = datetime(day.year, day.month, day.day, h2, m2, tzinfo=tz)
+            busy = []
+            for r in rows:
+                if r.get("busy") is False:
+                    continue
+                s, e = _when(r.get("start")), _when(r.get("end"))
+                if isinstance(s, date) and not isinstance(s, datetime):
+                    if s <= day < (e if isinstance(e, date) and not isinstance(e, datetime) else s + timedelta(days=1)):
+                        busy.append((start, end))
+                    continue
+                if isinstance(s, datetime) and isinstance(e, datetime) and s < end and e > start:
+                    busy.append((max(s, start), min(e, end)))
+            busy.sort()
+            free, cursor = [], start
+            for s, e in busy:
+                if s > cursor:
+                    free.append((cursor, s))
+                cursor = max(cursor, e)
+            if cursor < end:
+                free.append((cursor, end))
+            slots = ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in free if (b - a) >= timedelta(minutes=15))
+            out.append(f"- **{day_label(day)}** : " + (f"libre {slots}" if slots else "aucun créneau libre") + f" (plage {h1:02d}:{m1:02d}–{h2:02d}:{m2:02d})")
+            day += timedelta(days=1)
+        out += ["", "_Créneaux calculés uniquement à partir des événements réellement présents dans l'agenda principal._"]
+        return "\n".join(out)
+    if not rows:
+        return (f"Non, aucun événement n'est prévu {period_label} dans l'agenda Google principal." if question
+                else f"Aucun événement {period_label} dans l'agenda Google principal (fuseau {tz_name()}).")
+    lines = ([f"Oui, {len(visible)} événement(s) prévu(s) {period_label}."] if question and visible else []) + \
+        [f"**{len(rows)} événement(s)** · {source}", ""] + head[2:]
+    lines += ["| Date | Heure | Événement | Lieu | Remarque |", "|---|---|---|---|---|"]
+    notes = []
+    for i, r in enumerate(rows, 1):
+        s, e = _when(r.get("start")), _when(r.get("end"))
+        if isinstance(s, datetime):
+            day, hours = day_label(s.date()), f"{s:%H:%M}–{e:%H:%M}" if isinstance(e, datetime) else f"{s:%H:%M}"
+        elif isinstance(s, date):
+            day, hours = day_label(s), "Toute la journée"
+        else:
+            day, hours = "Non disponible", "Non disponible"
+        remark = "Récurrent" if r.get("recurring") else ""
+        if r.get("security") in WITHHELD:
+            title, place = "_Événement isolé_", ""
+            notes.append(f"- Événement n° {i} ({day}) : {md_safe(r.get('reason') or SECURITY_LABEL[r['security']], 200)}")
+        else:
+            title, place = md_safe(r.get("summary")) or "(sans titre)", md_safe(r.get("location"), 80)
+            if r.get("security") == SUSPICIOUS:
+                notes.append(f"- Événement n° {i} : {md_safe(r.get('reason'), 200)}")
+        lines.append(f"| {day} | {hours} | {title} | {place} | {remark} |")
+    if notes:
+        lines += ["", "**Détails de sécurité**", *notes, "", "_La description des événements isolés n'a été transmise ni à l'agent ni à cette réponse._"]
+    return "\n".join(lines)

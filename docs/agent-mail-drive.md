@@ -93,8 +93,16 @@ Alternative à `token.json` : un **administrateur** connecte le compte dans *Par
   (`/var/lib/agentshield/google/oauth-token.enc`, droits 600). Jamais journalisé, jamais renvoyé par l'API, jamais transmis au LLM.
   Clé absente ou modifiée : connexion refusée, et un jeton existant illisible fait échouer les appels (pas de bascule silencieuse
   vers un autre compte).
-- **Priorité et repli** : compte connecté depuis l'interface > `token.json` > ancien jeton court. « Déconnecter » révoque le
-  jeton chez Google (au mieux), le supprime, et `token.json` reprend le relais s'il est monté.
+- **Priorité, sans repli silencieux** : compte connecté depuis l'interface, puis, SEULEMENT si `GOOGLE_LAB_TOKEN_FALLBACK=true`
+  (mode laboratoire), `token.json` puis l'ancien jeton court. « Déconnecter » révoque le jeton chez Google (au mieux), le
+  supprime et pose un marqueur (`oauth-token.enc.disconnected`) : plus AUCUN compte n'est utilisé, même en mode laboratoire,
+  jusqu'à une nouvelle connexion depuis l'interface. Changer de compte est pris en compte sans redémarrage.
+- **Approbations liées au compte** : une action réelle en attente garde l'empreinte (sans secret) du compte actif ; si le compte
+  a changé ou a été déconnecté avant l'approbation, la reprise est refusée (409) et l'action n'est jamais exécutée.
+- **Dossier Drive autorisé** : affiché dans *Paramètres > Intégrations* (source, accessibilité après « Vérifier maintenant ») ;
+  un administrateur peut le changer (le serveur vérifie d'abord qu'il s'agit d'un dossier accessible avec le compte connecté).
+  Un dossier inaccessible (souvent : il appartient à l'ancien compte) est une ERREUR explicite, jamais « aucun fichier », et la
+  restriction n'est jamais levée automatiquement.
 - **Inchangé** : les quatre Guards, l'approbation humaine des écritures, `AGENT_SEND_ALLOWLIST`, `AGENT_DRIVE_FOLDER_ID`.
 - **Audit** : `GOOGLE_ACCOUNT_CONNECT_STARTED`, `GOOGLE_ACCOUNT_CONNECTED` (succès/échec), `GOOGLE_ACCOUNT_DISCONNECTED`.
 
@@ -161,3 +169,18 @@ Noms « validés » : identifiant → nom tirés des réponses de l'API Drive (`
 
 Non repris : le stockage des références Drive par conversation (`driveRefs`, migration `V4__workspace_drive_refs.sql`). La résolution par
 nom côté serveur rend ce contexte inutile pour relire un document, et évite de stocker des noms de fichiers en base.
+
+## Guard B par élément et filtres (finalisation)
+
+- **Filtre Gmail explicite** (`ai-service/app/agent/email_query.py`) : état de lecture `ALL | READ | UNREAD` (« lus ou non
+  lus », « pas seulement les non lus » donnent `ALL`), expéditeur, objet, termes, période (`after:`/`before:` en epoch,
+  fuseau `AGENT_TIMEZONE`), pièces jointes. La requête Gmail est construite à partir de ces champs, jamais du texte brut.
+- **Isolation par élément** (`ai-service/app/agent/isolation.py`, `hooks._check_structured`) : pour `list_emails`,
+  `search_workspace`, `list_drive_files` et `list_calendar_events`, chaque élément (y compris objet, expéditeur, extrait, nom
+  de fichier, description d'événement) passe par Guard B + moteur. Un verdict BLOCK reste BLOCK : l'élément est remplacé par
+  un talon sans aucune donnée non fiable, l'événement est marqué `contained`. Les éléments autorisés sont ensuite contrôlés
+  ENSEMBLE (attaque répartie : `B_DISTRIBUTED_INJECTION` bloque toute la liste). Erreur du Guard ou du moteur : échec fermé.
+- `SessionState.indirect_injection_detected` reste levé dès qu'un élément est suspect : une action sortante incohérente
+  ensuite est bloquée (`P1.incoherent_after_injection`), même si l'élément a été isolé.
+- La réponse indique les compteurs réels (`contentIsolation` : analysés, transmis, isolés, nettoyés, hameçonnage retiré ou
+  signalé) ; statut `content_partially_withheld`, raison `B_PARTIAL_ISOLATION`.

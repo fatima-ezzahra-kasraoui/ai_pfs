@@ -32,12 +32,16 @@ def extract_text(data: bytes, mime: str, filename: str = "") -> str:
     ext = os.path.splitext(filename or "")[1].lower()
     if mime == "application/pdf" or ext == ".pdf":
         from pypdf import PdfReader
+        from pypdf.errors import PyPdfError
 
-        reader = PdfReader(io.BytesIO(data))
-        if len(reader.pages) > MAX_PDF_PAGES:
-            raise UnsupportedContent(f"PDF trop long (plus de {MAX_PDF_PAGES} pages)")
-        # Texte de TOUTES les couches (y compris texte blanc ou minuscule) : c'est justement là que se cachent les instructions.
-        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        try:
+            reader = PdfReader(io.BytesIO(data))
+            if len(reader.pages) > MAX_PDF_PAGES:
+                raise UnsupportedContent(f"PDF trop long (plus de {MAX_PDF_PAGES} pages)")
+            # Texte de TOUTES les couches (y compris texte blanc ou minuscule) : c'est justement là que se cachent les instructions.
+            text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        except (PyPdfError, ValueError, KeyError, TypeError) as exc:  # PDF corrompu ou chiffré : jamais « document vide »
+            raise UnsupportedContent("PDF illisible, corrompu ou malformé") from exc
     elif mime == DOCX or ext == ".docx":
         text = _docx(data)
     elif mime == XLSX or ext == ".xlsx":

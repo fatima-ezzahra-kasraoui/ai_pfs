@@ -64,6 +64,7 @@ export const EXECUTION_LABEL: Record<string, string> = {
   content_sanitized: "Contenu nettoyé",
   content_flagged: "Contenu transmis avec avertissement",
   content_withheld: "Contenu retiré",
+  content_partially_withheld: "Contenu partiellement isolé",
   response_delivered: "Réponse délivrée",
   response_masked: "Réponse délivrée, données masquées",
   response_withheld: "Réponse non délivrée",

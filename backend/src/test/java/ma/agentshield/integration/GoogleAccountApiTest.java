@@ -123,4 +123,45 @@ class GoogleAccountApiTest {
                 .andExpect(jsonPath("$.account.email").value("agent.test@exemple.test"))
                 .andExpect(jsonPath("$.account.refresh_token").doesNotExist());
     }
+
+    @Test
+    void disconnectedSourceAndDriveFolderAreRelayedWithoutUnknownFields() throws Exception {
+        AI.respond("/internal/integrations", 200, "{\"realTools\":true,\"items\":[],\"restrictions\":{},"
+                + "\"account\":{\"source\":\"disconnected\",\"disconnectedAt\":\"2026-12-14T18:00:00+00:00\",\"disconnectedBy\":\"admin\","
+                + "\"connectable\":true,\"labFallback\":false},"
+                + "\"driveFolder\":{\"configured\":true,\"source\":\"admin\",\"folderId\":\"goodFolder12345\",\"name\":\"Rapports SOC\","
+                + "\"accessible\":false,\"reason\":\"dossier introuvable\",\"secret\":\"x\"}}");
+        mvc.perform(get("/api/system/integrations").with(user("analyste").roles("ANALYST")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.account.source").value("disconnected"))
+                .andExpect(jsonPath("$.account.disconnectedBy").value("admin"))
+                .andExpect(jsonPath("$.driveFolder.folderId").value("goodFolder12345"))
+                .andExpect(jsonPath("$.driveFolder.accessible").value(false))
+                .andExpect(jsonPath("$.driveFolder.secret").doesNotExist());
+    }
+
+    @Test
+    void onlyAnAdminCanChooseTheDriveFolderAndInvalidIdsNeverReachTheAiService() throws Exception {
+        AI.respond("/internal/integrations/google/drive-folder", 200,
+                "{\"driveFolder\":{\"configured\":true,\"source\":\"admin\",\"folderId\":\"goodFolder12345\",\"name\":\"Rapports\",\"accessible\":true}}");
+        mvc.perform(post("/api/system/integrations/google/drive-folder").with(csrf()).with(user("u").roles("ANALYST"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"folderId\":\"goodFolder12345\"}")).andExpect(status().isForbidden());
+        int before = AI.received("/internal/integrations/google/drive-folder").size();
+        mvc.perform(post("/api/system/integrations/google/drive-folder").with(csrf()).with(admin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"folderId\":\"../../etc\"}")).andExpect(status().isBadRequest());
+        assertThat(AI.received("/internal/integrations/google/drive-folder")).hasSize(before);
+        mvc.perform(post("/api/system/integrations/google/drive-folder").with(csrf()).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"folderId\":\"goodFolder12345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.driveFolder.source").value("admin"))
+                .andExpect(jsonPath("$.driveFolder.accessible").value(true));
+        assertThat(AI.received("/internal/integrations/google/drive-folder").getLast()).contains("\"actor\":\"admin\"");
+
+        AI.respond("/internal/integrations/google/drive-folder", 422,
+                "{\"status\":422,\"code\":\"UNPROCESSABLE_ENTITY\",\"message\":\"x\",\"detail\":\"dossier refusé : introuvable\"}");
+        mvc.perform(post("/api/system/integrations/google/drive-folder").with(csrf()).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"folderId\":\"oldAccount12345\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("dossier refusé : introuvable"));
+    }
 }

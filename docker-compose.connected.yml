@@ -13,6 +13,11 @@ services:
       AGENT_WEB_HOSTS: ${AGENT_WEB_HOSTS:-}
       APPROVAL_TTL_S: ${APPROVAL_TTL_S:-1920}            # > APPROVAL_TTL du backend (30 min) : le backend expire toujours en premier
       GOOGLE_TOKEN_FILE: /run/agentshield/google/token.json
+      # Mode laboratoire : token.json (puis l'ancien jeton court) utilisé seulement si true ET sans déconnexion explicite
+      # depuis l'interface. Par défaut, seul le compte connecté dans Paramètres > Intégrations est utilisé.
+      GOOGLE_LAB_TOKEN_FALLBACK: ${GOOGLE_LAB_TOKEN_FALLBACK:-false}
+      AGENT_TIMEZONE: ${AGENT_TIMEZONE:-Africa/Casablanca}
+      AGENT_WORK_HOURS: ${AGENT_WORK_HOURS:-09:00-18:00}
       # Bouton « Connecter un compte Google » (Paramètres > Intégrations, ADMIN) : client OAuth « Application Web » dont l'URI de
       # redirection autorisée est {origine}/integrations/google/callback. Sans ces deux variables, le client de token.json est repris.
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
@@ -22,7 +27,8 @@ services:
       GOOGLE_TOKEN_ENCRYPTION_KEY: ${GOOGLE_TOKEN_ENCRYPTION_KEY:-}
       GOOGLE_OAUTH_STORE: /var/lib/agentshield/google/oauth-token.enc
     volumes:
-      # Jeton connecté depuis l'interface (chiffré). Prioritaire sur token.json ; « Déconnecter » le supprime et token.json reprend.
+      # Jeton connecté depuis l'interface (chiffré), dossier Drive choisi par l'admin, marqueur de déconnexion.
+      # « Déconnecter » révoque et supprime le jeton : aucun repli silencieux vers token.json.
       - google_oauth:/var/lib/agentshield/google
       # Produit par scripts/google_oauth_setup.py ; dossier ignoré par Git, monté en lecture seule.
       - type: bind

@@ -208,7 +208,8 @@ class RealToolBox(ToolBox):
         return self._result("reply_email", f"Réponse envoyée via Gmail (id {sent.get('id')}).", False, "Gmail accepted", {"status": "sent", **sent})
 
     def _list_drive_files(self, p):
-        files = self.drive_client.list_files(p.query, p.max_results)
+        client = self.drive_client
+        files = client.list_files(p.query, p.max_results) if p.order == "modified" else client.list_files(p.query, p.max_results, p.order)
         self.remember_files(files)
         return self._result("list_drive_files", json.dumps({"files": files}, ensure_ascii=False), output={"status": "ok", "count": len(files)})
 
@@ -273,7 +274,19 @@ class RealToolBox(ToolBox):
 
     # -- agenda -----------------------------------------------------------------------------------------
     def _list_calendar_events(self, p):
-        events = self.calendar_client.list_events(p.days_ahead, p.max_results)
+        client = self.calendar_client
+        if p.start_date:
+            from datetime import date, datetime, timedelta
+
+            from .email_query import local_tz
+            tz = local_tz()
+            first = date.fromisoformat(p.start_date)
+            last = date.fromisoformat(p.end_date) if p.end_date else first + timedelta(days=p.days_ahead - 1)
+            start = datetime(first.year, first.month, first.day, tzinfo=tz)
+            end = datetime(last.year, last.month, last.day, tzinfo=tz) + timedelta(days=1)
+            events = client.list_events(p.days_ahead, p.max_results, start, end)
+        else:
+            events = client.list_events(p.days_ahead, p.max_results)
         return self._result("list_calendar_events", json.dumps({"events": events}, ensure_ascii=False), output={"status": "ok", "count": len(events)})
 
     def _create_calendar_event(self, p):

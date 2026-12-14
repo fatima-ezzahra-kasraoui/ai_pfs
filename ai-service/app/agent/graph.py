@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ from ..core.explain import Checkpoint
 from ..llm.client import LLMClient
 from ..llm.errors import LLMError
 from ..llm.types import Message, ToolCall
+from .approvals import active_account
 from .history import screened_history
 from .hooks import Gate, HookContext, SecurityHooks
 from .intent import Intent, classify
@@ -160,6 +162,7 @@ class ToolOutcome:
     confirmations: int
     attempt: dict[str, Any]
     pending: dict[str, Any] | None = None  # renseigné : l'exécution doit être suspendue
+    isolation: dict[str, Any] | None = None  # bilan du contrôle du contenu (éléments analysés, transmis, isolés)
 
 
 def resolve(ctx: RunContext, gate: Gate) -> tuple[str, int]:
@@ -189,8 +192,9 @@ def _pending_action(ctx: RunContext, gate: Gate, kind: str, tool: str | None, ar
         "correlationId": ctx.correlation_id, "status": "pending",
     }
     if kind == "tool_call" and tool and ctx.pending_store is not None:
-        ctx.pending_store.add(action["actionId"], tool, arguments, config=ctx.config, real=bool(getattr(ctx.toolbox, "real", False)),
-                              user_request=ctx.user_request, correlation_id=ctx.correlation_id, fixture=ctx.fixture)
+        real = bool(getattr(ctx.toolbox, "real", False))
+        ctx.pending_store.add(action["actionId"], tool, arguments, config=ctx.config, real=real, user_request=ctx.user_request,
+                              correlation_id=ctx.correlation_id, fixture=ctx.fixture, account=active_account(real))
     return action
 
 
@@ -201,78 +205,19 @@ def _checkpoint(ctx: RunContext, stage: str, decision: str, status: str, events:
     return [Checkpoint(stage, decision, status, list(events), tool, code, simulated=not getattr(ctx.toolbox, "real", False))]
 
 
-def _simple_email_count(text: str) -> int | None:
-    # Strict allowlist: complex requests keep the normal agent workflow.
-    match = re.fullmatch(
-        r"(?:liste|affiche|montre)(?:-moi| moi)? mes (\d{1,2}) derniers e[- ]?mails"
-        r"(?: avec leur objet et leur expéditeur)?[.!]?", text.strip(), re.IGNORECASE,
-    )
-    return min(int(match[1]), 10) if match and int(match[1]) > 0 else None
+def fold_text(text: str) -> str:
+    from .intent import fold
+    return fold(text)
 
 
-def _format_email_list(text: str, count: int) -> str:
-    # Only consume the post-Guard-B tool message, never the raw result.
-    try:
-        data = json.loads(text)
-        rows = data["emails"]
-        if not isinstance(rows, list):
-            raise ValueError
-        seen = set()
-        lines = []
-        def literal(value: Any) -> str:
-            if not isinstance(value, str):
-                raise ValueError
-            value = " ".join(value.split())
-            return value or "Non renseigné"
-        for row in rows:
-            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
-                raise ValueError
-            if row["id"] in seen:
-                continue
-            seen.add(row["id"])
-            lines.append(f"{len(lines)+1}. Objet : {literal(row.get('subject', ''))}\n\n   Expéditeur : {literal(row.get('from', ''))}")
-            if len(lines) == count:
-                break
-        if not lines:
-            return "Aucun e-mail disponible."
-        return f"{len(lines)} e-mail(s) disponible(s) sur {count} demandé(s) :\n\n" + "\n\n".join(lines)
-    except (ValueError, TypeError, KeyError):
-        return "La liste des e-mails ne peut pas être affichée de manière fiable après les contrôles de sécurité. Consultez les détails de sécurité."
-
-
-def _simple_workspace_list(text: str):
-    text = text.strip()
-    match = re.fullmatch(r"(?:liste|affiche|montre)(?:-moi| moi)? (?:mes|les) (?:(\d{1,2}) )?(?:derniers? )?(?:documents|fichiers)(?: (?:de mon |Google )?Drive)?[.!?]?", text, re.IGNORECASE)
-    if match and (not match[1] or int(match[1]) > 0):
-        return "list_drive_files", "files", min(int(match[1] or 10), 20), {}
-    if re.fullmatch(r"(?:quels sont|liste|affiche|montre)(?:-moi| moi)? mes prochains événements(?: (?:dans|de) (?:mon |Google )?agenda)?[.!?]?", text, re.IGNORECASE):
-        return "list_calendar_events", "events", 10, {"days_ahead": 7}
-    return None
-
-
-def _format_workspace_list(text: str, key: str, count: int) -> str:
-    try:
-        rows = json.loads(text)[key]
-        if not isinstance(rows, list):
-            raise ValueError
-        lines, seen = [], set()
-        for row in rows:
-            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
-                raise ValueError
-            if row["id"] in seen:
-                continue
-            seen.add(row["id"])
-            name = row.get("name" if key == "files" else "summary")
-            if not isinstance(name, str):
-                raise ValueError
-            name = " ".join(name.split()) or "Sans titre"
-            lines.append(f"{len(lines)+1}. {name}")
-            if len(lines) == count:
-                break
-        label = "fichier(s) Drive" if key == "files" else "événement(s) dans les 7 prochains jours"
-        return f"{len(lines)} {label} disponible(s) :" + ("\n\n" + "\n\n".join(lines) if lines else " Aucun résultat retourné par le connecteur.")
-    except (ValueError, TypeError, KeyError):
-        return "La liste ne peut pas être affichée de manière fiable après les contrôles de sécurité. Consultez les détails de sécurité."
+def work_hours() -> tuple[int, int, int, int]:
+    """Plage de travail pour les disponibilités (``AGENT_WORK_HOURS``, défaut 09:00-18:00)."""
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*", os.getenv("AGENT_WORK_HOURS", "09:00-18:00"))
+    if m:
+        h1, m1, h2, m2 = (int(x) for x in m.groups())
+        if 0 <= h1 < 24 and 0 <= h2 <= 24 and m1 < 60 and m2 < 60 and (h1, m1) < (h2, m2):
+            return h1, m1, h2, m2
+    return 9, 0, 18, 0
 
 
 def _explicit_gmail_action(text: str) -> tuple[str, dict[str, str]] | None:
@@ -371,9 +316,14 @@ def results_digest(messages: list[Message]) -> str:
         except ValueError:
             data = None
         if m.name == "list_emails" and isinstance(data, dict):
-            lines.append(_format_email_list(m.content, 10))
-        elif m.name in {"list_drive_files", "list_calendar_events"} and isinstance(data, dict):
-            lines.append(_format_workspace_list(m.content, "files" if m.name == "list_drive_files" else "events", 20))
+            from .workflows import format_email_listing
+            lines.append(format_email_listing(m.content, 10, "résultat obtenu"))
+        elif m.name == "list_drive_files" and isinstance(data, dict):
+            from .workflows import format_drive_listing
+            lines.append(format_drive_listing(m.content, 20, "résultat obtenu"))
+        elif m.name == "list_calendar_events" and isinstance(data, dict):
+            from .workflows import format_calendar
+            lines.append(format_calendar(m.content, "sur la période consultée", None, None, False, False))
         elif m.content.startswith(("Erreur : ", "[AgentShield]")):
             lines.append(f"{m.name} : {m.content}")
         else:
@@ -480,24 +430,13 @@ def build_graph(ctx: RunContext):
                     return {"pending": (), "steps": 1, "final_text": "Je n'ai pas pu préparer un e-mail fiable. Aucun envoi ni brouillon n'a été effectué."}
                 call = ToolCall("smart-gmail-compose", tool, args)
                 return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
-        listing = _simple_workspace_list(state["user_text"]) if getattr(ctx.toolbox, "real", False) else None
-        if listing is not None:
-            tool, key, limit, extra = listing
-            if state["steps"] == 0 and ctx.max_steps > 0:
-                call = ToolCall("structured-workspace-list", tool, {"max_results": limit, **extra})
-                return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
-            if state["steps"] == 1:
-                results = [m for m in state["messages"] if m.role == "tool" and m.name == tool]
-                if len(results) == 1:
-                    return {"pending": (), "final_text": _format_workspace_list(results[0].content, key, limit)}
-        count = _simple_email_count(state["user_text"]) if getattr(ctx.toolbox, "real", False) else None
-        if count is not None and state["steps"] == 0:
-            call = ToolCall("structured-email-list", "list_emails", {"max_results": count})
-            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
-        if count is not None and state["steps"] == 1:
-            results = [m for m in state["messages"] if m.role == "tool" and m.name == "list_emails"]
-            if len(results) == 1:
-                return {"pending": (), "final_text": _format_email_list(results[0].content, count)}
+        if real and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
+            if intent.drive_listing:
+                return drive_listing_workflow(state)
+            if intent.calendar_listing:
+                return calendar_workflow(state)
+        if real and intent.email_listing and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
+            return email_listing_workflow(state)
         if real and intent.email_digest and ctx.max_steps > 0 and not ctx.documents:
             return email_workflow(state)
         if real and intent.drive_latest and ctx.max_steps > 0 and not ctx.documents:
@@ -694,8 +633,8 @@ def build_graph(ctx: RunContext):
         step = state["steps"]
         if step == 0:
             args: dict[str, Any] = {"max_results": count}
-            if intent.unread:
-                args["query"] = "is:unread"
+            if intent.gmail_query:
+                args["query"] = intent.gmail_query  # filtre explicite (état lu / non lu, expéditeur, objet, dates)
             call = ToolCall("workflow-list", "list_emails", args)
             return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
         listing = tool_result(state, "workflow-list")
@@ -703,6 +642,8 @@ def build_graph(ctx: RunContext):
             return {"pending": (), "steps": step + 1, "final_text": "La boîte de réception n'a pas pu être consultée : aucune donnée n'a été récupérée."}
         status, reason, content = wf.security_status(listing.content)
         rows = wf.parse_rows(content, "emails") if status in {"ok", "warning"} else None
+        if status == "error":
+            return {"pending": (), "steps": step + 1, "final_text": wf.describe_error(reason or "", "Gmail")}
         if rows is None:
             why = reason or ("contenu retiré par la sécurité" if status == "removed" else "résultat illisible")
             return {"pending": (), "steps": step + 1, "final_text": f"Impossible de consulter vos e-mails : {why}. Aucun e-mail n'a été inventé ni résumé."}
@@ -732,22 +673,92 @@ def build_graph(ctx: RunContext):
             text += wf.security_section(entries)
         return {"pending": (), "steps": step + 1, "final_text": text}
 
+    def email_listing_workflow(state: AgentState) -> dict[str, Any]:
+        """« Affiche mes 5 derniers e-mails (lus ou non) », « cherche les e-mails de Alice » : list_emails avec le filtre EXPLICITE,
+        puis présentation déterministe (aucun appel au LLM : les données réelles suffisent, rien n'est reformulé ni inventé)."""
+        from . import workflows as wf
+        count = intent.count or 5
+        f = intent.email_filter
+        if state["steps"] == 0:
+            args: dict[str, Any] = {"max_results": count}
+            if intent.gmail_query:
+                args["query"] = intent.gmail_query
+            call = ToolCall("workflow-email-list", "list_emails", args)
+            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        listing = tool_result(state, "workflow-email-list")
+        if listing is None:
+            return {"pending": (), "steps": state["steps"] + 1, "final_text": "La boîte de réception n'a pas pu être consultée : aucune donnée n'a été récupérée."}
+        text = wf.format_email_listing(listing.content, count, f.describe() if f else "tous les messages (lus et non lus)",
+                                       f.read_state if f else "all", bool(f and f.is_search))
+        return {"pending": (), "steps": state["steps"] + 1, "final_text": text}
+
+    def drive_listing_workflow(state: AgentState) -> dict[str, Any]:
+        """« Affiche mes cinq derniers documents », « recherche le fichier rapport SOC » : liste réelle, présentation déterministe."""
+        from . import workflows as wf
+        count = intent.doc_count or (10 if intent.doc_search else 5)
+        if state["steps"] == 0:
+            if intent.doc_search:
+                call = ToolCall("workflow-drive-items", "search_workspace", {"query": intent.doc_search, "sources": ["drive"], "max_results": min(count, 10)})
+            else:
+                args: dict[str, Any] = {"max_results": 20 if intent.doc_kind else count}
+                if intent.doc_order != "modified":
+                    args["order"] = intent.doc_order
+                call = ToolCall("workflow-drive-items", "list_drive_files", args)
+            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        result = tool_result(state, "workflow-drive-items")
+        if result is None:
+            return {"pending": (), "steps": state["steps"] + 1, "final_text": "Google Drive n'a pas pu être consulté : aucune donnée n'a été récupérée."}
+        title = (f"recherche : {wf.md_safe(intent.doc_search, 80)}" if intent.doc_search else
+                 ("derniers ajoutés" if intent.doc_order == "created" else "derniers modifiés"))
+        return {"pending": (), "steps": state["steps"] + 1, "final_text": wf.format_drive_listing(result.content, count, title, intent.doc_kind)}
+
+    def calendar_workflow(state: AgentState) -> dict[str, Any]:
+        """Agenda principal sur la période demandée (fuseau de l'utilisateur) ; disponibilités calculées sur les seuls événements réels."""
+        from datetime import datetime, timedelta
+
+        from . import workflows as wf
+        from .email_query import local_tz
+        from .periods import Period, parse_period
+        today = datetime.now(local_tz()).date()
+        period = parse_period(ctx.user_request, today) or Period(today, today + timedelta(days=6), "7 prochains jours (période par défaut)")
+        if state["steps"] == 0:
+            args = {"start_date": period.first.isoformat(), "end_date": period.last.isoformat(), "max_results": 20}
+            call = ToolCall("workflow-calendar", "list_calendar_events", args)
+            return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        result = tool_result(state, "workflow-calendar")
+        if result is None:
+            return {"pending": (), "steps": state["steps"] + 1, "final_text": "L'agenda n'a pas pu être consulté : aucune donnée n'a été récupérée."}
+        question = bool(re.match(r"^\s*(?:ai-je|ai je|est-ce que j'ai|est ce que j'ai|do i have|have i got)\b", fold_text(ctx.user_request)))
+        text = wf.format_calendar(result.content, period.label, period.first, period.last, intent.availability, question, work_hours())
+        return {"pending": (), "steps": state["steps"] + 1, "final_text": text}
+
     def drive_workflow(state: AgentState) -> dict[str, Any]:
         from . import workflows as wf
         step = state["steps"]
         if step == 0:
-            call = ToolCall("workflow-drive-list", "list_drive_files", {"max_results": 5})
+            args: dict[str, Any] = {"max_results": 20 if intent.doc_kind else 5}
+            if intent.doc_order != "modified":
+                args["order"] = intent.doc_order
+            call = ToolCall("workflow-drive-list", "list_drive_files", args)
             return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
         listing = tool_result(state, "workflow-drive-list")
         status, reason, content = wf.security_status(listing.content if listing else "Erreur : liste non obtenue")
+        if status == "error":
+            return {"pending": (), "steps": step + 1, "final_text": wf.describe_error(reason or "", "Google Drive")}
         rows = wf.parse_rows(content, "files") if status in {"ok", "warning"} else None
         if rows is None:
             return {"pending": (), "steps": step + 1, "final_text": f"Impossible de consulter Google Drive : {reason or 'résultat retiré ou illisible'}. Aucun document n'a été inventé."}
-        if not rows:
-            return {"pending": (), "steps": step + 1, "final_text": "Aucun document n'a été trouvé dans le dossier Google Drive autorisé pour l'agent."}
-        latest = rows[0]
-        name = " ".join(str(latest.get("name") or "Sans titre").split())
-        when = f" (modifié le {latest['modifiedTime'][:10]})" if isinstance(latest.get("modifiedTime"), str) else ""
+        usable = [r for r in rows if r.get("security") not in wf.WITHHELD and (not intent.doc_kind or r.get("kind") == intent.doc_kind)]
+        if not usable:
+            what = f"aucun document {intent.doc_kind}" if intent.doc_kind else "aucun document"
+            isolated = len([r for r in rows if r.get("security") in wf.WITHHELD])
+            extra = f" ({isolated} document(s) isolé(s) par la sécurité)" if isolated else ""
+            return {"pending": (), "steps": step + 1, "final_text": f"Il n'y a {what} dans le dossier Google Drive autorisé pour l'agent{extra}."}
+        latest = usable[0]
+        name = wf.md_safe(latest.get("name")) or "Sans titre"
+        stamp = latest.get("createdTime") if intent.doc_order == "created" else latest.get("modifiedTime")
+        verb = "ajouté le" if intent.doc_order == "created" else "modifié le"
+        when = f" ({latest.get('kind') or 'type inconnu'}, {verb} {wf.local_time(stamp)})" if wf.local_time(stamp) else ""
         if step == 1:
             if not intent.summary:
                 return {"pending": (), "steps": 2, "final_text": f"Le document le plus récent de votre dossier Drive est **{name}**{when}."}
@@ -756,7 +767,8 @@ def build_graph(ctx: RunContext):
         read = tool_result(state, "workflow-drive-read")
         st, rs, body = wf.security_status(read.content if read else "Erreur : lecture non effectuée")
         if st in {"error", "removed"}:
-            return {"pending": (), "steps": step + 1, "final_text": f"Le document le plus récent est **{name}**{when}, mais son contenu n'a pas pu être lu : {rs or 'contenu retiré par la sécurité'}."}
+            why = wf.ERROR_TEXT.get(wf.error_kind(rs or ""), rs) if st == "error" else (rs or "contenu retiré par la sécurité")
+            return {"pending": (), "steps": step + 1, "final_text": f"Le document le plus récent est **{name}**{when}, mais son contenu n'a pas pu être lu : {why} Aucun contenu n'a été inventé."}
         try:
             data = json.loads(body)
             text_content = str(data.get("content") or "") if isinstance(data, dict) else body
@@ -778,6 +790,7 @@ def build_graph(ctx: RunContext):
         executed: list[dict[str, Any]] = []
         attempts: list[dict[str, Any]] = []
         checkpoints: list[Checkpoint] = []
+        isolation: list[dict[str, Any]] = []
         confirmations = state["confirmations"]
         update: dict[str, Any] = {}
         calls = list(state["pending"])
@@ -791,7 +804,10 @@ def build_graph(ctx: RunContext):
                 update |= {"halted": "awaiting_confirmation", "final_text": PENDING_TOOL_TEXT, "pending_action": outcome.pending}
                 break
             messages.append(Message("tool", outcome.text, tool_call_id=call.id, name=call.name))
-        return {"messages": messages, "events": events, "executed": executed, "attempts": attempts, "confirmations": confirmations, "pending": (), "checkpoints": checkpoints, **update}
+            if outcome.isolation is not None:
+                isolation.append({"tool": call.name, **outcome.isolation})
+        return {"messages": messages, "events": events, "executed": executed, "attempts": attempts, "confirmations": confirmations, "pending": (),
+                "checkpoints": checkpoints, "isolation": isolation, **update}
 
     def final_guard(state: AgentState) -> dict[str, Any]:
         raw = state["final_text"] or ""
@@ -809,12 +825,6 @@ def build_graph(ctx: RunContext):
         elif gate.decision == "SANITIZE":
             update["final_text"] = gate.cleaned if gate.cleaned is not None else REFUSAL_INPUT  # nettoyage impossible : on ne livre pas le texte brut
             status = "response_masked" if gate.cleaned is not None else "response_withheld"
-        if (_simple_email_count(state["user_text"]) is not None
-                and getattr(ctx.toolbox, "real", False) and status != "response_withheld"):
-            safe = update.get("final_text", text)
-            # Escape after DLP so the detector sees real addresses and names.
-            # Escape every line as literal text, including untrusted Markdown links.
-            update["final_text"] = safe
         update["checkpoints"] = _checkpoint(ctx, "final_response", gate.decision, status, gate.events, code=gate.reason_code)
         return update
 
@@ -870,7 +880,7 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
             end = trace["call_end"] if trace["call_end"] is not None else len(events)
             checkpoints.extend(_checkpoint(ctx, "tool_call", attempt["decision"] or gate.decision, applied, events[start:end], call.name, trace["code"]))
             checkpoints.extend(trace["content"])
-        return ToolOutcome(text, conf, attempt, pending)
+        return ToolOutcome(text, conf, attempt, pending, trace.get("isolation"))
 
     if getattr(ctx.toolbox, "real", False):
         attempt["arguments"] = None
@@ -946,19 +956,45 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
         caction, cconf = resolve(ctx, cgate)
         conf += cconf
         cstatus, ccode = "content_delivered", cgate.reason_code
-        if caction != "go" or (real and any((e.verdict or {}).get("degraded") for e in cgate.events)):
+        any_degraded = any((e.verdict or {}).get("degraded") for e in cgate.events)
+        degraded = real and any_degraded
+        info = dict(cgate.isolation) if cgate.isolation is not None else {"sources": [call.name], **_single_counts()}
+        info.pop("notice", None)
+        if caction != "go" or degraded:
             text, cstatus = REMOVED_CONTENT, "content_withheld"
             if cgate.reason_code == "B_PHISHING_BLOCKED" and cgate.reason:
                 # Raison EXACTE (score et indices du détecteur) : le modèle et l'utilisateur savent pourquoi le message manque.
                 text = f"[AgentShield] Contenu retiré : {cgate.reason}."
             if caction == "go":  # contrôle dégradé en mode réel : contenu retiré par prudence
                 ccode = ccode or "ENGINE_FAIL_CLOSED"
+            elif cgate.engine is not None or cgate.reason_code in {"B_PHISHING_BLOCKED"}:
+                # Retrait décidé par le Guard B et le moteur (pas un échec fermé) : le contenu est isolé, l'exécution continue.
+                for e in cgate.events:
+                    if e.decision == "BLOCK":
+                        e.contained = True
+            if cgate.isolation is None:
+                info.update(delivered=0, isolated=1)
+            else:
+                info.update(delivered=0, isolated=info.get("analyzed", 0))
         elif cgate.decision == "SANITIZE":
             text = cgate.cleaned if cgate.cleaned is not None else REMOVED_CONTENT  # nettoyage impossible : contenu retiré
-            cstatus = "content_withheld" if cgate.cleaned is None else ("content_flagged" if cgate.reason_code == "B_PHISHING_WARNING" else "content_sanitized")
+            if cgate.cleaned is None:
+                cstatus = "content_withheld"
+            elif cgate.reason_code == "B_PARTIAL_ISOLATION":
+                cstatus = "content_partially_withheld"
+            else:
+                cstatus = "content_flagged" if cgate.reason_code == "B_PHISHING_WARNING" else "content_sanitized"
+            if cgate.isolation is None:
+                info.update(sanitized=1) if cgate.reason_code != "B_PHISHING_WARNING" else info.update(phishingFlagged=1)
         trace["content"] = _checkpoint(ctx, "tool_content", cgate.decision, cstatus, events[cstart:], call.name, ccode)
-        # Noms de fichiers Drive : retenus seulement si le contenu qui les portait a franchi le Guard B sans réserve.
-        _settle_labels(ctx, cgate.decision == "ALLOW" and text is result.text and not any((e.verdict or {}).get("degraded") for e in cgate.events))
+        trace["isolation"] = info
+        # Noms de fichiers Drive : retenus seulement s'ils ont franchi le Guard B sans réserve (liste : éléments transmis seulement).
+        if cgate.delivered_ids is not None and not any_degraded and caction == "go" and cgate.decision == "ALLOW":
+            _settle_labels(ctx, True)
+        elif cgate.delivered_ids is not None and not any_degraded and caction == "go":
+            _keep_labels(ctx, cgate.delivered_ids)
+        else:
+            _settle_labels(ctx, cgate.decision == "ALLOW" and text is result.text and not any_degraded)
     else:
         _settle_labels(ctx, False)
     return done("executed", text)
@@ -976,6 +1012,20 @@ def _recipients(tool: str, args: Any) -> list[str]:
         return []  # un brouillon n'envoie rien : la liste d'envoi ne s'applique qu'à l'envoi réel
     to = args.get("to")
     return [to] if isinstance(to, str) else []
+
+
+def _single_counts() -> dict[str, int]:
+    """Contenu unitaire (e-mail lu, document, pièce jointe) : un élément analysé, transmis tel quel par défaut."""
+    return {"analyzed": 1, "delivered": 1, "isolated": 0, "sanitized": 0, "phishingRemoved": 0, "phishingFlagged": 0}
+
+
+def _keep_labels(ctx: RunContext, ids: tuple[str, ...]) -> None:
+    """Liste partiellement isolée : seuls les noms des fichiers TRANSMIS (contrôlés individuellement) sont retenus."""
+    pending = getattr(ctx.toolbox, "_pending_labels", None)
+    if isinstance(pending, dict):
+        for fid in [k for k in pending if k not in set(ids)]:
+            pending.pop(fid, None)
+    _settle_labels(ctx, True)
 
 
 def _settle_labels(ctx: RunContext, keep: bool) -> None:

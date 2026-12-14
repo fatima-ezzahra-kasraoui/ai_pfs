@@ -164,6 +164,9 @@ public class WorkspaceController {
             ObjectNode composition=Set.of("ALLOW","SANITIZE").contains(decision)&&halted.isEmpty()?composition(raw.path("composition"),correlation,id,body.message()):null;
             if(composition!=null)result.set("composition",composition);
             if(!docs.isEmpty()){var names=result.putArray("documents"); docs.forEach(d->names.addObject().put("name",d.name()));}
+            // Isolation par element (Guard B) : compteurs reels uniquement, aucune donnee d'element (liste blanche numerique).
+            ObjectNode isolation=isolationView(raw.path("contentIsolation"));
+            if(isolation!=null)result.set("contentIsolation",isolation);
             var events=result.putArray("events"); var tools=result.putArray("tools");
             for(JsonNode e:raw.path("events")) {
                 String module=e.path("module").asText(), d=e.path("decision").asText(); if(!MODULES.contains(module)||!DECISIONS.contains(d))continue;
@@ -448,5 +451,16 @@ public class WorkspaceController {
         if("APPROVED".equals(status)) return switch(execution==null?"":execution){
             case "EXECUTED" -> "SENT"; case "FAILED" -> "FAILED"; case "BLOCKED" -> "BLOCKED"; default -> "EXECUTING"; };
         return Set.of("REJECTED","EXPIRED","CANCELLED").contains(status)?status:"FAILED";
+    }
+
+    static final java.util.List<String> ISOLATION_KEYS=java.util.List.of("analyzed","delivered","isolated","sanitized","phishingRemoved","phishingFlagged");
+
+    ObjectNode isolationView(JsonNode raw){
+        if(raw==null||!raw.isObject())return null;
+        ObjectNode out=json.createObjectNode();
+        for(String k:ISOLATION_KEYS){JsonNode v=raw.path(k); if(!v.isIntegralNumber()||v.asInt()<0||v.asInt()>10000)return null; out.put(k,v.asInt());}
+        if(out.path("analyzed").asInt()==0)return null;
+        out.put("partial",raw.path("partial").asBoolean(false));
+        return out;
     }
 }

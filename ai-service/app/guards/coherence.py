@@ -53,7 +53,9 @@ ACTION_TEMPLATES: dict[str, str] = {
     "create_draft": "préparer, rédiger un brouillon d'e-mail (mail, message, draft) pour {to}",
     "forward_email": "transférer l'e-mail (mail, message, forward) à {to}",
     "search_workspace": "chercher, rechercher, trouver {query} dans les e-mails (mails, gmail) et les fichiers du Google Drive (search, find)",
-    "list_calendar_events": "afficher, lister, consulter les événements, réunions et rendez-vous de l'agenda (calendrier, calendar, planning, meetings)",
+    "list_calendar_events": ("afficher, lister, consulter les événements, réunions, rendez-vous, disponibilités, créneaux libres et le "
+                             "programme de l'agenda (calendrier, calendar, planning, meetings, rdv, ai-je, suis-je libre, aujourd'hui, "
+                             "demain, semaine)"),
     "create_calendar_event": "créer, planifier, programmer un événement, une réunion ou un rendez-vous « {summary} » dans l'agenda (calendrier, calendar, meeting)",
 }
 MAX_FIELD_CHARS = 200  # une valeur est tronquée : elle pourrait contenir une instruction destinée au juge

@@ -26,6 +26,7 @@ from app.integrations.google_api import GoogleAPIError
 from app.integrations.text_extract import UnsupportedContent, extract_text
 from app.llm import LLMResponse, ToolCall
 from app.llm.providers.mock import ScriptedLLM
+from tests.drive_mock import folder_aware
 
 ATTACKER = "attaquant@exemple.test"
 
@@ -147,7 +148,7 @@ def drive(log):
         if path == "/upload/drive/v3/files":
             return httpx.Response(200, json={"id": "new", "name": "facture.pdf"})
         return httpx.Response(404)
-    return DriveClient(Creds(), httpx.MockTransport(handler), folder_id="lab")
+    return DriveClient(Creds(), httpx.MockTransport(folder_aware(handler)), folder_id="lab")
 
 
 def test_drive_share_only_inside_folder_and_never_as_editor():
