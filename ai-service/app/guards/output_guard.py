@@ -367,6 +367,27 @@ def refine_person_spans(text: str, findings: list[Finding], nlp) -> list[Finding
     return out
 
 
+def _split_on_lines(text: str, f: Finding) -> list[Finding]:
+    """Un nom de personne ne franchit jamais un saut de ligne : une entité NER à cheval sur plusieurs lignes est découpée.
+
+    Sans ce découpage, un masque « [PERSONNE] » peut avaler une ligne de structure (fin de bloc ```, séparateur ---, en-tête
+    « objet: ») et casser la mise en forme de la réponse. Chaque segment qui contient encore des lettres reste masqué (aucune
+    fuite) ; un segment sans lettre (``` , ---) n'est pas un nom et n'est pas masqué.
+    """
+    if "\n" not in text[f.start : f.end]:
+        return [f]
+    out: list[Finding] = []
+    for m in re.finditer(r"[^\r\n]+", text[f.start : f.end]):
+        start, end = f.start + m.start(), f.start + m.end()
+        while start < end and text[start].isspace():
+            start += 1
+        while end > start and text[end - 1].isspace():
+            end -= 1
+        if any(c.isalpha() for c in text[start:end]):
+            out.append(Finding(f.kind, start, end, f.field))
+    return out
+
+
 def try_load_presidio() -> PersonDetector | None:
     try:
         return PresidioDetector()
@@ -544,7 +565,7 @@ class OutputGuard(Guard):
             found += [Finding("email", m.start(), m.end()) for m in _EMAIL.finditer(text)]
             found += [Finding("phone", m.start(), m.end()) for m in _PHONE.finditer(text)]
             if self.person_detector is not None and not skip_person:
-                persons = self.person_detector.detect(text)
+                persons = [part for f in self.person_detector.detect(text) for part in _split_on_lines(text, f)]
                 exempted: list[tuple[int, int, str]] = []
                 if persons:
                     spans = self._exempt_spans(text, tuple(known_names))

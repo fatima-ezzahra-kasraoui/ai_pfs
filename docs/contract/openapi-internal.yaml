@@ -600,7 +600,7 @@ components:
       type: object
       required: [kind, body]
       properties:
-        kind: { enum: [email, message, lettre, compte_rendu, document] }
+        kind: { enum: [email, message, lettre, compte_rendu, rapport, resume, document] }
         to: { type: [string, "null"], maxLength: 254 }
         subject: { type: [string, "null"], maxLength: 300 }
         body: { type: string, maxLength: 20000 }

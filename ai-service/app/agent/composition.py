@@ -49,6 +49,11 @@ BARE = re.compile(
 EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 MAX_BODY = 20_000
 MAX_LINE = 300
+# Valeurs d'exemple du protocole (DRAFT_INSTRUCTION) recopiées telles quelles par un petit modèle : ce ne sont pas du contenu.
+TEMPLATE_VALUES = frozenset({"corps complet du contenu", "objet du message", "adresse e-mail"})
+# Espace réservé (« [Votre nom] », « [contenu] ») ou masque du Guard D (« [PERSONNE] ») : pas du contenu rédigé à lui seul.
+PLACEHOLDER = re.compile(r"\[[^\]\n]{1,60}\]")
+UNUSABLE_DRAFT = "Je n'ai pas pu rédiger ce contenu correctement. Reformulez votre demande en précisant ce qu'il doit contenir."
 
 
 def explicit_addresses(text: str) -> list[str]:
@@ -86,6 +91,9 @@ def split_composition(text: str, user_message: str | None = None) -> tuple[str, 
         raw, start, end = bare["block"], bare.start("block"), len(text)
     composition = _parse(raw, user_message)
     if composition is None:
+        if blocks and len(raw) <= MAX_BODY:
+            # Bloc de rédaction vide ou recopie du modèle : il n'est jamais affiché tel quel (ni carte vide, ni protocole brut).
+            return UNUSABLE_DRAFT, None
         return text, None
     intro = (text[:start].rstrip() + "\n\n" + text[end:].lstrip()).strip()
     return intro, composition
@@ -110,7 +118,7 @@ def _parse(raw: str, user_message: str | None = None) -> dict[str, Any] | None:
         headers[name] = value.strip()[:MAX_LINE]
         i += 1
     body = "\n".join(lines[i:]).strip()
-    if not body or len(body) > MAX_BODY:
+    if not _has_content(body) or len(body) > MAX_BODY:
         return None
     kind = KINDS.get(headers.get("kind", "document").casefold().replace(" ", "_"), "document")
     out: dict[str, Any] = {"kind": kind, "body": body}
@@ -124,9 +132,17 @@ def _parse(raw: str, user_message: str | None = None) -> dict[str, Any] | None:
             if EMAIL.fullmatch(to):
                 out["to"] = to
     subject = headers.get("subject") or headers.get("title")
-    if subject and "\n" not in subject:
+    if subject and "\n" not in subject and _has_content(subject):
         out["subject"] = subject
     return out
+
+
+def _has_content(value: str) -> bool:
+    """Vrai si le texte contient du contenu réel : ni vide, ni valeur d'exemple du protocole, ni seulement des espaces réservés."""
+    stripped = value.strip()
+    if not stripped or stripped.casefold().strip(" .:") in TEMPLATE_VALUES:
+        return False
+    return sum(c.isalpha() for c in PLACEHOLDER.sub("", stripped)) >= 2
 
 
 __all__ = ["DRAFT_INSTRUCTION", "explicit_addresses", "split_composition"]
