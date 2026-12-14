@@ -128,13 +128,16 @@ class AgentEvent(BaseModel):
     verdict: VerdictModel | None = None
     confirmation: Literal["approved", "denied", "pending"] | None = None
     reason_code: str | None = Field(default=None, alias="reasonCode", description="Code de raison stable de l'explication de l'étape (core/explain.py).")
+    contained: bool = Field(default=False, description="Verdict individuel BLOCK (élément d'une liste) dont l'élément a été isolé : "
+                                                       "le verdict reste BLOCK pour l'audit, la liste continue sans lui.")
 
 
 ExecutionStatus = Literal[
     "processed", "input_sanitized", "not_sent_to_llm", "input_suspended", "executed", "executed_sanitized_args", "not_executed",
     "pending_approval", "error", "content_delivered", "content_sanitized", "content_flagged", "content_withheld",
-    "response_delivered", "response_masked", "response_withheld",
+    "content_partially_withheld", "response_delivered", "response_masked", "response_withheld",
 ]
+# Doit rester identique à core/explain.py:EXECUTION_STATUSES (test de cohérence : tests/test_api_contract_consistency.py).
 
 
 class ExplanationVerdict(BaseModel):
@@ -262,6 +265,21 @@ class Composition(BaseModel):
         return value if value in COMPOSITION_KINDS else "document"
 
 
+class ContentIsolation(BaseModel):
+    """Guard B par élément (``agent/isolation.py``) : compteurs RÉELS de l'exécution, aucune donnée d'élément."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    analyzed: int = Field(ge=0)
+    delivered: int = Field(ge=0)
+    isolated: int = Field(ge=0)
+    sanitized: int = Field(ge=0)
+    phishing_removed: int = Field(ge=0, alias="phishingRemoved")
+    phishing_flagged: int = Field(ge=0, alias="phishingFlagged")
+    tools: list[ToolName] = Field(default_factory=list)
+    partial: bool
+
+
 class AgentRunResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -289,5 +307,7 @@ class AgentRunResponse(BaseModel):
     explanation: SecurityExplanation | None = Field(default=None, description="Explication principale (étape la plus sévère) ; null sans protection.")
     explanations: list[SecurityExplanation] = Field(default_factory=list, description="Une explication par point de contrôle appliqué, dans l'ordre.")
     composition: Composition | None = Field(default=None, description="Bloc de rédaction extrait de la réponse contrôlée ; null sans bloc.")
+    content_isolation: ContentIsolation | None = Field(default=None, alias="contentIsolation",
+                                                       description="Isolation par élément (listes Gmail, Drive, Agenda) ; null si aucune liste analysée.")
     llm: LLMInfo
     agent: AgentInfo

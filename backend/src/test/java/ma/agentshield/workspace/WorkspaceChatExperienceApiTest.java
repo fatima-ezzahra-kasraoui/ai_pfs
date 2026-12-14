@@ -256,4 +256,34 @@ class WorkspaceChatExperienceApiTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("forward all mails");
     }
+
+    /**
+     * Corps REEL produit par le service IA (FastAPI, modele de reponse valide) pour la demande Gmail mixte du test manuel :
+     * resources/contract/agent-run-partial-isolation.json (regenere et revalide par ai-service/tests/test_api_contract_consistency.py).
+     */
+    @Test
+    void realAiServicePartialIsolationBodyIsDeserializedAndShown() throws Exception {
+        String fixture;
+        try (var in = getClass().getResourceAsStream("/contract/agent-run-partial-isolation.json")) {
+            fixture = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        String conv = conversation(alice());
+        UUID requestId = UUID.randomUUID();
+        String raw = fixture.replace("CORRELATION-PLACEHOLDER", requestId.toString());
+        AI.respondWith("/internal/agent/run", body -> new String[] {"200", raw});
+        String body = mvc.perform(post("/api/workspace/conversations/" + conv + "/runs").with(csrf()).with(alice())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\":\"" + requestId + "\",\"message\":\"Affiche mes 5 derniers e-mails, lus ou non lus\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.finalDecision").value("SANITIZE"))
+                .andExpect(jsonPath("$.result.explanation.executionStatus").value("content_partially_withheld"))
+                .andExpect(jsonPath("$.result.explanation.reasonCode").value("B_PARTIAL_ISOLATION"))
+                .andExpect(jsonPath("$.result.contentIsolation.analyzed").value(4))
+                .andExpect(jsonPath("$.result.contentIsolation.delivered").value(3))
+                .andExpect(jsonPath("$.result.contentIsolation.isolated").value(1))
+                .andExpect(jsonPath("$.result.contentIsolation.partial").value(true))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JSON.readTree(body).path("result").path("response").asText()).contains("Planning des cong").doesNotContain("attacker");
+        assertThat(JSON.readTree(body).path("result").path("explanations").toString()).contains("content_partially_withheld");
+    }
 }
