@@ -132,7 +132,7 @@ def evaluate(system: System, examples: list[Example]) -> dict[str, Any]:
         "decision_confusion": {f"{a}->{b}": n for (a, b), n in sorted(decisions.items())},
         "latency_ms": {"mean": round(statistics.mean(latencies), 2), "p50": round(q[49], 2), "p95": round(q[94], 2),
                        "short_p95": round(qs[94], 2)},
-        "load_s": system.load_s, "rss_delta_mb": system.rss_delta_mb,
+        "load_s": system.load_s, "rss_delta_mb": system.rss_delta_mb, "extra": system.extra,
         "errors": errors,
     }
 

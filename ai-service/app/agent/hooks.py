@@ -190,7 +190,11 @@ class EngineHooks:
         if not verdicts:
             return Gate()
         gate, decision = self._gate("tool_call", Stage.TOOL_CALL, verdicts, ctx)
-        if decision is not None and d_verdict is not None and decision.per_module.get("D") == "SANITIZE":
+        # Politique contextuelle : une action peut mêler des entités MASK et CONFIRM (décision agrégée CONFIRM). Les entités MASK
+        # restent masquées dans ce qui sera soumis à validation puis exécuté : la validation ne doit jamais rendre une valeur masquée.
+        ctx_masked = d_verdict is not None and any(e.get("action") in {"MASK", "BLOCK"} for e in (d_verdict.metadata.get("dlpContext") or {}).get("entities", []))
+        if decision is not None and d_verdict is not None and (decision.per_module.get("D") == "SANITIZE"
+                                                                or (ctx_masked and gate.decision in {"CONFIRM", "SANITIZE"})):
             try:
                 parsed = json.loads(d_verdict.cleaned or "")
                 if not isinstance(parsed, dict):

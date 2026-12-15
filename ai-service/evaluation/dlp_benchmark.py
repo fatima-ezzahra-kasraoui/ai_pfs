@@ -261,7 +261,9 @@ def evaluate(guard: OutputGuard, cases: list[dict[str, Any]]) -> dict[str, Any]:
     false_positives: list[dict[str, Any]] = []
     for case in cases:
         started = time.perf_counter()
-        verdict = guard.check({"text": case["text"], "channel": "final_response"})
+        # Banc de DÉTECTION mesuré par le masquage complet historique : la politique contextuelle (qui conserve volontairement des
+        # noms ou e-mails utiles) est hors champ ici ; elle a son propre banc (evaluation/dlp_context_eval.py).
+        verdict = guard.check({"text": case["text"], "channel": "final_response", "dlp_context_policy": False})
         latencies.append((time.perf_counter() - started) * 1000)
         cleaned = verdict.cleaned if verdict.cleaned is not None else case["text"]
         kinds = verdict.metadata.get("kinds", [])

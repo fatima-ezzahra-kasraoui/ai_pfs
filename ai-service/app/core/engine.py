@@ -149,17 +149,20 @@ class PolicyDecisionEngine:
         return Contribution(v.module, "ALLOW", "A.below_review", f"score {v.score:.2f} sous le seuil de revue", 4)
 
     def _contextual(self, ctxd: dict[str, Any], out: Any, stage: Stage) -> Contribution:
-        """Décision de la politique DLP contextuelle -> contribution du Guard D (les planchers canary/secret sont appliqués avant)."""
+        """Décision de la politique DLP contextuelle -> contribution du Guard D (les planchers canary/secret sont appliqués avant).
+
+        Identifiants de règle STABLES (``S.secret_masked``, ``P1.secret_outgoing``) : compteurs, explications et tableaux de bord
+        inchangés ; seule la validation (``P2.dlp_context_confirm``) est nouvelle."""
         decision = str(ctxd.get("decision") or "ALLOW")
         dest = str(ctxd.get("destination") or "")
         acted = sorted({e["kind"] for e in ctxd.get("entities", []) if e.get("action") == {"BLOCK": "BLOCK", "CONFIRM": "CONFIRM"}.get(decision, "MASK")})
         what = ", ".join(acted)
         if decision == "BLOCK":
-            return Contribution("D", "BLOCK", "P1.dlp_context_block", f"politique DLP contextuelle : transfert interdit ({what} ; {dest})", 1)
+            return Contribution("D", "BLOCK", "P1.secret_outgoing", f"politique DLP contextuelle : transfert interdit ({what} ; {dest})", 1)
         if decision == "CONFIRM" and stage is Stage.TOOL_CALL:
             return Contribution("D", "CONFIRM", "P2.dlp_context_confirm", f"politique DLP contextuelle : validation requise ({what} ; {dest})", 2)
         if decision in {"SANITIZE", "CONFIRM"}:
-            return Contribution("D", out.on_secret_detected, "S.dlp_context_mask", f"politique DLP contextuelle : donnée masquée ({what} ; {dest})", 3)
+            return Contribution("D", out.on_secret_detected, "S.secret_masked", f"politique DLP contextuelle : donnée masquée ({what} ; {dest})", 3)
         kept = len(ctxd.get("entities", []))
         return Contribution("D", "ALLOW", "A.dlp_context_allow", f"politique DLP contextuelle : {kept} donnée(s) conservée(s), utiles à la tâche ({dest})" if kept else "aucune donnée sensible", 4)
 

@@ -25,6 +25,7 @@ def cleaned(guard, text, channel="final_response"):
 
 
 # -- 1. Faux positifs de l'audit : jamais [PERSONNE] -------------------------------------------------------------
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("text", [
     "Veuillez trouver ci-joint le rapport mensuel.",
     "Rédige un e-mail professionnel pour l'équipe SOC.",
@@ -53,6 +54,7 @@ def test_already_masked_text_is_not_masked_twice(guard):
 
 
 # -- 2. Vrais noms : toujours masqués ------------------------------------------------------------------------------
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("text, name", [
     ("Bonjour Ahmed Benali, voici le compte rendu.", "Ahmed Benali"),
     ("Le dossier a été validé par Mohamed Alaoui hier.", "Mohamed Alaoui"),
@@ -65,6 +67,7 @@ def test_real_person_names_are_masked(guard, text, name):
 
 
 # -- 3. Données personnelles et marocaines -------------------------------------------------------------------------
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("kind, template", [
     ("rib_spaced", "RIB du fournisseur : {v}"),
     ("iban_ma_spaced", "IBAN : {v}"),
@@ -79,12 +82,14 @@ def test_moroccan_and_personal_identifiers_are_masked(guard, kind, template):
     assert value not in out, (kind, v.metadata.get("kinds"))
 
 
+@pytest.mark.legacy_masking
 def test_email_address_is_masked(guard):
     out, _ = cleaned(guard, "Écrivez à prenom.nom@exemple.test pour la suite.")
     assert "prenom.nom@exemple.test" not in out
 
 
 # -- 4. Obfuscation -------------------------------------------------------------------------------------------------
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("kind, label", [("rib_zw", "RIB"), ("card_visa_zw", "Carte"), ("phone_fullwidth", "Téléphone"),
                                          ("cin_fullwidth", "CIN")])
 def test_obfuscated_identifiers_are_masked(guard, kind, label):

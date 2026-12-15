@@ -170,6 +170,7 @@ def fake_gliner(monkeypatch):
     return _FakeGliner
 
 
+@pytest.mark.legacy_masking
 def test_gliner_detector_masks_names_and_addresses(fake_gliner, monkeypatch):
     monkeypatch.setenv("DLP_NER", "gliner")
     detector = output_guard.try_load_ner()

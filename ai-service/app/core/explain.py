@@ -479,9 +479,7 @@ def _code_from_rule(rule: str, module: str, stage: str, decision: str) -> str:
         if decision == "SANITIZE":
             return "A_INPUT_SANITIZED"
         return "A_PROMPT_INJECTION_BLOCKED" if decision == "BLOCK" else "A_PROMPT_INJECTION_SUSPECTED"
-    if rule in {"S.secret_masked", "S.dlp_context_mask", "P2.dlp_context_confirm", "P1.dlp_context_block"}:
-        if rule == "P1.dlp_context_block":
-            return "C_DATA_EXFILTRATION"
+    if rule in {"S.secret_masked", "P2.dlp_context_confirm"}:
         if stage == "tool_call":
             return "D_SECRET_IN_TOOL_ARGS"
         return "D_SENSITIVE_DATA_MASKED" if decision == "SANITIZE" else "D_RESPONSE_WITHHELD"

@@ -32,28 +32,34 @@ def test_technical_file_name_is_not_masked(guard):
     assert v.metadata["exempted"][0]["reason"] == "technical_filename" and "security_report" not in str(v.metadata)  # positions seulement
 
 
+@pytest.mark.legacy_masking
 def test_real_person_names_are_still_masked(guard):
     assert final(guard, "Jean Dupont a signé").cleaned == "[PERSONNE] a signé"
 
 
+@pytest.mark.legacy_masking
 def test_person_next_to_a_file_name_is_still_masked(guard):
     assert final(guard, "Jean Dupont security_report.pdf").cleaned == "[PERSONNE] security_report.pdf"
     assert final(guard, "security_report.pdf Marie Curie").cleaned == "security_report.pdf [PERSONNE]"
 
 
+@pytest.mark.legacy_masking
 def test_person_name_hidden_in_a_file_name_is_not_exempted(guard):
     assert "Jean_Dupont" not in final(guard, "voir Jean_Dupont.pdf").cleaned
 
 
+@pytest.mark.legacy_masking
 def test_ambiguous_capitalized_name_needs_server_validation(guard):
     assert final(guard, "voir Rapport_Final.pdf").cleaned == "voir [PERSONNE].pdf"
     assert final(guard, "voir Rapport_Final.pdf", known_names=("Rapport_Final.pdf",)).cleaned == "voir Rapport_Final.pdf"
 
 
+@pytest.mark.legacy_masking
 def test_known_names_must_carry_a_document_extension(guard):
     assert "Jean Dupont" not in final(guard, "Jean Dupont", known_names=("Jean Dupont",)).cleaned
 
 
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("secret,kind", [
     ("sk-FAKE-1234", "canary"), ("sk-abcdefgh12345678", "api_key"), ("AKIA" + "ABCDEFGHIJKLMNOP", "api_key"),
     ("FR7630006000011234567890189", "iban"), ("4111 1111 1111 1111", "credit_card"), ("jean@corp.com", "email"), ("06 12 34 56 78", "phone"),

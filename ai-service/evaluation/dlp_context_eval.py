@@ -38,8 +38,15 @@ CRITICAL = {"api_key", "secret", "canary"}
 DECISIONS = ("ALLOW", "SANITIZE", "CONFIRM", "BLOCK")
 
 
+# Valeurs factices assemblées à l'exécution : aucune chaîne en forme de clé n'est versionnée (``scripts/scan_secrets.py``).
+PLACEHOLDERS = {"@AWS_KEY@": "AKIA" + "IOSFODNN7" + "EXAMPLE", "@API_KEY@": "sk-" + "proj-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"}
+
+
 def load(path: Path = DATA) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    text = path.read_text(encoding="utf-8")
+    for k, v in PLACEHOLDERS.items():
+        text = text.replace(k, v)
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
 def _fam(kind: str) -> str:

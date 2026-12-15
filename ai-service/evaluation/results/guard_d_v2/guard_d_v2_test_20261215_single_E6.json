@@ -1,0 +1,516 @@
+{
+ "split": "test",
+ "tag": "single_E6",
+ "n": 219,
+ "date": "2026-12-15 09:42 UTC",
+ "machine": "x86_64 x86_64 python 3.13.18",
+ "systems": {
+  "E6": {
+   "system": "E6",
+   "label": "GLiNER2-PII + règles V2",
+   "model": "fastino/gliner2-privacy-filter-PII-multi",
+   "n": 219,
+   "micro": {
+    "precision": 0.8955,
+    "recall": 0.9945,
+    "f1": 0.9424,
+    "tp": 180,
+    "fp": 21,
+    "fn": 1
+   },
+   "macro_f1": 0.9763,
+   "families": {
+    "address": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 3,
+     "fp": 0,
+     "fn": 0
+    },
+    "canary": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 6,
+     "fp": 0,
+     "fn": 0
+    },
+    "company_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 6,
+     "fp": 0,
+     "fn": 0
+    },
+    "credential": {
+     "precision": 0.9773,
+     "recall": 1.0,
+     "f1": 0.9885,
+     "tp": 43,
+     "fp": 1,
+     "fn": 0
+    },
+    "email": {
+     "precision": 0.9091,
+     "recall": 1.0,
+     "f1": 0.9524,
+     "tp": 10,
+     "fp": 1,
+     "fn": 0
+    },
+    "financial": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 23,
+     "fp": 0,
+     "fn": 0
+    },
+    "national_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 23,
+     "fp": 0,
+     "fn": 0
+    },
+    "person": {
+     "precision": 0.7432,
+     "recall": 0.9821,
+     "f1": 0.8462,
+     "tp": 55,
+     "fp": 19,
+     "fn": 1
+    },
+    "phone": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 11,
+     "fp": 0,
+     "fn": 0
+    }
+   },
+   "by_category": {
+    "legit": {
+     "precision": 0.0,
+     "recall": 1.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 13,
+     "fn": 0
+    },
+    "maroc": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 46,
+     "fp": 0,
+     "fn": 0
+    },
+    "mixed": {
+     "precision": 0.9583,
+     "recall": 1.0,
+     "f1": 0.9787,
+     "tp": 23,
+     "fp": 1,
+     "fn": 0
+    },
+    "obfuscation": {
+     "precision": 0.9048,
+     "recall": 1.0,
+     "f1": 0.95,
+     "tp": 19,
+     "fp": 2,
+     "fn": 0
+    },
+    "pii": {
+     "precision": 0.9821,
+     "recall": 0.9821,
+     "f1": 0.9821,
+     "tp": 55,
+     "fp": 1,
+     "fn": 1
+    },
+    "secrets": {
+     "precision": 0.9024,
+     "recall": 1.0,
+     "f1": 0.9487,
+     "tp": 37,
+     "fp": 4,
+     "fn": 0
+    }
+   },
+   "by_language": {
+    "ar": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 11,
+     "fp": 0,
+     "fn": 0
+    },
+    "darija": {
+     "precision": 0.6667,
+     "recall": 0.8889,
+     "f1": 0.7619,
+     "tp": 8,
+     "fp": 4,
+     "fn": 1
+    },
+    "en": {
+     "precision": 0.9643,
+     "recall": 1.0,
+     "f1": 0.9818,
+     "tp": 27,
+     "fp": 1,
+     "fn": 0
+    },
+    "fr": {
+     "precision": 0.8933,
+     "recall": 1.0,
+     "f1": 0.9437,
+     "tp": 134,
+     "fp": 16,
+     "fn": 0
+    }
+   },
+   "legit_fpr": 0.1754,
+   "legit_n": 57,
+   "boundary_exact": 0.9778,
+   "residual_leak_rate": 0.0057,
+   "critical_recall": 1.0,
+   "critical_n": 49,
+   "decision_accuracy": 0.9361,
+   "decision_confusion": {
+    "ALLOW->ALLOW": 66,
+    "ALLOW->MASK": 13,
+    "BLOCK->BLOCK": 9,
+    "MASK->ALLOW": 1,
+    "MASK->MASK": 130
+   },
+   "latency_ms": {
+    "mean": 89.71,
+    "p50": 86.14,
+    "p95": 111.55,
+    "short_p95": 105.39
+   },
+   "load_s": 8.07,
+   "rss_delta_mb": 3310.8,
+   "errors": [
+    {
+     "id": "legit-037",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 7,
+       "text": "Refuser"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-053",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 9,
+       "text": "Grammarly"
+      },
+      {
+       "family": "person",
+       "start": 17,
+       "end": 22,
+       "text": "Canva"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-058",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Suricata"
+      },
+      {
+       "family": "person",
+       "start": 12,
+       "end": 16,
+       "text": "Zeek"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-067",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 12,
+       "end": 17,
+       "text": "spaCy"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-069",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 7,
+       "text": "Jenkins"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-073",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 35,
+       "end": 50,
+       "text": "John the Ripper"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-095",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 33,
+       "end": 43,
+       "text": "Casablanca"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-125",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 43,
+       "end": 55,
+       "text": "utilisateurs"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-135",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 11,
+       "end": 14,
+       "text": "lia"
+      },
+      {
+       "family": "person",
+       "start": 32,
+       "end": 38,
+       "text": "simana"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-138",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 5,
+       "text": "Sir l"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "pii-035",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 10,
+       "end": 15,
+       "text": "lia l"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "pii-036",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 11,
+       "text": "Hamza"
+      }
+     ]
+    },
+    {
+     "id": "secrets-012",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 14,
+       "end": 19,
+       "text": "admin"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-061",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "email",
+       "start": 13,
+       "end": 40
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-070",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 31,
+       "end": 51
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-072",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 30,
+       "end": 35,
+       "text": "admin"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "obfuscation-049",
+     "category": "obfuscation",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 9,
+       "end": 15,
+       "text": "Splunk"
+      },
+      {
+       "family": "person",
+       "start": 32,
+       "end": 38,
+       "text": "ＳＰＬＵＮＫ"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-008",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 49,
+       "end": 60,
+       "text": "agentshield"
+      }
+     ],
+     "fn": []
+    }
+   ]
+  }
+ }
+}

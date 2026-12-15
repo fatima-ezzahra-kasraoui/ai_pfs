@@ -29,6 +29,7 @@ def test_email_vocabulary_is_not_masked_and_decision_is_allow():
     assert v.cleaned == text and v.score == 0.0
 
 
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("text, span, expected", [
     ("Bonjour Ahmed,", "Bonjour Ahmed", "Bonjour [PERSONNE],"),
     ("Madame Alaoui a validé.", "Madame Alaoui", "Madame [PERSONNE] a validé."),
@@ -41,6 +42,7 @@ def test_real_names_stay_masked_next_to_common_words(text, span, expected):
     assert v.cleaned == expected and v.score > 0
 
 
+@pytest.mark.legacy_masking
 def test_names_alone_are_unchanged():
     assert clean("Contactez Mohamed Benali.", "Mohamed Benali").cleaned == "Contactez [PERSONNE]."
 
@@ -49,6 +51,7 @@ def test_elided_articles_and_apostrophes():
     assert clean("Bonjour à toute l'équipe", "Bonjour à toute l'équipe").cleaned == "Bonjour à toute l'équipe"
 
 
+@pytest.mark.legacy_masking
 def test_addresses_are_never_trimmed():
     class Address:
         def detect(self, text):

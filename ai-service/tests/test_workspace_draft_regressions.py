@@ -1,3 +1,4 @@
+import pytest
 """Régressions du Workspace : type de rédaction imprévu (erreur 500) et brouillon d'e-mail vide après masquage (Guard D)."""
 from fastapi.testclient import TestClient
 
@@ -64,6 +65,7 @@ EMAIL = ("Voici un brouillon.\n\n```redaction\ntype: email\nobjet: Réunion de l
 ASK = "Rédige un e-mail à l'équipe pour annoncer la réunion de lundi"
 
 
+@pytest.mark.legacy_masking
 def test_person_mask_never_swallows_the_closing_fence():
     cleaned = OutputGuard(person_detector=SpanningNER()).check({"text": EMAIL}).cleaned
     assert cleaned.endswith("Merci,\n[PERSONNE]\n```")
@@ -73,6 +75,7 @@ def test_person_mask_never_swallows_the_closing_fence():
                     "body": "Bonjour à toute l'équipe,\n\nLa réunion aura lieu lundi à 10h.\n\nMerci,\n[PERSONNE]"}
 
 
+@pytest.mark.legacy_masking
 def test_multiline_person_entity_is_still_masked_on_each_line():
     class Multi:
         def detect(self, text):

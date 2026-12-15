@@ -929,7 +929,8 @@ class OutputGuard(Guard):
         """Politique DLP contextuelle (``DLP_CONTEXT_POLICY=on``, Guard D V2 seulement) : None sinon (comportement inchangé)."""
         from .dlp import context_policy as cp
 
-        if self.version != "v2" or not (cp.enabled() or context.get("dlp_context_policy") is True):
+        flag = context.get("dlp_context_policy")  # True / False explicites (évaluation) ; sinon la variable d'environnement
+        if self.version != "v2" or flag is False or not (cp.enabled() or flag is True):
             return None
         dlp = dict(context.get("dlp") or {})
         if channel == "tool_arguments" and "recipients" not in dlp:
