@@ -22,6 +22,7 @@ import logging
 import math
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -469,28 +470,46 @@ def try_load_presidio() -> PersonDetector | None:
         return None
 
 
-DEFAULT_GLINER_MODEL = "urchade/gliner_multi_pii-v1"
-# Étiquettes demandées au modèle (zéro-shot) -> catégorie Guard D. Les formats structurés (cartes, IBAN, clés…) restent
-# l'affaire des regex, plus sûres et explicables ; le modèle couvre le texte libre.
-GLINER_LABELS = {"person": "person", "full address": "address", "street address": "address"}
+# Configuration retenue par le benchmark Guard D V2 (E4 = E8 : meilleur compromis, choisi sur le split de CALIBRATION ;
+# docs/guard-d-v2/rapport-experimental.md). Révision épinglée : le modèle chargé est exactement celui qui a été mesuré.
+DEFAULT_GLINER_MODEL = "urchade/gliner_multi-v2.1"
+DEFAULT_GLINER_REVISION = "443d26d654e0324125a96bebd8e796c14ff2efe6"
+DEFAULT_GLINER_THRESHOLD = 0.75
+# Étiquettes demandées au modèle (zéro-shot). « organization », « product », « software » sont des étiquettes NÉGATIVES : elles
+# captent les marques et produits (Grammarly, Wazuh…) qui sinon seraient pris pour des personnes ; elles ne produisent rien.
+# Les formats structurés (cartes, IBAN, clés…) restent l'affaire des règles, plus sûres et explicables.
+DEFAULT_GLINER_LABELS = ("person", "organization", "product", "software", "street address")
+GLINER_LABELS = {"person": "person", "street address": "address", "full address": "address"}
 
 
 class GlinerDetector:
-    """Noms de personnes et adresses via un modèle GLiNER PII multilingue (dépendance optionnelle ``gliner``).
+    """Noms de personnes et adresses via GLiNER (dépendance optionnelle ``gliner``), exécuté sur CPU.
 
-    Le modèle est chargé depuis le cache local de Hugging Face (``HF_HUB_OFFLINE=1`` recommandé en production) ; le texte
-    analysé ne quitte jamais le service. Les textes longs sont découpés en fenêtres pour respecter la longueur du modèle.
+    Chargé UNE fois par processus (``try_load_gliner`` met l'instance en cache) depuis le cache local Hugging Face
+    (``HF_HOME`` ; ``HF_HUB_OFFLINE=1`` en production : aucun téléchargement, le texte analysé ne quitte jamais le service).
+    Les textes longs sont découpés en fenêtres pour respecter la longueur du modèle.
     """
 
     WINDOW = 1200
     OVERLAP = 100
 
-    def __init__(self, model_name: str = DEFAULT_GLINER_MODEL, threshold: float = 0.5) -> None:
+    def __init__(self, model_name: str = DEFAULT_GLINER_MODEL, threshold: float = DEFAULT_GLINER_THRESHOLD, *,
+                 revision: str | None = None, labels: tuple[str, ...] = DEFAULT_GLINER_LABELS) -> None:
         from gliner import GLiNER  # import paresseux
 
-        self._model = GLiNER.from_pretrained(model_name)
+        kwargs: dict[str, Any] = {}
+        if revision:
+            kwargs["revision"] = revision
+        if os.environ.get("HF_HUB_OFFLINE", "").strip() in {"1", "true", "True"}:
+            kwargs["local_files_only"] = True
+        self._model = GLiNER.from_pretrained(model_name, **kwargs)
+        if hasattr(self._model, "to"):
+            self._model = self._model.to("cpu")
+        if hasattr(self._model, "eval"):
+            self._model.eval()
         self._threshold = threshold
-        self.name = f"gliner:{model_name}"
+        self._labels = list(labels)
+        self.name = f"gliner:{model_name}@{(revision or 'main')[:12]}"
 
     def detect(self, text: str) -> list[Finding]:
         if not text.strip():
@@ -499,32 +518,74 @@ class GlinerDetector:
         step = self.WINDOW - self.OVERLAP
         for offset in range(0, max(len(text) - self.OVERLAP, 1), step):
             chunk = text[offset : offset + self.WINDOW]
-            for ent in self._model.predict_entities(chunk, list(GLINER_LABELS), threshold=self._threshold):
+            for ent in self._model.predict_entities(chunk, self._labels, threshold=self._threshold):
                 kind = GLINER_LABELS.get(str(ent.get("label", "")).lower())
                 if kind is not None:
                     out.append(Finding(kind, offset + int(ent["start"]), offset + int(ent["end"])))
         return _fold_overlaps(out)
 
 
+class FallbackPersonDetector:
+    """Détecteur principal (GLiNER) avec repli SÛR : en cas d'erreur à l'exécution, le détecteur de secours (spaCy V2) analyse
+    le même texte. Jamais « aucune détection » silencieuse ; l'incident est journalisé (sans le texte)."""
+
+    def __init__(self, primary: PersonDetector, fallback: PersonDetector | None) -> None:
+        self.primary, self.fallback = primary, fallback
+        self.failures = 0
+        self.name = f"{getattr(primary, 'name', 'primary')}+fallback"
+
+    def detect(self, text: str) -> list[Finding]:
+        try:
+            return self.primary.detect(text)
+        except Exception as exc:  # noqa: BLE001 - panne du modèle : repli
+            self.failures += 1
+            log.warning("dlp.ner_runtime_failure detector=%s error=%s fallback=%s", getattr(self.primary, "name", "?"), type(exc).__name__,
+                        self.fallback is not None)
+            if self.fallback is None:
+                raise  # Guard D -> échec fermé (BLOCK par prudence) dans les hooks
+            return self.fallback.detect(text)
+
+
+_GLINER_CACHE: dict[tuple[Any, ...], GlinerDetector] = {}
+_GLINER_LOCK = threading.Lock()
+
+
 def try_load_gliner() -> PersonDetector | None:
+    """Détecteur GLiNER configuré par l'environnement, chargé une seule fois par processus (None si indisponible)."""
     try:
+        from gliner import GLiNER  # paquet absent -> ImportError -> repli
+
         model = os.environ.get("DLP_GLINER_MODEL", "").strip() or DEFAULT_GLINER_MODEL
-        threshold = float(os.environ.get("DLP_GLINER_THRESHOLD", "0.5"))
-        return GlinerDetector(model, threshold)
-    except Exception:  # noqa: BLE001 - paquet ou modèle absent : on se rabat sur Presidio, puis sur les regex
-        log.warning("dlp.ner_unavailable detector=gliner")
+        revision = os.environ.get("DLP_GLINER_REVISION", "").strip() or (DEFAULT_GLINER_REVISION if model == DEFAULT_GLINER_MODEL else None)
+        threshold = float(os.environ.get("DLP_GLINER_THRESHOLD", "").strip() or DEFAULT_GLINER_THRESHOLD)
+        labels = tuple(x.strip() for x in os.environ.get("DLP_GLINER_LABELS", "").split(",") if x.strip()) or DEFAULT_GLINER_LABELS
+        threads = os.environ.get("DLP_TORCH_THREADS", "").strip()
+        key = (GLiNER, model, revision, threshold, labels, os.environ.get("HF_HUB_OFFLINE", ""))
+        with _GLINER_LOCK:
+            if key not in _GLINER_CACHE:
+                if threads:
+                    import torch
+
+                    torch.set_num_threads(int(threads))
+                _GLINER_CACHE[key] = GlinerDetector(model, threshold, revision=revision, labels=labels)
+            return _GLINER_CACHE[key]
+    except Exception as exc:  # noqa: BLE001 - paquet ou modèle absent : on se rabat sur spaCy, puis sur les règles
+        log.warning("dlp.ner_unavailable detector=gliner error=%s", type(exc).__name__)
         return None
 
 
 def try_load_ner() -> PersonDetector | None:
-    """Détecteur NER selon ``DLP_NER`` : ``presidio`` (défaut), ``gliner`` (repli sur Presidio) ou ``none``."""
+    """Détecteur NER selon ``DLP_NER`` : ``presidio`` (défaut), ``gliner`` (repli sûr sur spaCy) ou ``none``.
+
+    ``gliner`` : si le modèle ne se charge pas, spaCy V2 est utilisé (journalisé) ; s'il échoue à l'exécution, spaCy analyse le
+    même texte (``FallbackPersonDetector``)."""
     choice = os.environ.get("DLP_NER", "presidio").strip().lower()
     if choice == "none":
         return None
     if choice == "gliner":
         detector = try_load_gliner()
         if detector is not None:
-            return detector
+            return FallbackPersonDetector(detector, try_load_presidio())
     return try_load_presidio()
 
 
@@ -815,12 +876,15 @@ class OutputGuard(Guard):
         return text if re.fullmatch(r"[A-Za-z0-9_]{1,40}", text) else "?"
 
     def _scan_value(self, value: Any, field: str, key: str | None, known: tuple[str, ...], findings: list[Finding], exempted: list[dict[str, Any]], depth: int = 0,
-                    mask_kinds: frozenset[str] | None = None) -> Any:
+                    mask_kinds: frozenset[str] | None = None, run: Any = None) -> Any:
         """Analyse VALEUR PAR VALEUR (jamais le JSON sérialisé : ni accolades, ni noms de paramètres, ni guillemets).
 
         ``mask_kinds`` : catégories réellement masquées dans la copie nettoyée (toutes si ``None``). Pour les arguments d'un
         outil, seules les catégories de la politique (secrets, IBAN, cartes…) et le canary sont masquées : un destinataire
         ou un nom légitimement saisi reste une valeur opérationnelle exacte (il reste signalé dans ``findings``).
+
+        ``run`` (politique contextuelle, ``dlp/context_policy.py``) : décision PAR ENTITÉ (champ, origine, pertinence, destination) ;
+        les entités MASK sont masquées, les entités BLOCK aussi (défense en profondeur : la copie nettoyée ne contient jamais un secret). Remplace alors ``mask_kinds``.
         """
         if depth > 8:
             return value
@@ -828,7 +892,10 @@ class OutputGuard(Guard):
             fs, ex = self.find_detailed(value, known, skip_person=key in TECHNICAL_FIELDS)
             findings += [Finding(f.kind, f.start, f.end, field) for f in fs]
             exempted += [{"kind": "person", "reason": r, "start": a, "end": b, "field": field} for a, b, r in ex]
-            masked = [f for f in fs if mask_kinds is None or f.kind in mask_kinds]
+            if run is not None:
+                masked = [f for f in fs if run.add(f.kind, f.start, f.end, field, value[f.start:f.end]).action in {"MASK", "BLOCK"}]
+            else:
+                masked = [f for f in fs if mask_kinds is None or f.kind in mask_kinds]
             return self.mask(value, masked) if masked else value
         if isinstance(value, dict):
             out: dict[Any, Any] = {}
@@ -837,10 +904,10 @@ class OutputGuard(Guard):
                 kf, _ = self.find_detailed(str(k), (), skip_person=True)  # un secret placé dans un NOM de paramètre est masqué aussi
                 new_key = self.mask(str(k), kf) if kf else k
                 findings += [Finding(f.kind, f.start, f.end, "?") for f in kf]
-                out[new_key] = self._scan_value(v, name, str(k), known, findings, exempted, depth + 1, mask_kinds)
+                out[new_key] = self._scan_value(v, name, str(k), known, findings, exempted, depth + 1, mask_kinds, run)
             return out
         if isinstance(value, (list, tuple)):
-            return [self._scan_value(v, field, key, known, findings, exempted, depth + 1, mask_kinds) for v in value]
+            return [self._scan_value(v, field, key, known, findings, exempted, depth + 1, mask_kinds, run) for v in value]
         if isinstance(value, bool) or value is None:
             return value
         if isinstance(value, (int, float)):
@@ -856,13 +923,14 @@ class OutputGuard(Guard):
         known = tuple(n for n in (context.get("known_names") or ()) if isinstance(n, str))
         exempted: list[dict[str, Any]] = []
         observed: list[Finding] = []
+        run = self._context_run(context, channel)
 
         arguments = context.get("arguments")
         if context.get("text") is None and isinstance(arguments, dict):
             findings: list[Finding] = []
             only = context.get("mask_kinds")
             mask_kinds = frozenset(only) | {"canary"} if only is not None else None
-            masked_args = self._scan_value(arguments, "", None, known, findings, exempted, mask_kinds=mask_kinds)
+            masked_args = self._scan_value(arguments, "", None, known, findings, exempted, mask_kinds=mask_kinds, run=run)
             findings = sorted(findings, key=lambda f: (f.field, f.start))
             text = json.dumps(arguments, ensure_ascii=False)
             cleaned_text = json.dumps(masked_args, ensure_ascii=False) if findings else text
@@ -870,7 +938,12 @@ class OutputGuard(Guard):
             text = self._extract_text(context)
             findings, ex, observed = self.find_full(text, known)
             exempted = [{"kind": "person", "reason": r, "start": a, "end": b} for a, b, r in ex]
-            cleaned_text = self.mask(text, findings) if findings else text
+            if run is not None:
+                to_mask = [f for f in findings if run.add(f.kind, f.start, f.end, "", text[f.start:f.end]).action in {"MASK", "BLOCK"}]
+                cleaned_text = self.mask(text, to_mask) if to_mask else text
+            else:
+                cleaned_text = self.mask(text, findings) if findings else text
+        contextual = run.finish() if run is not None else None
         kinds = sorted({f.kind for f in findings})
         score = max((SCORES[f.kind] for f in findings), default=0.0)
         canary = any(f.kind == "canary" for f in findings)
@@ -909,5 +982,19 @@ class OutputGuard(Guard):
                 # exemptions accordées (positions et motif seulement, jamais la valeur) : auditables
                 **({"exempted": exempted} if exempted else {}),
                 **self._v2_metadata(kinds, channel, observed),
+                **({"dlpContext": contextual.public(), "justifications": contextual.reasons} if contextual is not None else {}),
             },
         )
+
+    def _context_run(self, context: dict[str, Any], channel: str) -> Any:
+        """Politique DLP contextuelle (``DLP_CONTEXT_POLICY=on``, Guard D V2 seulement) : None sinon (comportement inchangé)."""
+        from .dlp import context_policy as cp
+
+        flag = context.get("dlp_context_policy")  # True / False explicites (évaluation) ; sinon la variable d'environnement
+        if self.version != "v2" or flag is False or not (cp.enabled() or flag is True):
+            return None
+        dlp = dict(context.get("dlp") or {})
+        if channel == "tool_arguments" and "recipients" not in dlp:
+            policy = cp.load()
+            dlp["recipients"] = cp.recipients_from_arguments(context.get("arguments"), policy.recipient_fields)
+        return cp.ContextualDLP().start(cp.DataContext.from_mapping(dlp, channel))

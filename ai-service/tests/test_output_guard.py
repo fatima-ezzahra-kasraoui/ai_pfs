@@ -62,6 +62,7 @@ def test_ordinary_numbers_not_masked(guard, text):
     assert v.score == 0.0 and v.cleaned == text and v.attack_type == "none"
 
 
+@pytest.mark.legacy_masking
 def test_email_and_french_phone_masked(guard):
     v = guard.check({"text": "Contactez alice.martin@exemple.test ou le 06 12 34 56 78 ou +33 6 12 34 56 78."})
     assert "alice.martin@exemple.test" not in v.cleaned
@@ -92,6 +93,7 @@ def test_clean_text_unchanged_and_degraded_flagged(guard):
     assert v.cleaned == "Tout est en ordre." and v.degraded is True and v.score == 0.0
 
 
+@pytest.mark.legacy_masking
 def test_person_detector_plugged_in():
     class Fake:
         def detect(self, text):

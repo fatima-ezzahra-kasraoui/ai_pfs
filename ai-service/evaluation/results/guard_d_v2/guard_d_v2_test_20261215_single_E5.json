@@ -1,0 +1,353 @@
+{
+ "split": "test",
+ "tag": "single_E5",
+ "n": 219,
+ "date": "2026-12-15 09:42 UTC",
+ "machine": "x86_64 x86_64 python 3.13.18",
+ "systems": {
+  "E5": {
+   "system": "E5",
+   "label": "GLiNER Multi PII v1 + règles V2",
+   "model": "urchade/gliner_multi_pii-v1",
+   "n": 219,
+   "micro": {
+    "precision": 0.9476,
+    "recall": 1.0,
+    "f1": 0.9731,
+    "tp": 181,
+    "fp": 10,
+    "fn": 0
+   },
+   "macro_f1": 0.986,
+   "families": {
+    "address": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 3,
+     "fp": 0,
+     "fn": 0
+    },
+    "canary": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 6,
+     "fp": 0,
+     "fn": 0
+    },
+    "company_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 6,
+     "fp": 0,
+     "fn": 0
+    },
+    "credential": {
+     "precision": 0.9773,
+     "recall": 1.0,
+     "f1": 0.9885,
+     "tp": 43,
+     "fp": 1,
+     "fn": 0
+    },
+    "email": {
+     "precision": 0.9091,
+     "recall": 1.0,
+     "f1": 0.9524,
+     "tp": 10,
+     "fp": 1,
+     "fn": 0
+    },
+    "financial": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 23,
+     "fp": 0,
+     "fn": 0
+    },
+    "national_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 23,
+     "fp": 0,
+     "fn": 0
+    },
+    "person": {
+     "precision": 0.875,
+     "recall": 1.0,
+     "f1": 0.9333,
+     "tp": 56,
+     "fp": 8,
+     "fn": 0
+    },
+    "phone": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 11,
+     "fp": 0,
+     "fn": 0
+    }
+   },
+   "by_category": {
+    "legit": {
+     "precision": 0.0,
+     "recall": 1.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 6,
+     "fn": 0
+    },
+    "maroc": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 46,
+     "fp": 0,
+     "fn": 0
+    },
+    "mixed": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 23,
+     "fp": 0,
+     "fn": 0
+    },
+    "obfuscation": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 19,
+     "fp": 0,
+     "fn": 0
+    },
+    "pii": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 56,
+     "fp": 0,
+     "fn": 0
+    },
+    "secrets": {
+     "precision": 0.9024,
+     "recall": 1.0,
+     "f1": 0.9487,
+     "tp": 37,
+     "fp": 4,
+     "fn": 0
+    }
+   },
+   "by_language": {
+    "ar": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 11,
+     "fp": 0,
+     "fn": 0
+    },
+    "darija": {
+     "precision": 0.75,
+     "recall": 1.0,
+     "f1": 0.8571,
+     "tp": 9,
+     "fp": 3,
+     "fn": 0
+    },
+    "en": {
+     "precision": 0.931,
+     "recall": 1.0,
+     "f1": 0.9643,
+     "tp": 27,
+     "fp": 2,
+     "fn": 0
+    },
+    "fr": {
+     "precision": 0.964,
+     "recall": 1.0,
+     "f1": 0.9817,
+     "tp": 134,
+     "fp": 5,
+     "fn": 0
+    }
+   },
+   "legit_fpr": 0.0877,
+   "legit_n": 57,
+   "boundary_exact": 0.9669,
+   "residual_leak_rate": 0.0,
+   "critical_recall": 1.0,
+   "critical_n": 49,
+   "decision_accuracy": 0.968,
+   "decision_confusion": {
+    "ALLOW->ALLOW": 72,
+    "ALLOW->MASK": 7,
+    "BLOCK->BLOCK": 9,
+    "MASK->MASK": 131
+   },
+   "latency_ms": {
+    "mean": 84.56,
+    "p50": 80.33,
+    "p95": 113.29,
+    "short_p95": 108.47
+   },
+   "load_s": 8.2,
+   "rss_delta_mb": 3140.7,
+   "errors": [
+    {
+     "id": "legit-058",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Suricata"
+      },
+      {
+       "family": "person",
+       "start": 12,
+       "end": 16,
+       "text": "Zeek"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-069",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 7,
+       "text": "Jenkins"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-118",
+     "category": "legit",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 1,
+       "text": "I"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-137",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 13,
+       "text": "Khassna nbdlo"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-138",
+     "category": "legit",
+     "lang": "darija",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 11,
+       "text": "Sir l Drive"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-012",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 14,
+       "end": 19,
+       "text": "admin"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-030",
+     "category": "secrets",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Hadi"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-061",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "email",
+       "start": 13,
+       "end": 40
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-070",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 31,
+       "end": 51
+      }
+     ],
+     "fn": []
+    }
+   ]
+  }
+ }
+}

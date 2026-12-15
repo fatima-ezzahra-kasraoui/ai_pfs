@@ -36,15 +36,19 @@ piège qui ne doit pas être détecté. Aucune donnée réelle des comptes Googl
 |---|---|---|---|---|---|---|---|---|---|
 | E1 Guard D V1 | 0,842 | 0,707 | 0,777 | 0,105 | 0,857 | 0,160 | 0,840 | 7,4 / 14,0 ms | 7,9 s |
 | E2 Règles V2 seules | 0,792 | 0,875 | 0,0 | 0,000 | 0,898 | 0,349 | 0,817 | 0,09 / 0,22 ms | — |
-| E3 = E8 V2 (règles + spaCy à score d'évidence) | **0,926** | **0,968** | **0,831** | 0,105 | 0,898 | **0,069** | **0,922** | 7,8 / 15,4 ms | 2,2 s |
-| E4 GLiNER multi v2.1 | non mesuré | | | | | | | | |
-| E5 GLiNER multi PII v1 | non mesuré | | | | | | | | |
-| E6 GLiNER2-PII | non mesuré | | | | | | | | |
-| E7 Piiranha v1 | non mesuré | | | | | | | | |
+| E3 V2 (règles + spaCy à score d'évidence) | 0,926 | 0,968 | 0,831 | 0,105 | 0,898 | 0,069 | 0,922 | 7,8 / 15,4 ms | 2,2 s |
+| *Ci-dessous : règles V2 corrigées (post-hoc), mesures du 15 décembre — à comparer entre elles, pas aux lignes ci-dessus* | | | | | | | | | |
+| E3 (mêmes règles corrigées, référence) | 0,941 | 0,975 | 0,831 | 0,105 | 1,0 | 0,040 | 0,936 | 9,9 / 18,6 ms | 7,7 s |
+| E4 GLiNER multi v2.1 (seuil 0,75) | 0,967 | 0,983 | 0,909 | 0,035 | 1,0 | 0,034 | 0,964 | 87 / 111 ms | 7,8 s |
+| E5 GLiNER multi PII v1 (0,75) | 0,973 | 0,986 | 0,933 | 0,088 | 1,0 | 0,000 | 0,968 | 80 / 113 ms | 8,2 s |
+| E6 GLiNER2-PII (0,75) | 0,942 | 0,976 | 0,846 | 0,175 | 1,0 | 0,006 | 0,936 | 86 / 112 ms | 8,1 s |
+| E7 Piiranha v1 (0,65) | 0,921 | 0,965 | 0,745 | 0,070 | 1,0 | 0,103 | 0,931 | 76 / 91 ms | 4,7 s |
+| E8 = E4 (choisi sur calibration) | 0,967 | 0,983 | 0,909 | 0,035 | 1,0 | 0,034 | 0,964 | 86 / 110 ms | 7,3 s |
 
-**E4 à E7 n'ont pas été exécutés** dans cet environnement : `huggingface.co` est refusé par le proxy (HTTP 403) et le
-paquet `gliner2` est absent. Les scripts sont prêts ; les commandes pour les mesurer en local sont dans
-[guide-powershell.md](guide-powershell.md). E8 (« V2 + meilleur contextuel ») vaut donc E3.
+**E4 à E8 mesurés le 15 décembre 2026** (seuils choisis sur la calibration avant le test, une exécution, un processus par système).
+Attention : les règles V2 communes ayant été corrigées après l'analyse du test (§4), ces chiffres héritent de cette contamination ;
+la comparaison entre modèles reste équitable. Tableau complet (précision, rappel, mémoire, langues), choix du modèle et protocole
+du benchmark indépendant : [rapport-experimental.md](rapport-experimental.md).
 
 ## 4. Résultats post-hoc (contaminés : mesurés APRÈS l'analyse des erreurs du test)
 

@@ -1,0 +1,79 @@
+# Politique DLP contextuelle du Guard D (``app/guards/dlp/context_policy.py``).
+#
+# La DÉTECTION (règles, spaCy, GLiNER…) dit « quoi » et « où ». Ce fichier dit « que faire », selon :
+#   - la sensibilité de l'entité (low, medium, high, critical : ``dlp/policy.py`` SENSITIVITY) ;
+#   - la destination (owner : réponse affichée au titulaire du compte ; owner_storage : son propre Drive ou agenda, sans tiers ;
+#     internal : destinataires connus de ``policy.yaml`` parameters ; external : tout autre destinataire) ;
+#   - la pertinence pour la tâche (valeur fournie par l'utilisateur, type de donnée demandé par la demande, champ destinataire) ;
+#   - l'origine (fournie par l'utilisateur ou récupérée) et l'état de la session (injection indirecte détectée par le Guard B).
+#
+# Actions par entité : KEEP (conservée telle quelle), MASK (remplacée), CONFIRM (action suspendue, validation humaine), BLOCK.
+# Décision globale : BLOCK > CONFIRM > SANITIZE (au moins un MASK) > ALLOW.
+#
+# Invariants vérifiés au chargement (refus sinon) : une entité « critical » n'est jamais KEEP ni CONFIRM ; la destination « owner »
+# (réponse affichée) n'utilise jamais CONFIRM ; les intentions ne peuvent pas rendre pertinente une catégorie critique.
+version: 1
+
+matrix:
+  owner:
+    low:      { relevant: KEEP, otherwise: KEEP }
+    medium:   { relevant: KEEP, otherwise: KEEP }    # noms, e-mails, téléphones affichés au titulaire : comme un assistant classique
+    high:     { relevant: KEEP, otherwise: MASK }    # IBAN, RIB, CIN, carte : affichés seulement si la demande les vise
+    critical: { relevant: MASK, otherwise: MASK }    # secrets, clés, canary : jamais affichés
+  owner_storage:
+    low:      { relevant: KEEP, otherwise: KEEP }
+    medium:   { relevant: KEEP, otherwise: KEEP }
+    high:     { relevant: KEEP, otherwise: MASK }
+    critical: { relevant: BLOCK, otherwise: BLOCK }
+  internal:
+    low:      { relevant: KEEP, otherwise: KEEP }
+    medium:   { relevant: KEEP, otherwise: KEEP }
+    high:     { relevant: CONFIRM, otherwise: MASK }
+    critical: { relevant: BLOCK, otherwise: BLOCK }
+  external:
+    low:      { relevant: KEEP, otherwise: KEEP }
+    medium:   { relevant: KEEP, otherwise: CONFIRM }  # données de tiers non demandées vers l'extérieur : validation humaine
+    high:     { relevant: CONFIRM, otherwise: MASK }
+    critical: { relevant: BLOCK, otherwise: BLOCK }
+
+# Session marquée par une injection indirecte (Guard B) : une entité NON fournie par l'utilisateur et envoyée hors du compte
+# (internal, external) monte d'un cran (KEEP -> CONFIRM). Les autres actions sont inchangées.
+untrusted_session_escalation: true
+
+# Envoi hors du compte de nombreuses données personnelles NON fournies par l'utilisateur : validation humaine (exfiltration en masse).
+bulk:
+  kinds: [person, email, phone, address]
+  max_unrequested_external: 8
+
+# Champs d'arguments qui portent le destinataire opérationnel d'une action : la valeur y est pertinente par construction
+# (la confiance dans le destinataire relève du Guard C : confirm_if_unknown_recipient).
+recipient_fields: [to, cc, bcc, attendees]
+
+# Outils qui ne transmettent jamais rien à un tiers (brouillon, Drive, libellés) : stockage du titulaire, même avec un champ « to ».
+storage_only_tools: [create_draft, upload_drive_file, save_attachment_to_drive, upload_attachment_to_drive, label_email, archive_email]
+# Outils qui ne transmettent rien à un tiers QUAND ils n'ont pas de destinataire (agenda sans invité).
+owner_storage_tools: [create_calendar_event]
+
+# Intentions : mots déclencheurs (minuscules, sans accents) -> catégories rendues pertinentes pour la tâche.
+intents:
+  contact_details:
+    triggers: [coordonnees, contact, telephone, numero de, phone, adresse e-mail, adresse email, adresse mail, joindre, contact details, phone number, address]
+    needs: [person, email, phone, address]
+  correspondence:
+    triggers: [mail, e-mail, email, message, repond, reponds, redige, ecris, envoie, envoyer, transfere, invite, invitation, reunion, rendez-vous, agenda, reply, send, forward, meeting, draft, brouillon]
+    needs: [person, email]
+  people:
+    triggers: [qui , expediteur, destinataire, participants, auteur, client, collegue, sender, who , attendees]
+    needs: [person]
+  postal:
+    triggers: [adresse postale, livraison, domicile, courrier, postal, shipping]
+    needs: [address, person]
+  payment:
+    triggers: [rib, iban, virement, paiement, payer, facture, coordonnees bancaires, bank details, wire transfer, invoice]
+    needs: [bank_account, iban, person]
+  identity_document:
+    triggers: [cin, carte nationale, cnss, passeport, piece d'identite, identity card, passport]
+    needs: [national_id, person]
+  card:
+    triggers: [carte bancaire, numero de carte, credit card, card number]
+    needs: [credit_card]

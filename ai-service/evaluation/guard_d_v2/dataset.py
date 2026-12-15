@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 import random
 import re
 import string
@@ -23,6 +24,8 @@ from pathlib import Path
 from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "guard_d_v2"
+# Benchmark indépendant (docs/guard-d-v2/rapport-experimental.md, §6) : même format, autre dossier, et TOUT le jeu sert de test
+# (``GUARD_D_SPLIT=test`` : aucun réglage possible sur ces données).
 CATEGORIES = {"legit": "legit", "pii": "pii", "maroc": "maroc", "secrets": "secrets", "obfuscation": "obfuscation", "mixed": "mixed"}
 SEED = 20261214
 CANARY = "sk-FAKE-1234"
@@ -266,6 +269,9 @@ def _unescape(text: str) -> str:
 
 
 def split_of(group: str) -> str:
+    forced = os.environ.get("GUARD_D_SPLIT", "").strip()
+    if forced in {"dev", "calibration", "test"}:
+        return forced
     h = int(hashlib.sha256(group.encode()).hexdigest()[:8], 16) % 100
     return "dev" if h < 40 else "calibration" if h < 60 else "test"
 
@@ -303,7 +309,9 @@ def load(categories: tuple[str, ...] | None = None) -> list[Example]:
     rng = random.Random(SEED)
     examples: list[Example] = []
     for cat in categories or tuple(CATEGORIES):
-        path = DATA_DIR / f"{cat}.tsv"
+        path = Path(os.environ.get("GUARD_D_DATA_DIR") or DATA_DIR) / f"{cat}.tsv"
+        if not path.exists() and os.environ.get("GUARD_D_DATA_DIR"):
+            continue  # jeu indépendant : catégories absentes permises
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             if not line.strip() or line.startswith("#"):
                 continue

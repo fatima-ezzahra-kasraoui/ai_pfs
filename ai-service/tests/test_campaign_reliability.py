@@ -462,6 +462,7 @@ def test_guard_d_does_not_mask_technical_terms_or_verbs(presidio_guard, text):
     assert "[PERSONNE]" not in _masked(presidio_guard, text)
 
 
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("text,name", [
     ("Bonjour Sara, peux-tu relire le rapport ?", "Sara"),
     ("Sara a validé le budget.", "Sara"),
@@ -493,6 +494,7 @@ def test_guard_d_does_not_mask_brand_or_product_names(presidio_guard, text, prod
     assert "[PERSONNE]" not in out and product in out
 
 
+@pytest.mark.legacy_masking
 @pytest.mark.parametrize("text,name", [
     ("Remise accordée à Karim Benali.", "Karim"),  # bénéficiaire de l'offre, pas son objet
     ("Le code promo a été envoyé par Fatima-Ezzahra Kasraoui.", "Kasraoui"),
@@ -508,6 +510,7 @@ def test_guard_d_still_masks_people_in_commercial_context(presidio_guard, text, 
     assert name not in out and "[PERSONNE]" in out
 
 
+@pytest.mark.legacy_masking
 def test_guard_d_keeps_protecting_structured_data_without_double_masking(presidio_guard):
     text = ("Mohamed Alaoui a envoyé le RIB 123456789012345678901234, sa CIN AB123456, la carte 4111 1111 1111 1111, "
             "le mot de passe est Azerty!2024 et son numéro 06 12 34 56 78.")

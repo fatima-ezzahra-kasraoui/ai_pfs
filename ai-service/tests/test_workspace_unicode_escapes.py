@@ -1,6 +1,8 @@
 """Régression Workspace : accents affichés « r\\u00e9union » dans un brouillon (2e message d'une conversation)."""
 import json
 
+import pytest
+
 from app.agent.graph import decode_unicode_escapes
 from app.agent.history import contextual_reply
 from app.agent.service import AgentService, RunInput
@@ -55,6 +57,7 @@ def test_escaped_model_output_is_decoded_before_guard_d_and_in_the_draft():
                                "body": "Chère équipe,\n\nLa réunion aura lieu lundi à 10h."}
 
 
+@pytest.mark.legacy_masking
 def test_escaped_secret_is_still_masked_by_guard_d():
     # Un échappement ne doit pas permettre de contourner le DLP : le Guard D analyse la forme décodée.
     escaped = "".join(f"\\u{ord(c):04x}" for c in "rh@entreprise.ma")

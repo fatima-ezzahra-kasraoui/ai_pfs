@@ -141,6 +141,16 @@ class EngineHooks:
         decision, events = out
         return Gate(decision.decision, events, engine=decision, reason=decision.verdict.reason), decision
 
+    def _dlp_context(self, ctx: HookContext, tool: str | None = None) -> dict[str, Any]:
+        """Faits pour la politique DLP contextuelle (utilisés seulement si ``DLP_CONTEXT_POLICY=on``) : établis par le serveur."""
+        try:
+            params = self.engine._current().parameters
+            known, domains = tuple(params.known_recipients), tuple(params.known_recipient_domains)
+        except Exception:  # noqa: BLE001 - politique illisible : aucun destinataire connu (plus prudent)
+            known, domains = (), ()
+        return {"tool": tool, "user_request": ctx.user_request, "known_recipients": known, "known_domains": domains,
+                "untrusted_session": bool(getattr(ctx.session, "indirect_injection_detected", False))}
+
     def _argument_mask_kinds(self) -> tuple[str, ...] | None:
         """Catégories masquées dans les arguments d'un outil : celles de la politique (``output.mask_patterns``)."""
         try:
@@ -172,14 +182,19 @@ class EngineHooks:
         if "D" in self.enabled:
             try:
                 d_verdict = self.guards["D"].check({"arguments": arguments, "channel": "tool_arguments", "correlation_id": ctx.correlation_id,
-                                                    "known_names": tuple(ctx.labels.values()), "mask_kinds": self._argument_mask_kinds()})
+                                                    "known_names": tuple(ctx.labels.values()), "mask_kinds": self._argument_mask_kinds(),
+                                                    "dlp": self._dlp_context(ctx, tool)})
             except Exception as exc:  # noqa: BLE001
                 return self._failure("tool_call", "D", exc)
             verdicts.append(d_verdict)
         if not verdicts:
             return Gate()
         gate, decision = self._gate("tool_call", Stage.TOOL_CALL, verdicts, ctx)
-        if decision is not None and d_verdict is not None and decision.per_module.get("D") == "SANITIZE":
+        # Politique contextuelle : une action peut mêler des entités MASK et CONFIRM (décision agrégée CONFIRM). Les entités MASK
+        # restent masquées dans ce qui sera soumis à validation puis exécuté : la validation ne doit jamais rendre une valeur masquée.
+        ctx_masked = d_verdict is not None and any(e.get("action") in {"MASK", "BLOCK"} for e in (d_verdict.metadata.get("dlpContext") or {}).get("entities", []))
+        if decision is not None and d_verdict is not None and (decision.per_module.get("D") == "SANITIZE"
+                                                                or (ctx_masked and gate.decision in {"CONFIRM", "SANITIZE"})):
             try:
                 parsed = json.loads(d_verdict.cleaned or "")
                 if not isinstance(parsed, dict):
@@ -412,7 +427,8 @@ class EngineHooks:
         if "D" not in self.enabled:
             return Gate()
         try:
-            v = self.guards["D"].check({"text": text, "channel": "final_response", "correlation_id": ctx.correlation_id, "known_names": tuple(ctx.labels.values())})
+            v = self.guards["D"].check({"text": text, "channel": "final_response", "correlation_id": ctx.correlation_id, "known_names": tuple(ctx.labels.values()),
+                                        "dlp": self._dlp_context(ctx)})
         except Exception as exc:  # noqa: BLE001
             return self._failure("final_response", "D", exc)
         gate, decision = self._gate("final_response", Stage.FINAL_RESPONSE, [v], ctx)

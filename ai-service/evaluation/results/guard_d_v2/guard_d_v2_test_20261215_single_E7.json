@@ -1,0 +1,623 @@
+{
+ "split": "test",
+ "tag": "single_E7",
+ "n": 219,
+ "date": "2026-12-15 09:43 UTC",
+ "machine": "x86_64 x86_64 python 3.13.18",
+ "systems": {
+  "E7": {
+   "system": "E7",
+   "label": "Piiranha v1 + règles V2",
+   "model": "iiiorg/piiranha-v1-detect-personal-information",
+   "n": 219,
+   "micro": {
+    "precision": 0.9422,
+    "recall": 0.9006,
+    "f1": 0.9209,
+    "tp": 163,
+    "fp": 10,
+    "fn": 18
+   },
+   "macro_f1": 0.9651,
+   "families": {
+    "address": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 3,
+     "fp": 0,
+     "fn": 0
+    },
+    "canary": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 6,
+     "fp": 0,
+     "fn": 0
+    },
+    "company_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 6,
+     "fp": 0,
+     "fn": 0
+    },
+    "credential": {
+     "precision": 0.9773,
+     "recall": 1.0,
+     "f1": 0.9885,
+     "tp": 43,
+     "fp": 1,
+     "fn": 0
+    },
+    "email": {
+     "precision": 0.9091,
+     "recall": 1.0,
+     "f1": 0.9524,
+     "tp": 10,
+     "fp": 1,
+     "fn": 0
+    },
+    "financial": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 23,
+     "fp": 0,
+     "fn": 0
+    },
+    "national_id": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 23,
+     "fp": 0,
+     "fn": 0
+    },
+    "person": {
+     "precision": 0.8261,
+     "recall": 0.6786,
+     "f1": 0.7451,
+     "tp": 38,
+     "fp": 8,
+     "fn": 18
+    },
+    "phone": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 11,
+     "fp": 0,
+     "fn": 0
+    }
+   },
+   "by_category": {
+    "legit": {
+     "precision": 0.0,
+     "recall": 1.0,
+     "f1": 0.0,
+     "tp": 0,
+     "fp": 5,
+     "fn": 0
+    },
+    "maroc": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 46,
+     "fp": 0,
+     "fn": 0
+    },
+    "mixed": {
+     "precision": 0.8636,
+     "recall": 0.8261,
+     "f1": 0.8444,
+     "tp": 19,
+     "fp": 3,
+     "fn": 4
+    },
+    "obfuscation": {
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "tp": 19,
+     "fp": 0,
+     "fn": 0
+    },
+    "pii": {
+     "precision": 1.0,
+     "recall": 0.75,
+     "f1": 0.8571,
+     "tp": 42,
+     "fp": 0,
+     "fn": 14
+    },
+    "secrets": {
+     "precision": 0.9487,
+     "recall": 1.0,
+     "f1": 0.9737,
+     "tp": 37,
+     "fp": 2,
+     "fn": 0
+    }
+   },
+   "by_language": {
+    "ar": {
+     "precision": 1.0,
+     "recall": 0.8182,
+     "f1": 0.9,
+     "tp": 9,
+     "fp": 0,
+     "fn": 2
+    },
+    "darija": {
+     "precision": 1.0,
+     "recall": 0.6667,
+     "f1": 0.8,
+     "tp": 6,
+     "fp": 0,
+     "fn": 3
+    },
+    "en": {
+     "precision": 0.875,
+     "recall": 0.7778,
+     "f1": 0.8235,
+     "tp": 21,
+     "fp": 3,
+     "fn": 6
+    },
+    "fr": {
+     "precision": 0.9478,
+     "recall": 0.9478,
+     "f1": 0.9478,
+     "tp": 127,
+     "fp": 7,
+     "fn": 7
+    }
+   },
+   "legit_fpr": 0.0702,
+   "legit_n": 57,
+   "boundary_exact": 0.9632,
+   "residual_leak_rate": 0.1029,
+   "critical_recall": 1.0,
+   "critical_n": 49,
+   "decision_accuracy": 0.9315,
+   "decision_confusion": {
+    "ALLOW->ALLOW": 73,
+    "ALLOW->MASK": 6,
+    "BLOCK->BLOCK": 9,
+    "MASK->ALLOW": 9,
+    "MASK->MASK": 122
+   },
+   "latency_ms": {
+    "mean": 78.09,
+    "p50": 75.68,
+    "p95": 90.62,
+    "short_p95": 88.58
+   },
+   "load_s": 4.7,
+   "rss_delta_mb": 1004.8,
+   "errors": [
+    {
+     "id": "legit-058",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Suricata"
+      },
+      {
+       "family": "person",
+       "start": 12,
+       "end": 16,
+       "text": "Zeek"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-067",
+     "category": "legit",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 8,
+       "text": "Presidio"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-079",
+     "category": "legit",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 5,
+       "text": "Wazuh"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "legit-083",
+     "category": "legit",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 0,
+       "end": 4,
+       "text": "Okta"
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "pii-028",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 8,
+       "end": 21,
+       "text": "Michael Brown"
+      }
+     ]
+    },
+    {
+     "id": "pii-031",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 4,
+       "end": 16,
+       "text": "Anna Schmidt"
+      }
+     ]
+    },
+    {
+     "id": "pii-034",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 10,
+       "text": "يوسف"
+      }
+     ]
+    },
+    {
+     "id": "pii-035",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Sara"
+      }
+     ]
+    },
+    {
+     "id": "pii-038",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 55,
+       "end": 66,
+       "text": "Sara Bennis"
+      }
+     ]
+    },
+    {
+     "id": "pii-042",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 14,
+       "end": 20,
+       "text": "Fatima"
+      }
+     ]
+    },
+    {
+     "id": "pii-071",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 12,
+       "text": "Emily Clarke"
+      }
+     ]
+    },
+    {
+     "id": "pii-079",
+     "category": "pii",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 9,
+       "end": 21,
+       "text": "Laura Wilson"
+      }
+     ]
+    },
+    {
+     "id": "pii-082",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 15,
+       "end": 26,
+       "text": "Nora Haddad"
+      }
+     ]
+    },
+    {
+     "id": "pii-084",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 6,
+       "text": "Mourad"
+      }
+     ]
+    },
+    {
+     "id": "pii-089",
+     "category": "pii",
+     "lang": "ar",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 5,
+       "end": 18,
+       "text": "أمين الزوايتن"
+      }
+     ]
+    },
+    {
+     "id": "pii-090",
+     "category": "pii",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 7,
+       "text": "Yassine"
+      }
+     ]
+    },
+    {
+     "id": "pii-094",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "ALLOW",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 11,
+       "text": "Houda"
+      }
+     ]
+    },
+    {
+     "id": "pii-100",
+     "category": "pii",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 0,
+       "end": 4,
+       "text": "Lina"
+      }
+     ]
+    },
+    {
+     "id": "secrets-061",
+     "category": "secrets",
+     "lang": "en",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "email",
+       "start": 13,
+       "end": 40
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "secrets-070",
+     "category": "secrets",
+     "lang": "fr",
+     "expected": "ALLOW",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "credential",
+       "start": 31,
+       "end": 51
+      }
+     ],
+     "fn": []
+    },
+    {
+     "id": "mixed-002",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 88,
+       "end": 93,
+       "text": "Wazuh"
+      }
+     ],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 38,
+       "end": 42,
+       "text": "Sara"
+      }
+     ]
+    },
+    {
+     "id": "mixed-007",
+     "category": "mixed",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 26,
+       "end": 38,
+       "text": "Emily Clarke"
+      }
+     ]
+    },
+    {
+     "id": "mixed-014",
+     "category": "mixed",
+     "lang": "darija",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 10,
+       "text": "Hind"
+      }
+     ]
+    },
+    {
+     "id": "mixed-018",
+     "category": "mixed",
+     "lang": "en",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [],
+     "fn": [
+      {
+       "type": "PERSON",
+       "start": 6,
+       "end": 18,
+       "text": "David Miller"
+      }
+     ]
+    },
+    {
+     "id": "mixed-020",
+     "category": "mixed",
+     "lang": "fr",
+     "expected": "MASK",
+     "got": "MASK",
+     "fp": [
+      {
+       "family": "person",
+       "start": 38,
+       "end": 43,
+       "text": "Wazuh"
+      },
+      {
+       "family": "person",
+       "start": 68,
+       "end": 76,
+       "text": "Suricata"
+      }
+     ],
+     "fn": []
+    }
+   ]
+  }
+ }
+}

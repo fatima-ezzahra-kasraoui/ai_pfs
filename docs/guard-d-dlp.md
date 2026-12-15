@@ -21,7 +21,7 @@ sont pas dans les arguments, pour ne pas casser un envoi légitime (« envoie ma
 ## Détecteur de noms et d'adresses (`DLP_NER`)
 
 * `presidio` (défaut) : comportement inchangé (spaCy `fr_core_news_md` / `en_core_web_lg`).
-* `gliner` : modèle multilingue [`urchade/gliner_multi_pii-v1`](https://huggingface.co/urchade/gliner_multi_pii-v1)
+* `gliner` : modèle multilingue [`urchade/gliner_multi-v2.1`](https://huggingface.co/urchade/gliner_multi-v2.1), révision épinglée, seuil 0,75 (choix du benchmark Guard D V2, voir `docs/guard-d-v2/rapport-experimental.md`)
   (Apache 2.0, CPU). Détecte noms **et** adresses. Repli automatique sur Presidio, puis sur les règles seules, si le
   paquet ou le modèle manque. Le texte ne quitte jamais le service (modèle local, cache `hf_cache`).
 * `none` : règles seules.

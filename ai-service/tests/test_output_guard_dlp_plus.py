@@ -149,9 +149,10 @@ class _FakeGliner:
     calls: list = []
 
     @classmethod
-    def from_pretrained(cls, name):
+    def from_pretrained(cls, name, **kwargs):  # révision épinglée, local_files_only : acceptés (API de gliner)
         inst = cls()
         inst.name = name
+        inst.kwargs = kwargs
         return inst
 
     def predict_entities(self, text, labels, threshold):
@@ -170,10 +171,12 @@ def fake_gliner(monkeypatch):
     return _FakeGliner
 
 
+@pytest.mark.legacy_masking
 def test_gliner_detector_masks_names_and_addresses(fake_gliner, monkeypatch):
     monkeypatch.setenv("DLP_NER", "gliner")
     detector = output_guard.try_load_ner()
-    assert isinstance(detector, output_guard.GlinerDetector)
+    # GLiNER est désormais enveloppé dans un repli sûr (spaCy si le modèle échoue à l'exécution)
+    assert isinstance(detector, output_guard.FallbackPersonDetector) and isinstance(detector.primary, output_guard.GlinerDetector)
     v = OutputGuard(person_detector=detector).check({"text": "Le dossier de Fatima Zahra Bennani, 12 rue Ibn Sina, Rabat, est prêt."})
     assert v.cleaned == "Le dossier de [PERSONNE], [ADRESSE], est prêt." and v.degraded is False
     assert set(v.metadata["kinds"]) == {"person", "address"}
@@ -184,6 +187,34 @@ def test_gliner_windows_long_texts_with_correct_offsets(fake_gliner):
     text = "a" * 2500 + " Fatima Zahra Bennani fin"
     found = detector.detect(text)
     assert [(f.kind, text[f.start : f.end]) for f in found] == [("person", "Fatima Zahra Bennani")]
+
+
+def test_gliner_loaded_once_with_pinned_revision_and_offline(fake_gliner, monkeypatch):
+    monkeypatch.setenv("DLP_NER", "gliner")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr(output_guard, "try_load_presidio", lambda: None)
+    a, b = output_guard.try_load_ner(), output_guard.try_load_ner()
+    assert a.primary is b.primary  # chargement unique par processus
+    assert a.primary._model.name == output_guard.DEFAULT_GLINER_MODEL
+    assert a.primary._model.kwargs == {"revision": output_guard.DEFAULT_GLINER_REVISION, "local_files_only": True}
+    assert a.primary._threshold == output_guard.DEFAULT_GLINER_THRESHOLD == 0.75
+
+
+def test_gliner_runtime_failure_falls_back_to_spacy_detector():
+    class Boom:
+        name = "boom"
+
+        def detect(self, text):
+            raise RuntimeError("panne")
+
+    class Backup:
+        def detect(self, text):
+            return [output_guard.Finding("person", 0, 4)]
+
+    det = output_guard.FallbackPersonDetector(Boom(), Backup())
+    assert [(f.kind, f.start, f.end) for f in det.detect("Sara écrit")] == [("person", 0, 4)] and det.failures == 1
+    with pytest.raises(RuntimeError):
+        output_guard.FallbackPersonDetector(Boom(), None).detect("Sara")  # sans secours : échec fermé (le Guard D bloque)
 
 
 def test_ner_falls_back_when_gliner_is_missing(monkeypatch):

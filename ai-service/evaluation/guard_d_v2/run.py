@@ -132,28 +132,29 @@ def evaluate(system: System, examples: list[Example]) -> dict[str, Any]:
         "decision_confusion": {f"{a}->{b}": n for (a, b), n in sorted(decisions.items())},
         "latency_ms": {"mean": round(statistics.mean(latencies), 2), "p50": round(q[49], 2), "p95": round(q[94], 2),
                        "short_p95": round(qs[94], 2)},
-        "load_s": system.load_s, "rss_delta_mb": system.rss_delta_mb,
+        "load_s": system.load_s, "rss_delta_mb": system.rss_delta_mb, "extra": system.extra,
         "errors": errors,
     }
 
 
-def calibrate(examples: list[Example]) -> dict[str, Any]:
-    """Seuil « personne » de E3 sur le split de calibration (jamais le test)."""
-    from app.guards.dlp.person import ContextualPersonDetector
-
+def calibrate(examples: list[Example], key: str = "E3") -> dict[str, Any]:
+    """Seuil « personne » de E3 (ou du modèle E4-E7) sur le split de calibration (jamais le test)."""
     cal = [e for e in examples if e.split == "calibration"]
-    system = build(("E3",))["E3"]
-    det: ContextualPersonDetector = system.guard.person_detector  # type: ignore[assignment]
+    system = build((key,))[key]
+    if system.status != "ok":
+        return {"system": key, "status": "not_run", "reason": system.reason}
+    det = system.guard.person_detector  # type: ignore[union-attr]
+    target = det.fn if hasattr(det, "fn") else det  # modèle externe : seuil sur la fonction ; E3 : seuil du détecteur
     grid = [round(0.25 + 0.05 * i, 2) for i in range(12)]
     rows = []
     for th in grid:
-        det.threshold = th
+        target.threshold = th
         r = evaluate(system, cal)
         rows.append({"threshold": th, "person_f1": r["families"].get("person", {}).get("f1"), "legit_fpr": r["legit_fpr"],
                      "micro_f1": r["micro"]["f1"]})
     # Objectif : F1 « personne » - FPR légitime (compromis rappel / faux positifs) ; égalité -> seuil le plus proche du défaut 0,45.
     best = max(rows, key=lambda r: (round((r["person_f1"] or 0) - (r["legit_fpr"] or 0), 4), -abs(r["threshold"] - 0.45)))
-    return {"split": "calibration", "n": len(cal), "grid": rows, "chosen": best["threshold"]}
+    return {"system": key, "split": "calibration", "n": len(cal), "grid": rows, "chosen": best["threshold"], "best": best}
 
 
 def markdown(report: dict[str, Any]) -> str:
@@ -197,7 +198,7 @@ def main() -> None:
     if problems:
         raise SystemExit("jeu invalide : " + "; ".join(problems[:5]))
     if args.calibrate:
-        out = calibrate(examples)
+        out = calibrate(examples, args.systems.split(",")[0].strip() if args.systems != "E1,E2,E3" else "E3")
         print(json.dumps(out, ensure_ascii=False, indent=1))
         return
     subset = examples if args.split == "all" else [e for e in examples if e.split == args.split]
