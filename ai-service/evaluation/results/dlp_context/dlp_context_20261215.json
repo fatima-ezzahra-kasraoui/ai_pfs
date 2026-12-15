@@ -1,6 +1,6 @@
 {
  "n": 44,
- "date": "2026-12-15 09:35 UTC",
+ "date": "2026-12-15 09:59 UTC",
  "detector": "Guard D V2 (règles + spaCy à score d'évidence, DLP_NER=presidio)",
  "oracle": {
   "n": 44,

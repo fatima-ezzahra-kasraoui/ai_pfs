@@ -99,11 +99,15 @@ Langues : français et anglais. Résultats : `evaluation/results/dlp_context/`.
 
 ## 5. Activation et effets sur les tests existants
 
-- Drapeau `off` (défaut) : la suite complète passe, soit **1455 tests réussis et 2 en échec attendu (xfail)**.
-- Drapeau `on` : **49 assertions historiques échouent**, et c'est attendu. Elles vérifient que des noms, des e-mails ou des
-  téléphones sont masqués dans une réponse finale sans aucun contexte de tâche, ce qui correspond exactement au comportement que
-  cette politique remplace. Avant d'activer le drapeau par défaut, il faudra réécrire ces tests sous forme de paires
-  (contexte, décision attendue). Aucune de ces 49 assertions ne porte sur une catégorie critique (secret, clé, canary) : celles dont le nom évoque un « secret » portent en réalité sur un e-mail, un téléphone ou un RIB demandé (qui passe désormais en validation au lieu d’être masqué).
+Avec le drapeau désactivé comme activé, **1473 tests réussissent et 2 sont en échec attendu (xfail)**.
+
+L'analyse individuelle des tests qui échouaient avec le drapeau activé est dans
+[analyse-tests-politique-contextuelle.md](analyse-tests-politique-contextuelle.md) :
+- une régression de sécurité a été trouvée et corrigée : une action qui mêlait des entités MASK et CONFIRM laissait passer en
+  clair, après approbation, une donnée qui devait rester masquée ;
+- deux régressions fonctionnelles ont été corrigées ;
+- 47 changements de comportement sont légitimes. Les tests concernés sont exécutés avec la politique historique et leur pendant
+  contextuel est vérifié séparément.
 
 ## 6. Limites
 

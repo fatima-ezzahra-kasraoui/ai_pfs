@@ -1,6 +1,6 @@
 # Guard D — détection et décision évaluées séparément (44 scénarios)
 
-Date : 2026-12-15 09:35 UTC · détecteur : Guard D V2 (règles + spaCy à score d'évidence, DLP_NER=presidio) · CPU
+Date : 2026-12-15 09:59 UTC · détecteur : Guard D V2 (règles + spaCy à score d'évidence, DLP_NER=presidio) · CPU
 
 | Mesure | Décision seule (détection oracle) | Bout en bout, politique contextuelle | Bout en bout, politique historique |
 |---|---|---|---|

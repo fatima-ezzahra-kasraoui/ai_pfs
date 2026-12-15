@@ -238,9 +238,11 @@ def markdown(report: dict[str, Any]) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--save", action="store_true")
+    ap.add_argument("--data", default=str(DATA), help="autre jeu de scénarios (benchmark indépendant), même format")
+    ap.add_argument("--tag", default="")
     args = ap.parse_args()
     os.environ.setdefault("DLP_GUARD_D_VERSION", "v2")
-    scenarios = load()
+    scenarios = load(Path(args.data))
     report = {"n": len(scenarios), "date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
               "detector": "Guard D V2 (règles + spaCy à score d'évidence, DLP_NER=" + os.environ.get("DLP_NER", "presidio") + ")",
               "oracle": summarize(oracle(scenarios)), "contextual": summarize(end_to_end(scenarios, True)),
@@ -249,7 +251,7 @@ def main() -> None:
     print(md)
     if args.save:
         RESULTS.mkdir(parents=True, exist_ok=True)
-        base = RESULTS / f"dlp_context_{datetime.now(UTC).strftime('%Y%m%d')}"
+        base = RESULTS / f"dlp_context_{datetime.now(UTC).strftime('%Y%m%d')}{'_' + args.tag if args.tag else ''}"
         base.with_suffix(".json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
         base.with_suffix(".md").write_text(md, encoding="utf-8")
         print("écrit :", base.with_suffix(".json"))
