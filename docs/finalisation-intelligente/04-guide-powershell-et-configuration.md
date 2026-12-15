@@ -38,6 +38,7 @@ Copiez les nouvelles variables de `.env.example` dans votre `.env` (les valeurs 
 | `MAIL_WATCH_MAIL_ROLES` | `ADMIN` | Rôles notifiés des e-mails reçus |
 | `MAIL_WATCH_SECURITY_ROLES` | `ADMIN,ANALYST` | Rôles notifiés du phishing et des injections |
 | `VITE_NOTIFICATIONS_POLL_MS` | `30000` | Frontend : rafraîchissement du compteur (minimum 10 000) |
+| `DRIVE_SEMANTIC_PROVIDER` / `DRIVE_SEMANTIC_MODEL` / `DRIVE_SEMANTIC_URL` | vides (repris de `COHERENCE_EMBEDDING_*`) | Recherche sémantique Drive. En mode `ollama`, le modèle d'embeddings déjà configuré (`OLLAMA_EMBEDDING_MODEL`, par défaut `qwen3-embedding:0.6b`) est réutilisé automatiquement. Sans modèle : classement lexical, annoncé comme tel |
 | `AGENT_WORK_HOURS` | `09:00-18:00` | Heures ouvrées pour proposer des créneaux libres (existant) |
 | `AGENT_SEND_ALLOWLIST` | vide | Adresses ou domaines autorisés en envoi réel ; vide = tous, toujours après approbation (existant) |
 | `AGENT_DRIVE_PROVIDER` / `AGENT_DRIVE_FOLDER_ID` | `gdrive` / — | Les pièces jointes ne sont prises **que** dans ce dossier (existant) |

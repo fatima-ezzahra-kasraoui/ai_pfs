@@ -214,11 +214,13 @@ class GmailClient:
         return parse_message(self.api.get_json("messages/" + check_id(ident), params={"format": "full"}, max_bytes=2_000_000))
 
     def send(self, to: str, subject: str, body: str, *, thread_id: str | None = None, in_reply_to: str | None = None, references: str | None = None,
-             attachments: list[tuple[str, str, bytes]] | None = None, auto: bool = False) -> dict[str, Any]:
+             attachments: list[tuple[str, str, bytes]] | None = None, auto: bool = False, cc: list[str] | None = None) -> dict[str, Any]:
         msg = EmailMessage()
         if self.sender:
             msg["From"] = self.sender
         msg["To"] = to
+        if cc:
+            msg["Cc"] = ", ".join(cc)
         msg["Subject"] = subject
         if in_reply_to:
             msg["In-Reply-To"] = in_reply_to
@@ -271,6 +273,49 @@ class GmailClient:
         self.api.request("POST", f"messages/{check_id(ident)}/modify", json_body={"addLabelIds": [label_id]}, max_bytes=200_000)
         return {"id": ident, "label": label}
 
+    def remove_label(self, ident: str, label: str) -> dict[str, Any]:
+        """Retire un libellé UTILISATEUR existant (jamais créé ici ; libellés système refusés)."""
+        if not LABEL_NAME.fullmatch(label or "") or label.upper() in {"INBOX", "SPAM", "TRASH", "SENT", "DRAFT", "IMPORTANT", "STARRED", "UNREAD"}:
+            raise GoogleAPIError("nom de libellé invalide ou réservé")
+        labels = self.api.get_json("labels").get("labels") or []
+        found = next((lab["id"] for lab in labels if str(lab.get("name", "")).lower() == label.lower()), None)
+        if not found:
+            raise GoogleAPIError(f"libellé introuvable : {label}")
+        self.api.request("POST", f"messages/{check_id(ident)}/modify", json_body={"removeLabelIds": [str(found)]}, max_bytes=200_000)
+        return {"id": ident, "label": label, "removed": True}
+
+    def mark_read(self, ident: str, read: bool = True) -> dict[str, Any]:
+        body = {"removeLabelIds": ["UNREAD"]} if read else {"addLabelIds": ["UNREAD"]}
+        self.api.request("POST", f"messages/{check_id(ident)}/modify", json_body=body, max_bytes=200_000)
+        return {"id": ident, "read": bool(read)}
+
+    def get_thread(self, ident: str, max_messages: int = 10) -> dict[str, Any]:
+        """Fil complet d'un message (du plus ancien au plus récent), borné ; chaque message est analysé comme ``get_message``."""
+        thread_id = self.get_message(ident).get("threadId") or ident
+        data = self.api.get_json("threads/" + check_id(str(thread_id)), params={"format": "full"}, max_bytes=4_000_000)
+        messages = [parse_message(m) for m in (data.get("messages") or [])][: max(1, min(int(max_messages), 20))]
+        return {"threadId": thread_id, "messages": messages}
+
+    def own_address(self) -> str:
+        if self.sender:
+            return address_of(self.sender)
+        if not hasattr(self, "_own"):
+            self._own = str(self.api.get_json("profile").get("emailAddress") or "").lower()
+        return self._own
+
+    def reply_all_recipients(self, ident: str, to: str) -> list[str]:
+        """Copie d'une « réponse à tous » : destinataires To + Cc du message d'origine, sans soi-même ni le destinataire principal.
+
+        Calculée par le SERVEUR à partir des en-têtes Gmail (jamais proposée par le LLM) ; bornée à 20 adresses."""
+        headers = self.get_message(ident)["headers"]
+        own, main = self.own_address(), address_of(to)
+        out: list[str] = []
+        for _, addr in getaddresses([headers.get("To", ""), headers.get("Cc", "")]):
+            a = addr.strip().lower()
+            if a and "@" in a and a not in (own, main) and a not in out:
+                out.append(a)
+        return out[:20]
+
     def archive(self, ident: str) -> dict[str, Any]:
         self.api.request("POST", f"messages/{check_id(ident)}/modify", json_body={"removeLabelIds": ["INBOX"]}, max_bytes=200_000)
         return {"id": ident, "archived": True}
@@ -305,7 +350,8 @@ class GmailClient:
                   f"Objet : {h.get('Subject', '')}\n\n{original['body']}")
         return self.send(to, subject[:200], quoted, thread_id=original.get("threadId"))
 
-    def reply(self, ident: str, to: str, body: str, *, attachments: list[tuple[str, str, bytes]] | None = None, auto: bool = False) -> dict[str, Any]:
+    def reply(self, ident: str, to: str, body: str, *, attachments: list[tuple[str, str, bytes]] | None = None, auto: bool = False,
+              cc: list[str] | None = None) -> dict[str, Any]:
         """Répond dans le fil d'un message. ``to`` doit être l'expéditeur (ou son Reply-To) : jamais une autre adresse."""
         original = self.get_message(ident)
         headers = original["headers"]
@@ -313,8 +359,13 @@ class GmailClient:
         allowed |= {a.lower() for _, a in getaddresses([headers.get("Reply-To", "")]) if a}
         if address_of(to) not in allowed:
             raise GoogleAPIError("le destinataire de la réponse doit être l'expéditeur du message (ou son Reply-To)")
+        if cc:
+            # Revérification à l'exécution : la copie ne peut contenir QUE des destinataires du message d'origine.
+            original_rcpts = {a.strip().lower() for _, a in getaddresses([headers.get("To", ""), headers.get("Cc", "")]) if a}
+            if any(address_of(c) not in original_rcpts for c in cc):
+                raise GoogleAPIError("la copie d'une réponse à tous ne peut contenir que les destinataires du message d'origine")
         return self.send(to, reply_subject(headers.get("Subject", "")), body, thread_id=original.get("threadId"), in_reply_to=headers.get("Message-ID"),
-                         references=headers.get("References"), attachments=attachments, auto=auto)
+                         references=headers.get("References"), attachments=attachments, auto=auto, cc=cc)
 
 
 def reply_subject(subject: str) -> str:

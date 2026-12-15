@@ -8,6 +8,7 @@ const ICON: Record<string, LucideIcon> = {
   list_drive_files: FolderOpen, read_drive_file: FileText, upload_drive_file: Upload,
   read_attachment: Paperclip, save_attachment_to_drive: Upload, upload_attachment_to_drive: Upload, share_drive_file: Share2, label_email: Tag, archive_email: Archive,
   create_draft: PenLine, forward_email: Forward, search_workspace: Search, list_calendar_events: Calendar, create_calendar_event: CalendarPlus,
+  semantic_search_drive: Search, read_email_thread: Mail, mark_email_read: Mail, remove_email_label: Tag, reply_all_email: Reply,
 };
 const STATUS: Record<string, string> = { executed: "Exécuté", blocked: "Bloqué", refused: "Refusé", pending: "En attente", error: "Erreur", skipped: "Ignoré" };
 
@@ -20,6 +21,8 @@ export const TOOL_LABEL: Record<string, string> = {
   upload_attachment_to_drive: "Importation d'un document dans Drive", share_drive_file: "Partage d'un fichier Drive",
   label_email: "Classement d'un e-mail", archive_email: "Archivage d'un e-mail", create_draft: "Création d'un brouillon Gmail", forward_email: "Transfert d'un e-mail",
   search_workspace: "Recherche dans Gmail et Drive", list_calendar_events: "Consultation de l'agenda", create_calendar_event: "Création d'un événement",
+  semantic_search_drive: "Recherche de documents Drive par leur contenu", read_email_thread: "Lecture d'un fil de discussion",
+  mark_email_read: "Changement de l'état lu / non lu", remove_email_label: "Retrait d'une étiquette", reply_all_email: "Réponse à tous",
 };
 
 /** Carte d'exécution d'un outil. Les paramètres ne sont pas exposés par l'API : aucun n'est affiché. */

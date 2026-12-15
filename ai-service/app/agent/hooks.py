@@ -31,7 +31,7 @@ from . import isolation as iso
 from .state import Event
 
 log = logging.getLogger("agentshield.agent")
-EMAIL_TOOLS = frozenset({"read_email", "list_emails", "search_workspace"})
+EMAIL_TOOLS = frozenset({"read_email", "list_emails", "search_workspace", "read_email_thread"})
 LISTING_TOOLS = frozenset({"list_emails", "search_workspace"})
 
 

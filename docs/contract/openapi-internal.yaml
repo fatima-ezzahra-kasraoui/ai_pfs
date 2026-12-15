@@ -408,6 +408,56 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "503": { $ref: "#/components/responses/InternalError" }
+  /internal/watch/suggestions:
+    post:
+      tags: [approvals]
+      operationId: proactiveSuggestions
+      summary: "Assistant proactif : suggestions d'actions (jamais exécutées)"
+      description: |
+        Analyse Gmail + Agenda comme `/internal/watch/scan`, puis propose des demandes pré-rédigées (répondre, vérifier l'agenda pour
+        une demande de réunion, joindre un document demandé, préparer une réunion imminente, résoudre un conflit d'agenda). Un e-mail
+        signalé (phishing, injection) ne reçoit qu'un avertissement sans action (`prompt: null`). Les demandes désignent les messages par
+        leur identifiant et ne recopient jamais le texte d'un tiers. Rien n'est exécuté : l'utilisateur envoie la demande dans le chat.
+      parameters:
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                lookbackHours: { type: integer, minimum: 1, maximum: 168 }
+                upcomingMinutes: { type: integer, minimum: 5, maximum: 1440 }
+                correlationId: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: "Suggestions (vide si les outils réels sont désactivés)."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, suggestions]
+                properties:
+                  available: { type: boolean }
+                  google: { type: [object, "null"] }
+                  generatedAt: { type: string }
+                  suggestions:
+                    type: array
+                    maxItems: 8
+                    items:
+                      type: object
+                      required: [id, kind, priority, title]
+                      properties:
+                        id: { type: string }
+                        kind: { type: string, enum: [security, meeting, document, reply, calendar_conflict, meeting_prep] }
+                        priority: { type: integer, minimum: 1, maximum: 4 }
+                        title: { type: string }
+                        detail: { type: string }
+                        prompt: { type: [string, "null"] }
+                        ref: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /internal/watch/scan:
     post:
       tags: [approvals]
@@ -836,7 +886,7 @@ components:
       properties:
         actor: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9._@+-]+$" }
     ToolName:
-      enum: [read_email, browse_web, read_file, send_email, delete_file, list_emails, reply_email, list_drive_files, read_drive_file, upload_drive_file, read_attachment, save_attachment_to_drive, share_drive_file, label_email, archive_email, create_draft, forward_email, search_workspace, list_calendar_events, create_calendar_event, upload_attachment_to_drive]
+      enum: [read_email, browse_web, read_file, send_email, delete_file, list_emails, reply_email, list_drive_files, read_drive_file, upload_drive_file, read_attachment, save_attachment_to_drive, share_drive_file, label_email, archive_email, create_draft, forward_email, search_workspace, list_calendar_events, create_calendar_event, upload_attachment_to_drive, semantic_search_drive, read_email_thread, mark_email_read, remove_email_label, reply_all_email]
     ToolFixture:
       type: object
       required: [name, content]

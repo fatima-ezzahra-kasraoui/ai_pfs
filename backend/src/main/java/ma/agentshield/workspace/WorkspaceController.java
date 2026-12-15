@@ -46,7 +46,8 @@ public class WorkspaceController {
             "list_emails", "reply_email", "list_drive_files", "read_drive_file", "upload_drive_file",
             "read_attachment", "save_attachment_to_drive", "share_drive_file", "label_email", "archive_email",
             "create_draft", "forward_email", "search_workspace", "list_calendar_events", "create_calendar_event",
-            "upload_attachment_to_drive");
+            "upload_attachment_to_drive", "semantic_search_drive", "read_email_thread", "mark_email_read", "remove_email_label",
+            "reply_all_email");
     /** A RUNNING row older than the AI timeout plus a margin belongs to a crashed request: it must not lock the conversation. */
     private final long staleRunSeconds;
     public WorkspaceController(JdbcTemplate db, AiServiceClient ai, ObjectMapper json, TransactionTemplate tx,

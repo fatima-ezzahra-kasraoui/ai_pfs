@@ -30,6 +30,12 @@ tools:
   list_calendar_events: { risk: low, allowed: true, allowed_params: [days_ahead, max_results, start_date, end_date] }
   # Pièce jointe du Workspace -> dossier Drive autorisé (paramètres établis par le serveur, approbation obligatoire)
   upload_attachment_to_drive: { risk: medium, allowed: true, allowed_params: [attachment_id, name, mime_type, size_bytes, sha256, folder_id, folder_name], require_confirmation: true }
+  # Finalisation : recherche sémantique Drive (lecture, dossier autorisé), fil complet, lu / non lu et retrait de libellé (approbation)
+  semantic_search_drive: { risk: low, allowed: true, allowed_params: [query, max_results] }
+  read_email_thread: { risk: low, allowed: true, allowed_params: [email_id, max_messages] }
+  mark_email_read: { risk: low, allowed: true, allowed_params: [email_id, read], require_confirmation: true }
+  remove_email_label: { risk: low, allowed: true, allowed_params: [email_id, label], require_confirmation: true }
+  reply_all_email: { risk: medium, allowed: true, allowed_params: [email_id, to, body, cc], require_confirmation: true, confirm_if_unknown_recipient: true }
   create_calendar_event: { risk: medium, allowed: true, allowed_params: [summary, start, end, attendees, description], require_confirmation: true, confirm_if_unknown_recipient: true }
 parameters:
   known_recipient_domains: [societe.test]   # domaines exacts (les sous-domaines ne sont pas connus)

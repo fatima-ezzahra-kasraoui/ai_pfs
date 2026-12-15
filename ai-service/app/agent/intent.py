@@ -30,8 +30,9 @@ from .email_query import ALL, READ, UNREAD, EmailFilter, parse_filter
 
 READ_TOOLS = frozenset({
     "list_emails", "read_email", "search_workspace", "read_attachment", "list_drive_files", "read_drive_file", "list_calendar_events",
+    "semantic_search_drive", "read_email_thread",
 })
-EMAIL_READ_TOOLS = frozenset({"list_emails", "read_email", "read_attachment", "search_workspace"})
+EMAIL_READ_TOOLS = frozenset({"list_emails", "read_email", "read_attachment", "search_workspace", "read_email_thread"})
 
 NUMBERS = {
     "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10,

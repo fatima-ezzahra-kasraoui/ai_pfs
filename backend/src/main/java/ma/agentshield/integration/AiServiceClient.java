@@ -64,6 +64,22 @@ public class AiServiceClient {
      * Centre de notifications : surveillance Gmail + Agenda en LECTURE SEULE (aucune redaction, aucun envoi). Guard B et detecteur
      * de phishing existant sur chaque nouveau message ; le corps des messages n'est jamais renvoye.
      */
+    /** Assistant proactif : suggestions d'actions (jamais executees) calculees par le service IA a partir de Gmail et de l'agenda. */
+    public com.fasterxml.jackson.databind.JsonNode proactiveSuggestions(java.util.Map<String, Object> body, String correlationId) {
+        try {
+            var result = scanClient.post().uri("/internal/watch/suggestions").contentType(MediaType.APPLICATION_JSON)
+                    .header(CORRELATION_HEADER, correlationId).body(body).retrieve()
+                    .body(com.fasterxml.jackson.databind.JsonNode.class);
+            if (result == null) {
+                throw new AiServiceException(new IllegalStateException("reponse vide"));
+            }
+            return result;
+        } catch (RestClientException e) {
+            log.warn("Suggestions proactives en echec correlationId={} erreur={}", correlationId, e.getClass().getSimpleName());
+            throw new AiServiceException(e);
+        }
+    }
+
     public com.fasterxml.jackson.databind.JsonNode watchScan(java.util.Map<String, Object> body, String correlationId) {
         try {
             var result = scanClient.post().uri("/internal/watch/scan").contentType(MediaType.APPLICATION_JSON)

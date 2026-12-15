@@ -44,6 +44,9 @@ const CONSEQUENCE: Record<string, string> = {
   share_drive_file: "Le document sera partagé avec la personne indiquée, qui pourra y accéder.",
   delete_file: "Le fichier sera supprimé.",
   create_calendar_event: "Un événement sera créé dans l'agenda ; les participants indiqués peuvent recevoir une invitation.",
+  reply_all_email: "Une réponse sera envoyée dans le fil d'origine à l'expéditeur ET à tous les destinataires du message d'origine (copie calculée par AgentShield, pas par l'IA). Un envoi ne peut pas être annulé.",
+  mark_email_read: "L'état lu / non lu du message sera modifié dans Gmail.",
+  remove_email_label: "L'étiquette indiquée sera retirée du message (le message n'est pas supprimé).",
 };
 
 /**

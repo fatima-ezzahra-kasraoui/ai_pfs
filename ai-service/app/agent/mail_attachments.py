@@ -116,6 +116,19 @@ def _attachable(drive: Any, row: dict[str, Any]) -> bool:
     return mime in getattr(drive, "ATTACHABLE", set()) or mime in getattr(drive, "EXPORTS", {})
 
 
+def _semantic_candidates(drive: Any, query: str) -> list[dict[str, Any]]:
+    if not hasattr(drive, "read_file") or not hasattr(drive, "list_files"):
+        return []
+    from .drive_semantic import search
+
+    try:
+        result = search(drive, query, MAX_CANDIDATES)
+    except Exception:  # noqa: BLE001 - Drive indisponible : « introuvable » reste prudent (rien n'est joint)
+        return []
+    return [{"fileId": m["id"], "name": m.get("name"), "mimeType": m.get("mimeType"), "modifiedTime": m.get("modifiedTime")}
+            for m in result["matches"] if _attachable(drive, {"mimeType": m.get("mimeType")})]
+
+
 def select_file(drive: Any, message: str) -> Selection:
     """Choisit le fichier Drive demandé, ou renvoie les candidats à présenter. Ne choisit jamais au hasard."""
     terms, kind, latest = search_terms(message)
@@ -131,6 +144,11 @@ def select_file(drive: Any, message: str) -> Selection:
     except Exception as exc:  # noqa: BLE001 - Drive indisponible : jamais « introuvable » à tort
         return Selection("unavailable", reason="Google Drive inaccessible (" + type(exc).__name__ + ")")
     if not found:
+        # Aucun NOM ne correspond : recherche sémantique par CONTENU. Elle ne choisit jamais seule : les documents pertinents sont
+        # proposés à l'utilisateur (« Plusieurs fichiers correspondent »), même s'il n'y en a qu'un.
+        semantic = _semantic_candidates(drive, " ".join(terms))
+        if semantic:
+            return Selection("ambiguous", candidates=semantic, reason="aucun nom ne correspond ; documents dont le contenu correspond")
         return Selection("not_found", reason="aucun fichier joignable correspondant dans le dossier Drive autorisé")
     rows = list(found.values())
     if kind:

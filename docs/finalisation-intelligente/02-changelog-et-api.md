@@ -27,6 +27,11 @@ Base : `b2caa5f`. Branche : `feat/agentshield-final-intelligent-workspace`.
 - Ajout, retrait et remplacement depuis le brouillon : chaque modification crée une nouvelle version et annule la demande d'approbation en attente.
 - Prise en charge de PowerPoint (`.pptx`) : extraction des diapositives et des notes, import dans le Workspace.
 
+### Étape finale (branche `feat/agentshield-final-complete`)
+- **Recherche sémantique sécurisée dans Drive** (`semantic_search_drive`) : documents du dossier autorisé classés par leur contenu ; embeddings (Ollama ou sentence-transformers, réglages existants ou `DRIVE_SEMANTIC_*`) ou repli TF-IDF annoncé ; passages contrôlés par Guard B ; secrets jamais renvoyés.
+- **Gmail** : `read_email_thread`, `mark_email_read`, `remove_email_label`, `reply_all_email` (copie calculée par le serveur).
+- **Assistant proactif** : `GET /api/assistant/suggestions`, panneau de suggestions dans le Workspace (rien n'est exécuté).
+
 ### Interface
 - Tableaux GFM placés dans un bloc ```markdown (ou dans un bloc sans langage ne contenant qu'un tableau) rendus comme de vrais tableaux. Les vrais blocs de code restent du code. Aucun HTML brut.
 - Cartes d'approbation : créneau Agenda vérifié (heure, fuseau, invités non vérifiés) et pièces jointes lisibles (nom, format, taille, SHA court) dans le chat et l'Approval Center.
@@ -58,11 +63,14 @@ Détecteur de phishing V4-E2-HYBRID et ses seuils, Guard D V2/GLiNER, Qwen 2.5 7
 
 Audit : `DRAFT_ATTACHMENT_ADDED`, `DRAFT_ATTACHMENT_REPLACED`, `DRAFT_ATTACHMENT_REMOVED`, `DRAFT_ATTACHMENT_REFUSED`.
 
+| GET | `/api/assistant/suggestions` | ANALYST, APPROVER, ADMIN (contenu réservé à `MAIL_WATCH_MAIL_ROLES`) | Suggestions d'actions de l'assistant proactif (titres masqués ; `prompt` absent pour un e-mail signalé) |
+
 ### API interne (service IA, en-tête `X-AI-Service-Key`) : documentée dans `docs/contract/openapi-internal.yaml`
 
 | Méthode | Chemin | Description |
 |---|---|---|
 | POST | `/internal/watch/scan` | `{exclude?, lookbackHours? (1-168), maxMessages? (1-20), upcomingMinutes? (5-1440), correlationId?}` → métadonnées des messages, classification fonctionnelle, verdict de sécurité, réunions à venir, conflits, état Google. `available=false` si `AGENT_REAL_TOOLS≠true`. |
+| POST | `/internal/watch/suggestions` | `{lookbackHours?, upcomingMinutes?}` → suggestions de l'assistant proactif (vide si les outils réels sont désactivés) |
 | POST | `/internal/attachments/resolve` | `{fileId}` **ou** `{query}` → `resolved` (référence exacte : `file_id`, `name`, `mime_type`, `size_bytes`, `sha256`, `md5` ou `export_from`+`version`) / `ambiguous` (candidats) / `not_found` / `rejected` / `unavailable` |
 
 ### Paramètres d'outils

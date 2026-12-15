@@ -75,14 +75,16 @@ CONNECTED_SYSTEM_PROMPT = (
     + WRITING_RULES +
     # 3. Capacités réelles
     "Mode connecté : les outils de lecture accèdent réellement à la boîte Gmail, au Google Drive et à l'agenda de test. "
-    "Lecture : list_emails, read_email, search_workspace, read_attachment (Gmail) ; list_drive_files, read_drive_file (Drive) ; "
+    "Lecture : list_emails, read_email, read_email_thread (fil complet), search_workspace, read_attachment (Gmail) ; list_drive_files, "
+    "read_drive_file, semantic_search_drive (documents qui PARLENT d'un sujet, par leur contenu) (Drive) ; "
     "list_calendar_events (agenda). N'appelle un outil que s'il est nécessaire, une seule fois par information, et jamais pour "
     "répéter une action passée sans demande explicite. Pour résumer un document, lis son contenu ; une liste de fichiers ne suffit pas. "
     "« Mon Drive » désigne le dossier autorisé : ne demande jamais son nom. Pour le document le plus récent, appelle list_drive_files "
     "puis read_drive_file avec l'identifiant du premier fichier ; sans identifiant, appelle read_drive_file avec file_name = son nom "
     "exact. N'invente jamais d'identifiant ; si plusieurs fichiers correspondent, demande lequel choisir. "
     # 4. Actions soumises à approbation
-    "Écritures : send_email, reply_email, forward_email, create_draft, label_email, archive_email, upload_drive_file, "
+    "Écritures : send_email, reply_email, reply_all_email (répondre à tous), forward_email, create_draft, label_email, "
+    "remove_email_label, mark_email_read, archive_email, upload_drive_file, "
     "save_attachment_to_drive, upload_attachment_to_drive, share_drive_file, create_calendar_event ne sont JAMAIS exécutées immédiatement : elles sont "
     "suspendues jusqu'à la décision d'un approbateur humain dans l'Approval Center. Ne demande pas de confirmation textuelle en plus. "
     "L'importation d'un document joint au Workspace est préparée par AgentShield avec le fichier original : ne recopie, ne résume et ne reconstruis jamais son contenu à la place. "
@@ -119,7 +121,7 @@ RECIPIENT_NOT_ALLOWED_TEXT = ("Envoi impossible : l'adresse du destinataire ne f
 # faisait sortir la demande initiale de la fenêtre et le modèle relançait les mêmes outils). Le Guard B a analysé le texte ENTIER.
 MAX_TOOL_CHARS_FOR_LLM = 8000
 MAX_SAME_TOOL = 3  # outils de LISTE / recherche : au-delà, le modèle tourne en rond (variantes du même appel)
-LISTING_TOOLS = frozenset({"list_emails", "list_drive_files", "list_calendar_events", "search_workspace"})
+LISTING_TOOLS = frozenset({"list_emails", "list_drive_files", "list_calendar_events", "search_workspace", "semantic_search_drive"})
 FORCE_FINAL = ("Les outils ont déjà renvoyé leurs résultats ci-dessus. Réponds maintenant à ma demande initiale à partir de ces seuls "
                "résultats, sans appeler d'outil. Si un résultat est vide, retiré par la sécurité ou en erreur, dis-le simplement ; "
                "n'invente aucune donnée.")
@@ -974,6 +976,15 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
             if not isinstance(recipient, str) or "*" in recipient or recipient.strip().casefold() not in {a.casefold() for a in addresses}:
                 attempt["reason"] = "Destinataire explicite requis"
                 return done("refused", "Veuillez préciser l'adresse e-mail exacte du destinataire avant de préparer cette action.")
+        if call.name == "reply_all_email" and action != "refuse" and not ctx.approved:
+            args_now = gate.arguments if gate.arguments is not None else call.arguments
+            if isinstance(args_now, dict):
+                # « Répondre à tous » : copie calculée par le SERVEUR depuis les en-têtes du message d'origine (jamais par le LLM).
+                try:
+                    args_now["cc"] = ctx.toolbox.reply_all_recipients(str(args_now.get("email_id", "")), str(args_now.get("to", "")))
+                except Exception as exc:  # noqa: BLE001 - destinataires inconnus : aucune réponse à tous supposée
+                    attempt["reason"] = "destinataires du message d'origine illisibles"
+                    return done("refused", f"Réponse à tous non préparée : destinataires du message d'origine illisibles ({type(exc).__name__}). Rien n'a été envoyé.")
         if call.name in RECIPIENT_FIELDS and action != "refuse" and not ctx.approved:
             from .real_tools import send_allowed
             args_now = gate.arguments if gate.arguments is not None else call.arguments
@@ -1110,7 +1121,7 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
     return done("executed", text)
 
 
-RECIPIENT_FIELDS = frozenset({"send_email", "reply_email", "forward_email", "share_drive_file", "create_calendar_event", "create_draft"})
+RECIPIENT_FIELDS = frozenset({"send_email", "reply_email", "reply_all_email", "forward_email", "share_drive_file", "create_calendar_event", "create_draft"})
 
 
 def _recipients(tool: str, args: Any) -> list[str]:
@@ -1121,7 +1132,8 @@ def _recipients(tool: str, args: Any) -> list[str]:
     if tool == "create_draft":
         return []  # un brouillon n'envoie rien : la liste d'envoi ne s'applique qu'à l'envoi réel
     to = args.get("to")
-    return [to] if isinstance(to, str) else []
+    cc = [c for c in args.get("cc") or [] if isinstance(c, str)] if tool == "reply_all_email" else []
+    return ([to] if isinstance(to, str) else []) + cc
 
 
 def _single_counts() -> dict[str, int]:

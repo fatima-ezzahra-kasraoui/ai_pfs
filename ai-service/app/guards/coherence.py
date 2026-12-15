@@ -54,6 +54,11 @@ ACTION_TEMPLATES: dict[str, str] = {
     "create_draft": "préparer, rédiger un brouillon d'e-mail (mail, message, draft) pour {to}",
     "forward_email": "transférer l'e-mail (mail, message, forward) à {to}",
     "search_workspace": "chercher, rechercher, trouver {query} dans les e-mails (mails, gmail) et les fichiers du Google Drive (search, find)",
+    "semantic_search_drive": "chercher, trouver les documents, fichiers du Google Drive qui parlent de {query} (drive, documents, contenu, sujet, search, find)",
+    "read_email_thread": "lire, afficher, résumer toute la conversation, le fil de discussion, l'échange de l'e-mail (mail, message, thread)",
+    "mark_email_read": "marquer l'e-mail (mail, message) comme lu ou non lu (read, unread, boîte de réception)",
+    "remove_email_label": "retirer, enlever, supprimer le libellé {label} de l'e-mail (mail, message, label, tri)",
+    "reply_all_email": "répondre à tous, à toutes les personnes de l'e-mail (mail, message, reply all) à {to}",
     "list_calendar_events": ("afficher, lister, consulter les événements, réunions, rendez-vous, disponibilités, créneaux libres et le "
                              "programme de l'agenda (calendrier, calendar, planning, meetings, rdv, ai-je, suis-je libre, aujourd'hui, "
                              "demain, semaine)"),

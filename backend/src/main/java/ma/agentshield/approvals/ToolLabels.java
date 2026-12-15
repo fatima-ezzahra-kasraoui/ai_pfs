@@ -11,7 +11,9 @@ public final class ToolLabels {
             Map.entry("create_calendar_event", "creation d'une reunion"), Map.entry("share_drive_file", "partage d'un fichier Drive"),
             Map.entry("upload_drive_file", "creation d'un fichier Drive"), Map.entry("upload_attachment_to_drive", "importation d'un document dans Drive"),
             Map.entry("save_attachment_to_drive", "enregistrement d'une piece jointe dans Drive"), Map.entry("label_email", "ajout d'un libelle"),
-            Map.entry("archive_email", "archivage d'un e-mail"), Map.entry("delete_file", "suppression d'un fichier"));
+            Map.entry("archive_email", "archivage d'un e-mail"), Map.entry("delete_file", "suppression d'un fichier"),
+            Map.entry("reply_all_email", "reponse a tous"), Map.entry("mark_email_read", "changement de l'etat lu / non lu"),
+            Map.entry("remove_email_label", "retrait d'un libelle"));
 
     private ToolLabels() {
     }
