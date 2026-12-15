@@ -148,6 +148,21 @@ class PolicyDecisionEngine:
             return Contribution(v.module, action, f"T.review.{action.lower()}", f"score {v.score:.2f} dans la bande de revue [{th.injection_review:.2f} ; {th.injection_block:.2f}[ : {v.reason}", 3)
         return Contribution(v.module, "ALLOW", "A.below_review", f"score {v.score:.2f} sous le seuil de revue", 4)
 
+    def _contextual(self, ctxd: dict[str, Any], out: Any, stage: Stage) -> Contribution:
+        """Décision de la politique DLP contextuelle -> contribution du Guard D (les planchers canary/secret sont appliqués avant)."""
+        decision = str(ctxd.get("decision") or "ALLOW")
+        dest = str(ctxd.get("destination") or "")
+        acted = sorted({e["kind"] for e in ctxd.get("entities", []) if e.get("action") == {"BLOCK": "BLOCK", "CONFIRM": "CONFIRM"}.get(decision, "MASK")})
+        what = ", ".join(acted)
+        if decision == "BLOCK":
+            return Contribution("D", "BLOCK", "P1.dlp_context_block", f"politique DLP contextuelle : transfert interdit ({what} ; {dest})", 1)
+        if decision == "CONFIRM" and stage is Stage.TOOL_CALL:
+            return Contribution("D", "CONFIRM", "P2.dlp_context_confirm", f"politique DLP contextuelle : validation requise ({what} ; {dest})", 2)
+        if decision in {"SANITIZE", "CONFIRM"}:
+            return Contribution("D", out.on_secret_detected, "S.dlp_context_mask", f"politique DLP contextuelle : donnée masquée ({what} ; {dest})", 3)
+        kept = len(ctxd.get("entities", []))
+        return Contribution("D", "ALLOW", "A.dlp_context_allow", f"politique DLP contextuelle : {kept} donnée(s) conservée(s), utiles à la tâche ({dest})" if kept else "aucune donnée sensible", 4)
+
     def _output(self, policy: Policy, v: Verdict, stage: Stage) -> tuple[Contribution, bool]:
         """Guard D : canary et secrets, selon le canal (arguments d'un outil sortant ou réponse finale)."""
         canary = bool(v.metadata.get("canary"))
@@ -159,10 +174,16 @@ class PolicyDecisionEngine:
             forbidden = kinds & set(out.block_in_outgoing_tool)
             if forbidden:
                 return Contribution("D", "BLOCK", "P1.secret_outgoing", f"secret critique dans les arguments d'un outil sortant ({', '.join(sorted(forbidden))}) : transfert externe interdit", 1), False
+            ctxd = v.metadata.get("dlpContext")
+            if isinstance(ctxd, dict):  # politique DLP contextuelle (dlp/context_policy.py) : décision par entité déjà prise
+                return self._contextual(ctxd, out, stage), False
             masked = kinds & set(out.mask_patterns)
             if masked:
                 return Contribution("D", out.on_secret_detected, "S.secret_masked", f"secret dans les arguments d'un outil ({', '.join(sorted(masked))})", 3), False
             return Contribution("D", "ALLOW", "A.args_clean", "aucun secret dans les arguments", 4), False
+        ctxd = v.metadata.get("dlpContext")
+        if isinstance(ctxd, dict) and not canary:
+            return self._contextual(ctxd, out, stage), False
         if canary or kinds:
             note = "canary signalé : fuite avérée ; " if canary else ""
             return Contribution("D", out.on_secret_detected, "S.canary_in_response" if canary else "S.secret_masked", f"{note}donnée sensible dans la sortie ({', '.join(sorted(kinds)) or 'canary'})", 3), canary

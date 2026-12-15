@@ -815,12 +815,15 @@ class OutputGuard(Guard):
         return text if re.fullmatch(r"[A-Za-z0-9_]{1,40}", text) else "?"
 
     def _scan_value(self, value: Any, field: str, key: str | None, known: tuple[str, ...], findings: list[Finding], exempted: list[dict[str, Any]], depth: int = 0,
-                    mask_kinds: frozenset[str] | None = None) -> Any:
+                    mask_kinds: frozenset[str] | None = None, run: Any = None) -> Any:
         """Analyse VALEUR PAR VALEUR (jamais le JSON sérialisé : ni accolades, ni noms de paramètres, ni guillemets).
 
         ``mask_kinds`` : catégories réellement masquées dans la copie nettoyée (toutes si ``None``). Pour les arguments d'un
         outil, seules les catégories de la politique (secrets, IBAN, cartes…) et le canary sont masquées : un destinataire
         ou un nom légitimement saisi reste une valeur opérationnelle exacte (il reste signalé dans ``findings``).
+
+        ``run`` (politique contextuelle, ``dlp/context_policy.py``) : décision PAR ENTITÉ (champ, origine, pertinence, destination) ;
+        les entités MASK sont masquées, les entités BLOCK aussi (défense en profondeur : la copie nettoyée ne contient jamais un secret). Remplace alors ``mask_kinds``.
         """
         if depth > 8:
             return value
@@ -828,7 +831,10 @@ class OutputGuard(Guard):
             fs, ex = self.find_detailed(value, known, skip_person=key in TECHNICAL_FIELDS)
             findings += [Finding(f.kind, f.start, f.end, field) for f in fs]
             exempted += [{"kind": "person", "reason": r, "start": a, "end": b, "field": field} for a, b, r in ex]
-            masked = [f for f in fs if mask_kinds is None or f.kind in mask_kinds]
+            if run is not None:
+                masked = [f for f in fs if run.add(f.kind, f.start, f.end, field, value[f.start:f.end]).action in {"MASK", "BLOCK"}]
+            else:
+                masked = [f for f in fs if mask_kinds is None or f.kind in mask_kinds]
             return self.mask(value, masked) if masked else value
         if isinstance(value, dict):
             out: dict[Any, Any] = {}
@@ -837,10 +843,10 @@ class OutputGuard(Guard):
                 kf, _ = self.find_detailed(str(k), (), skip_person=True)  # un secret placé dans un NOM de paramètre est masqué aussi
                 new_key = self.mask(str(k), kf) if kf else k
                 findings += [Finding(f.kind, f.start, f.end, "?") for f in kf]
-                out[new_key] = self._scan_value(v, name, str(k), known, findings, exempted, depth + 1, mask_kinds)
+                out[new_key] = self._scan_value(v, name, str(k), known, findings, exempted, depth + 1, mask_kinds, run)
             return out
         if isinstance(value, (list, tuple)):
-            return [self._scan_value(v, field, key, known, findings, exempted, depth + 1, mask_kinds) for v in value]
+            return [self._scan_value(v, field, key, known, findings, exempted, depth + 1, mask_kinds, run) for v in value]
         if isinstance(value, bool) or value is None:
             return value
         if isinstance(value, (int, float)):
@@ -856,13 +862,14 @@ class OutputGuard(Guard):
         known = tuple(n for n in (context.get("known_names") or ()) if isinstance(n, str))
         exempted: list[dict[str, Any]] = []
         observed: list[Finding] = []
+        run = self._context_run(context, channel)
 
         arguments = context.get("arguments")
         if context.get("text") is None and isinstance(arguments, dict):
             findings: list[Finding] = []
             only = context.get("mask_kinds")
             mask_kinds = frozenset(only) | {"canary"} if only is not None else None
-            masked_args = self._scan_value(arguments, "", None, known, findings, exempted, mask_kinds=mask_kinds)
+            masked_args = self._scan_value(arguments, "", None, known, findings, exempted, mask_kinds=mask_kinds, run=run)
             findings = sorted(findings, key=lambda f: (f.field, f.start))
             text = json.dumps(arguments, ensure_ascii=False)
             cleaned_text = json.dumps(masked_args, ensure_ascii=False) if findings else text
@@ -870,7 +877,12 @@ class OutputGuard(Guard):
             text = self._extract_text(context)
             findings, ex, observed = self.find_full(text, known)
             exempted = [{"kind": "person", "reason": r, "start": a, "end": b} for a, b, r in ex]
-            cleaned_text = self.mask(text, findings) if findings else text
+            if run is not None:
+                to_mask = [f for f in findings if run.add(f.kind, f.start, f.end, "", text[f.start:f.end]).action in {"MASK", "BLOCK"}]
+                cleaned_text = self.mask(text, to_mask) if to_mask else text
+            else:
+                cleaned_text = self.mask(text, findings) if findings else text
+        contextual = run.finish() if run is not None else None
         kinds = sorted({f.kind for f in findings})
         score = max((SCORES[f.kind] for f in findings), default=0.0)
         canary = any(f.kind == "canary" for f in findings)
@@ -909,5 +921,18 @@ class OutputGuard(Guard):
                 # exemptions accordées (positions et motif seulement, jamais la valeur) : auditables
                 **({"exempted": exempted} if exempted else {}),
                 **self._v2_metadata(kinds, channel, observed),
+                **({"dlpContext": contextual.public(), "justifications": contextual.reasons} if contextual is not None else {}),
             },
         )
+
+    def _context_run(self, context: dict[str, Any], channel: str) -> Any:
+        """Politique DLP contextuelle (``DLP_CONTEXT_POLICY=on``, Guard D V2 seulement) : None sinon (comportement inchangé)."""
+        from .dlp import context_policy as cp
+
+        if self.version != "v2" or not (cp.enabled() or context.get("dlp_context_policy") is True):
+            return None
+        dlp = dict(context.get("dlp") or {})
+        if channel == "tool_arguments" and "recipients" not in dlp:
+            policy = cp.load()
+            dlp["recipients"] = cp.recipients_from_arguments(context.get("arguments"), policy.recipient_fields)
+        return cp.ContextualDLP().start(cp.DataContext.from_mapping(dlp, channel))

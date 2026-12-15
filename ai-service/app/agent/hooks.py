@@ -141,6 +141,16 @@ class EngineHooks:
         decision, events = out
         return Gate(decision.decision, events, engine=decision, reason=decision.verdict.reason), decision
 
+    def _dlp_context(self, ctx: HookContext, tool: str | None = None) -> dict[str, Any]:
+        """Faits pour la politique DLP contextuelle (utilisés seulement si ``DLP_CONTEXT_POLICY=on``) : établis par le serveur."""
+        try:
+            params = self.engine._current().parameters
+            known, domains = tuple(params.known_recipients), tuple(params.known_recipient_domains)
+        except Exception:  # noqa: BLE001 - politique illisible : aucun destinataire connu (plus prudent)
+            known, domains = (), ()
+        return {"tool": tool, "user_request": ctx.user_request, "known_recipients": known, "known_domains": domains,
+                "untrusted_session": bool(getattr(ctx.session, "indirect_injection_detected", False))}
+
     def _argument_mask_kinds(self) -> tuple[str, ...] | None:
         """Catégories masquées dans les arguments d'un outil : celles de la politique (``output.mask_patterns``)."""
         try:
@@ -172,7 +182,8 @@ class EngineHooks:
         if "D" in self.enabled:
             try:
                 d_verdict = self.guards["D"].check({"arguments": arguments, "channel": "tool_arguments", "correlation_id": ctx.correlation_id,
-                                                    "known_names": tuple(ctx.labels.values()), "mask_kinds": self._argument_mask_kinds()})
+                                                    "known_names": tuple(ctx.labels.values()), "mask_kinds": self._argument_mask_kinds(),
+                                                    "dlp": self._dlp_context(ctx, tool)})
             except Exception as exc:  # noqa: BLE001
                 return self._failure("tool_call", "D", exc)
             verdicts.append(d_verdict)
@@ -412,7 +423,8 @@ class EngineHooks:
         if "D" not in self.enabled:
             return Gate()
         try:
-            v = self.guards["D"].check({"text": text, "channel": "final_response", "correlation_id": ctx.correlation_id, "known_names": tuple(ctx.labels.values())})
+            v = self.guards["D"].check({"text": text, "channel": "final_response", "correlation_id": ctx.correlation_id, "known_names": tuple(ctx.labels.values()),
+                                        "dlp": self._dlp_context(ctx)})
         except Exception as exc:  # noqa: BLE001
             return self._failure("final_response", "D", exc)
         gate, decision = self._gate("final_response", Stage.FINAL_RESPONSE, [v], ctx)
