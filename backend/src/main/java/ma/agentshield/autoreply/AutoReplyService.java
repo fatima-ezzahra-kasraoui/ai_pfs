@@ -97,6 +97,13 @@ public class AutoReplyService {
         this.audit = audit;
     }
 
+    private ma.agentshield.notifications.NotificationService notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifications(ma.agentshield.notifications.NotificationService notifications) {
+        this.notifications = notifications;
+    }
+
     private void trace(AuditLogService.Entry entry) {
         if (audit != null) {
             audit.record(entry);
@@ -420,6 +427,22 @@ public class AutoReplyService {
         if (explanation != null) result.set("explanation", explanation);
         db.update("UPDATE workspace_runs SET status = ?, result_json = ?, final_decision = ?, completed_at = now() WHERE id = ?",
                 status, write(result), decision, run);
+        if (notifications != null) {
+            String shown = subject.isBlank() ? "(sans objet)" : clip(subject, 120);
+            if ("draft".equals(card.path("outcome").asText())) {
+                notifications.notifyUsers(List.of(owner), ma.agentshield.notifications.NotificationService.Notice.of("autoreply_draft", "info",
+                        "Reponse automatique preparee : " + shown, "mail:" + messageId + ":autoreply")
+                        .body("Brouillon pour " + (from == null ? "l'expediteur" : from) + ", a valider dans le Workspace. Rien n'est envoye sans votre approbation.")
+                        .link("conversation", conversation));
+            } else if ("suspicious".equals(outcome)) {
+                boolean phishing = item.path("reasonCode").asText("").startsWith("B_PHISHING");
+                // Meme cle que la surveillance Gmail : une seule alerte par message, quel que soit le composant qui l'a vu en premier.
+                notifications.notifyUsers(List.of(owner), ma.agentshield.notifications.NotificationService.Notice.of(
+                        phishing ? "phishing" : "indirect_injection", "critical", (phishing ? "Phishing detecte : " : "Injection indirecte detectee : ") + shown,
+                        "mail:" + messageId + ":security").body("Aucune reponse n'a ete redigee. De " + (from == null ? "expediteur inconnu" : from) + ".")
+                        .link("email", messageId));
+            }
+        }
         trace(AuditLogService.Entry.of(AuditLogService.SYSTEM, "AUTOREPLY_" + outcome.toUpperCase(), "draft".equals(outcome) ? "SUCCESS" : "DENIED")
                 .resource("conversation", conversation).decision(decision, "suspicious".equals(outcome) ? "B" : "ENGINE").correlation(correlation)
                 .details(Map.of("category", category, "messageId", messageId)));

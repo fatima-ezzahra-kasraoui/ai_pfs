@@ -782,6 +782,86 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "502": { description: Service IA indisponible. }
 
+  /api/notifications:
+    get:
+      tags: [system]
+      operationId: notificationsList
+      summary: Notifications de l'utilisateur connecte (historique pagine, filtre par famille)
+      description: |
+        Isolation : seules les notifications de l'utilisateur connecte sont lues. Familles (`group`) : `mail`, `security`,
+        `approvals`, `calendar`, `system`. Pagination par curseur `before` (date ISO-8601 du dernier element affiche).
+        Aucune notification fictive : chaque element vient d'un fait reel (message Gmail, evenement d'agenda, approbation, execution).
+      x-roles: [ANALYST, APPROVER, ADMIN]
+      parameters:
+        - { name: group, in: query, required: false, schema: { type: string, enum: [mail, security, approvals, calendar, system] } }
+        - { name: unreadOnly, in: query, required: false, schema: { type: boolean } }
+        - { name: before, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: "Notifications, compteurs non lus et etat de la surveillance.", content: { application/json: { schema: { type: object } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/notifications/unread-count:
+    get:
+      tags: [system]
+      operationId: notificationsUnreadCount
+      summary: Compteur reel des notifications non lues (actualisation automatique de la cloche)
+      x-roles: [ANALYST, APPROVER, ADMIN]
+      responses:
+        "200": { description: "Nombre de notifications non lues, total et par famille.", content: { application/json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/notifications/{id}/read:
+    post:
+      tags: [system]
+      operationId: notificationsMarkRead
+      summary: Marquer une notification comme lue (uniquement une notification de l'utilisateur connecte)
+      x-roles: [ANALYST, APPROVER, ADMIN]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Compteur mis a jour.", content: { application/json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/notifications/{id}/unread:
+    post:
+      tags: [system]
+      operationId: notificationsMarkUnread
+      summary: Marquer une notification comme non lue
+      x-roles: [ANALYST, APPROVER, ADMIN]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Compteur mis a jour.", content: { application/json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/notifications/read-all:
+    post:
+      tags: [system]
+      operationId: notificationsMarkAllRead
+      summary: Marquer toutes les notifications (ou une famille) comme lues
+      x-roles: [ANALYST, APPROVER, ADMIN]
+      parameters:
+        - { name: group, in: query, required: false, schema: { type: string, enum: [mail, security, approvals, calendar, system] } }
+      responses:
+        "200": { description: "Nombre de notifications modifiees et compteur.", content: { application/json: { schema: { type: object } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/notifications/watch/scan:
+    post:
+      tags: [system]
+      operationId: notificationsWatchScan
+      summary: Verifier immediatement la boite Gmail et l'agenda (lecture seule, aucun envoi)
+      x-roles: [ADMIN]
+      responses:
+        "200": { description: "Resultat du passage de surveillance.", content: { application/json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/system/auto-replies:
     get:
       tags: [system]

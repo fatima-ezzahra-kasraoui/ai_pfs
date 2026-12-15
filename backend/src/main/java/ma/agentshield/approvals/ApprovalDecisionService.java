@@ -43,6 +43,43 @@ public class ApprovalDecisionService {
     private final ObjectMapper mapper;
     private final Clock clock;
     private AuditLogService audit;
+    private ma.agentshield.notifications.NotificationService notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifications(ma.agentshield.notifications.NotificationService notifications) {
+        this.notifications = notifications;
+    }
+
+    /**
+     * Notifie le demandeur (et, pour une action Workspace sans demandeur, les administrateurs) du resultat REEL : approuvee, executee
+     * (confirmation de l'outil), refusee ou en echec. Jamais « executee » sans confirmation du connecteur.
+     */
+    private void notifyOutcome(Approval a, String state, String detail) {
+        if (notifications == null || (a.getRequestedBy() == null && a.getConversationId() == null)) {
+            return;
+        }
+        String label = ToolLabels.label(a.getToolName());
+        var n = switch (state) {
+            case "approved" -> ma.agentshield.notifications.NotificationService.Notice.of("approval_approved", "info", "Action approuvee : " + label,
+                    "approval:" + a.getId() + ":approved");
+            case "executed" -> ma.agentshield.notifications.NotificationService.Notice.of(
+                    UPLOAD_TOOL.equals(a.getToolName()) || "save_attachment_to_drive".equals(a.getToolName()) ? "document_success" : "action_executed",
+                    "success", "Action executee : " + label, "approval:" + a.getId() + ":executed");
+            case "rejected" -> ma.agentshield.notifications.NotificationService.Notice.of("approval_rejected", "info", "Action refusee : " + label,
+                    "approval:" + a.getId() + ":rejected");
+            default -> ma.agentshield.notifications.NotificationService.Notice.of("action_failed", "critical", "Action non executee : " + label,
+                    "approval:" + a.getId() + ":failed");
+        };
+        if (detail != null && !detail.isBlank()) {
+            n = n.body(detail);
+        }
+        n = n.link("approval", a.getId());
+        if (a.getRequestedBy() != null) {
+            notifications.notifyUsers(java.util.List.of(a.getRequestedBy()), n);
+        } else {
+            notifications.notifyRoles(java.util.List.of("ADMIN"), n);
+        }
+    }
 
     /** Journal d'audit des decisions (facultatif pour les tests unitaires qui construisent le service a la main). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -188,6 +225,7 @@ public class ApprovalDecisionService {
                 if (attachment == null) {
                     // Jamais d'appel au service sans le fichier original : echec visible, rien n'est importe.
                     approvals.recordExecution(id, ExecutionStatus.FAILED, ATTACHMENT_MISSING, clock.instant(), ExecutionStatus.EXECUTING);
+                    notifyOutcome(approval, "failed", ATTACHMENT_MISSING);
                     trace(username, "APPROVAL_APPROVED", "SUCCESS", id, "tool", approval.getToolName());
                     trace(AuditLogService.SYSTEM, "ACTION_FAILED", "FAILURE", id, "reason", "Piece jointe indisponible");
                     simulations.complete(approval.getSimulationId(), now);
@@ -199,7 +237,10 @@ public class ApprovalDecisionService {
                         ? ai.resumeApproval(id.toString(), approval.getToolName(), arguments, correlationId)
                         : ai.resumeApproval(id.toString(), approval.getToolName(), arguments, correlationId, attachment);
                 ExecutionStatus outcome = executionOf(result);
-                approvals.recordExecution(id, outcome, executionDetail(outcome, result), clock.instant(), ExecutionStatus.EXECUTING);
+                String detail = executionDetail(outcome, result);
+                approvals.recordExecution(id, outcome, detail, clock.instant(), ExecutionStatus.EXECUTING);
+                notifyOutcome(approval, "approved", null);
+                notifyOutcome(approval, outcome == ExecutionStatus.EXECUTED ? "executed" : "failed", detail);
                 trace(username, "APPROVAL_APPROVED", "SUCCESS", id, "tool", approval.getToolName());
                 // Resultat REEL de l'outil, distinct de la decision humaine : jamais de succes avant la confirmation de l'outil.
                 trace(AuditLogService.SYSTEM, "ACTION_" + outcome.name(), outcome == ExecutionStatus.EXECUTED ? "SUCCESS" : "FAILURE", id,
@@ -217,12 +258,14 @@ public class ApprovalDecisionService {
                 approvals.recordExecution(id, ExecutionStatus.FAILED,
                         "Action introuvable ou parametres differents cote service IA : rien n'a ete execute. Recreez la demande.",
                         clock.instant(), ExecutionStatus.EXECUTING);
+                notifyOutcome(approval, "failed", "Action introuvable ou parametres differents cote service IA : rien n'a ete execute.");
                 trace(username, "APPROVAL_APPROVED", "SUCCESS", id, "tool", approval.getToolName());
                 trace(AuditLogService.SYSTEM, "ACTION_FAILED", "FAILURE", id, "reason", "Reprise refusee par le service IA");
                 throw conflict("Le service IA refuse la reprise : action expiree, deja reprise ou parametres differents. Rien n'a ete execute.");
             }
         } else {
             log.info("Approbation refusee id={} par={}", id, username);
+            notifyOutcome(approval, "rejected", safeComment);
             trace(username, "APPROVAL_REJECTED", "SUCCESS", id, "tool", approval.getToolName());
         }
         simulations.complete(approval.getSimulationId(), now);

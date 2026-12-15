@@ -28,6 +28,12 @@ public class ApprovalService {
     private final SecretMasker masker;
     private final ObjectMapper canonical;
     private final Clock clock;
+    private ma.agentshield.notifications.NotificationService notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifications(ma.agentshield.notifications.NotificationService notifications) {
+        this.notifications = notifications;
+    }
 
     public ApprovalService(ApprovalRepository approvals, ApprovalProperties properties, SecretMasker masker,
             ObjectMapper mapper, Clock clock) {
@@ -67,7 +73,15 @@ public class ApprovalService {
         approval.setConversationId(conversationId);
         approval.setRunId(runId);
         try {
-            return approvals.saveAndFlush(approval);
+            Approval saved = approvals.saveAndFlush(approval);
+            if (notifications != null && (requestedBy != null || conversationId != null)) {
+                // Action du Workspace ou reponse automatique : approbateurs (RBAC) et demandeur notifies, apres validation.
+                notifications.notifyRolesAfterCommit(java.util.List.of("APPROVER", "ADMIN"),
+                        ma.agentshield.notifications.NotificationService.Notice.of("approval_required", "warning",
+                                "Action a approuver : " + ToolLabels.label(toolName), "approval:" + saved.getId() + ":required")
+                                .body("Risque " + riskLevel + ". " + (reason == null ? "" : reason)).link("approval", saved.getId()), requestedBy);
+            }
+            return saved;
         } catch (DataIntegrityViolationException e) {
             throw new DuplicateApprovalException("Une approbation existe deja pour cet evenement.");
         }
