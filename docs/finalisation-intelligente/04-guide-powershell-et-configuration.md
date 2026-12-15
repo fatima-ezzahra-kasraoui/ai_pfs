@@ -19,7 +19,7 @@ git pull
 git log -1 --format=%H          # attendu : b2caa5f… ou un descendant
 git switch -c finalisation-intelligente
 git apply --check .\AgentShield_finalisation_intelligente.patch   # aucune sortie = applicable
-git am .\AgentShield_finalisation_intelligente.patch              # conserve les 7 commits et leurs messages
+git am .\AgentShield_finalisation_intelligente.patch              # conserve les commits et leurs messages
 # ou, sans historique : git apply .\AgentShield_finalisation_intelligente.patch
 ```
 
