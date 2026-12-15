@@ -371,3 +371,19 @@ body { background: var(--ds-bg); color: var(--ds-ink); font-feature-settings: "c
   .ds-skel::after, .ds-dot.pulse, .ds-btn .spin { animation: none !important; }
 }
 @media (forced-colors: active) { .ds-badge, .ds-btn, .ds-card { border: 1px solid CanvasText; } }
+
+/* Paramètres : réponses automatiques */
+.ar-settings { display: grid; gap: 16px; }
+.ar-settings fieldset { border: 1px solid var(--ds-line); border-radius: 10px; padding: 10px 14px 12px; margin: 0; }
+.ar-settings legend { font-weight: 560; font-size: 13px; padding: 0 6px; }
+.ar-switch { display: flex; gap: 10px; align-items: center; font-weight: 560; font-size: 14px; }
+.ar-switch input { accent-color: var(--ds-brand); width: 18px; height: 18px; }
+.ar-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px 16px; }
+.ar-cats label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.ar-cats input { accent-color: var(--ds-brand); }
+.ar-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.ar-row label, .ar-block { display: grid; gap: 6px; font-size: 13px; font-weight: 560; }
+.ar-settings select, .ar-settings textarea { font: inherit; font-weight: 400; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--ds-line); background: var(--ds-surface, transparent); color: inherit; }
+.ar-settings textarea { resize: vertical; min-height: 72px; }
+.ar-hint { font-size: 12px; font-weight: 400; margin: 6px 0 0; }
+.ar-actions { display: flex; gap: 8px; flex-wrap: wrap; }

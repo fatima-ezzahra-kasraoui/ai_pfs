@@ -62,6 +62,10 @@ agentshield:
     base-url: ${AI_SERVICE_URL:http://localhost:8000}
     service-key: ${AI_SERVICE_KEY:change-me-dev-only}
     timeout-ms: ${AI_SERVICE_TIMEOUT_MS:10000}
+  # Reponses automatiques aux e-mails : battement du planificateur (l'intervalle reel est celui des Parametres).
+  auto-replies:
+    scheduler-enabled: ${AUTOREPLY_SCHEDULER_ENABLED:true}
+    tick: ${AUTOREPLY_TICK:PT1M}
 
 # La base vient des variables SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD (docker compose, voir .env.example).
 # Hors Docker, lancer TestAgentShieldApplication (src/test) : il demarre un PostgreSQL jetable.

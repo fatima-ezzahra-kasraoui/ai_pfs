@@ -6,6 +6,7 @@ Aucune suppression ni modification de fichier existant n'est possible. Le conten
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -237,6 +238,41 @@ class DriveClient:
             raise GoogleAPIError("format de fichier Drive non pris en charge (Docs, Sheets, Slides, PDF, Word .docx, Excel .xlsx ou texte)")
         return {"id": meta.get("id"), "name": meta.get("name"), "mimeType": mime, "kind": kind_of(mime), "modifiedTime": meta.get("modifiedTime"),
                 "content": text[:MAX_TEXT], "truncated": len(text) > MAX_TEXT, "empty": not text.strip()}
+
+    # -- pièces jointes des réponses automatiques -------------------------------------------------------------------------
+    ATTACHABLE = {"application/pdf", DOCX, XLSX, "text/plain", "text/markdown", "text/csv"}
+    MAX_ATTACHMENT = 5 * 1024 * 1024
+
+    def attachment_metadata(self, file_id: str) -> dict[str, Any] | None:
+        """Métadonnées RÉELLES d'un fichier joignable (dossier autorisé, non supprimé, binaire avec taille et MD5 fournis par Drive).
+
+        ``None`` : fichier non joignable (document Google natif sans binaire, trop volumineux, hors dossier, sans empreinte). Une
+        réponse automatique ne propose jamais une pièce jointe qu'elle ne pourrait pas réellement envoyer."""
+        meta = self.api.get_json("drive/v3/files/" + check_file_id(file_id),
+                                 params={"fields": "id,name,mimeType,size,md5Checksum,parents,trashed", "supportsAllDrives": "true"})
+        if meta.get("trashed") or (self.folder_id and self.folder_id not in (meta.get("parents") or [])):
+            return None
+        mime, md5 = str(meta.get("mimeType") or ""), str(meta.get("md5Checksum") or "").lower()
+        try:
+            size = int(str(meta.get("size")))
+        except ValueError:
+            return None
+        if mime not in self.ATTACHABLE or not re.fullmatch(r"[0-9a-f]{32}", md5) or not 0 < size <= self.MAX_ATTACHMENT:
+            return None
+        if not FILE_NAME.fullmatch(str(meta.get("name") or "")):
+            return None
+        return {"file_id": meta["id"], "name": meta["name"], "mime_type": mime, "size_bytes": size, "md5": md5}
+
+    def download_attachment(self, ref: dict[str, Any]) -> bytes:
+        """Octets d'une pièce jointe APPROUVÉE : revérifie dossier, nom, type, taille et MD5 (Drive puis calcul local) avant l'envoi."""
+        current = self.attachment_metadata(ref["file_id"])
+        if current is None or any(current[k] != ref[k] for k in ("name", "mime_type", "size_bytes", "md5")):
+            raise GoogleAPIError("pièce jointe modifiée, déplacée ou indisponible depuis l'approbation : envoi annulé")
+        data = self.api.request("GET", "drive/v3/files/" + check_file_id(ref["file_id"]), params={"alt": "media"},
+                                max_bytes=self.MAX_ATTACHMENT + 1).content
+        if len(data) != ref["size_bytes"] or hashlib.md5(data).hexdigest() != ref["md5"]:  # noqa: S324 - empreinte d'intégrité fournie par Drive
+            raise GoogleAPIError("contenu de la pièce jointe différent de la version approuvée : envoi annulé")
+        return data
 
     def upload_text(self, name: str, content: str) -> dict[str, Any]:
         ext = os.path.splitext(name or "")[1].lower()

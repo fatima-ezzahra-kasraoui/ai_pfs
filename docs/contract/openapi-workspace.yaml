@@ -51,6 +51,33 @@ paths:
         '404': {description: Not found or not owned}
         '409': {description: Duplicate request or concurrent run}
         '503': {description: Execution unavailable or unknown outcome; inspect history before retrying}
+  /api/workspace/conversations/{id}/runs/{runId}/auto-reply:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: runId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: "Modifier une reponse automatique (carte du Workspace) : annule la demande en attente et relance l'analyse"
+      description: |
+        Le nouveau contenu repasse par le Guard C, le Guard D et le moteur (service IA, /internal/actions/prepare) ; une NOUVELLE
+        demande d'approbation est creee (nouvelle empreinte). L'approbation et le refus utilisent /api/approvals/{id}/approve|reject
+        (source unique de verite). result.autoReply.status : DRAFT, PENDING_APPROVAL, EXECUTING, SENT, FAILED, BLOCKED, REJECTED,
+        EXPIRED, CANCELLED ou SUSPICIOUS ; SENT seulement apres confirmation de Gmail.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: {type: string, minLength: 1, maxLength: 20000}
+                version: {type: integer}
+                removeAttachments: {type: array, items: {type: string}}
+      responses:
+        '200': {description: "Carte mise a jour ({autoReply})"}
+        '400': {description: Contenu vide ou invalide}
+        '404': {description: Not found or not owned}
+        '409': {description: "Version obsolete, reponse deja envoyee, en cours d'envoi ou refusee"}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: JSESSIONID}

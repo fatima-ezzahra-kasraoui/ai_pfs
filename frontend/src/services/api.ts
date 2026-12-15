@@ -1,4 +1,4 @@
-import type { AnalyticsMetrics, AuditLogPage, AuditLogQuery, DashboardSummary, DriveFolder, GoogleAccount, Incident, IncidentPage, IncidentStatus, Integrations, PolicyView, Range, ServicesHealth, SessionUser, SystemHealth } from "../types";
+import type { AnalyticsMetrics, AutoReplyScanSummary, AutoReplySettings, AutoReplySettingsUpdate, AuditLogPage, AuditLogQuery, DashboardSummary, DriveFolder, GoogleAccount, Incident, IncidentPage, IncidentStatus, Integrations, PolicyView, Range, ServicesHealth, SessionUser, SystemHealth } from "../types";
 import { ApiError, request, requestBlob } from "./http";
 
 export const authService = {
@@ -88,4 +88,11 @@ export const incidentsService = {
   setStatus: (id: string, status: IncidentStatus, note?: string) =>
     request<Incident>(`/api/incidents/${encodeURIComponent(id)}/status`, { method: "POST", json: { status, ...(note ? { note } : {}) } }),
   addNote: (id: string, body: string) => request<Incident>(`/api/incidents/${encodeURIComponent(id)}/notes`, { method: "POST", json: { body } }),
+};
+
+/** Réponses automatiques : lecture pour tous les rôles, modification et vérification immédiate réservées à l'administrateur. */
+export const autoRepliesService = {
+  get: (signal?: AbortSignal) => request<AutoReplySettings>("/api/system/auto-replies", {}, signal),
+  update: (body: AutoReplySettingsUpdate) => request<AutoReplySettings>("/api/system/auto-replies", { method: "PUT", json: body }),
+  scan: () => request<AutoReplyScanSummary>("/api/system/auto-replies/scan", { method: "POST" }),
 };

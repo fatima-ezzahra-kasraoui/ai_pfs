@@ -1,6 +1,6 @@
-import { CalendarDays, Cpu, FolderOpen, KeyRound, Laptop, Link2, Lock, Mail, Moon, Palette, RefreshCw, ShieldCheck, Sun, Unlink, UserRound, type LucideIcon } from "lucide-react";
+import { Bot, CalendarDays, Cpu, FolderOpen, KeyRound, Laptop, Link2, Lock, Mail, Moon, Palette, RefreshCw, ShieldCheck, Sun, Unlink, UserRound, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { Async, Badge, Button, Card, Code, DL, Notice, PageHeader, Tabs, useToast } from "../components/ds";
 import { GUARD_LABEL, formatMs, formatRelative } from "../format";
@@ -8,9 +8,10 @@ import { useAsync } from "../hooks";
 import { invalidate, useDataVersion } from "../lib/dataVersion";
 import { ROLE_LABEL, can, permissionsOf } from "../permissions";
 import { applyTheme, loadTheme, saveTheme, type Theme } from "../preferences";
-import { policyService, servicesService } from "../services/api";
+import { autoRepliesService, policyService, servicesService } from "../services/api";
 import { ApiError } from "../services/http";
-import type { DriveFolder, GoogleAccount, Integration, Integrations } from "../types";
+import type { AutoReplySettings, DriveFolder, GoogleAccount, Integration, Integrations } from "../types";
+import { AUTO_REPLY_CATEGORY } from "../components/workspace/AutoReplyCard";
 import { INTEGRATION_STATUS } from "./Overview";
 
 const SECRET_KEY = /key|secret|token|password|passwd|credential|canary|prompt/i;
@@ -43,10 +44,11 @@ function Tree({ data }: { data: unknown }) {
   return <>{Array.isArray(data) ? data.map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v))).join(", ") : String(data)}</>;
 }
 
-type TabId = "profile" | "integrations" | "ai" | "security" | "preferences";
+type TabId = "profile" | "integrations" | "autoreplies" | "ai" | "security" | "preferences";
 const TABS: { id: TabId; label: string }[] = [
   { id: "profile", label: "Profil" },
   { id: "integrations", label: "Intégrations Google" },
+  { id: "autoreplies", label: "Réponses automatiques" },
   { id: "ai", label: "Intelligence artificielle" },
   { id: "security", label: "Sécurité et politiques" },
   { id: "preferences", label: "Préférences" },
@@ -73,6 +75,7 @@ export default function Settings() {
       <Tabs label="Sections des paramètres" value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} tabs={TABS} />
       {tab === "profile" && <Profile />}
       {tab === "integrations" && <IntegrationsTab />}
+      {tab === "autoreplies" && <AutoRepliesTab />}
       {tab === "ai" && <AiTab />}
       {tab === "security" && <SecurityTab />}
       {tab === "preferences" && <Preferences />}
@@ -382,5 +385,139 @@ export function DriveFolderCard({ folder, onChanged }: { folder: DriveFolder; on
         )}
       </div>
     </Card>
+  );
+}
+
+const SCAN_STATUS: Record<string, { label: string; tone: "allow" | "sanitize" | "block" | "neutral" }> = {
+  OK: { label: "Réussie", tone: "allow" }, RUNNING: { label: "En cours", tone: "neutral" },
+  UNAVAILABLE: { label: "Indisponible", tone: "sanitize" }, FAILED: { label: "Échec", tone: "block" },
+};
+const INTERVALS = [5, 10, 15, 30, 60, 120, 240, 720, 1440];
+const intervalLabel = (m: number) => (m < 60 ? `Toutes les ${m} minutes` : m === 60 ? "Toutes les heures" : m === 1440 ? "Une fois par jour" : `Toutes les ${m / 60} heures`);
+
+/**
+ * Réponses automatiques aux e-mails. L'agent prépare des brouillons de réponse ; chaque envoi exige une approbation humaine dans
+ * le Workspace (source unique : les demandes d'approbation existantes). Seul l'administrateur modifie la configuration ; les
+ * consignes sont analysées par le Guard A côté serveur avant d'être enregistrées.
+ */
+function AutoRepliesTab() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const admin = can(user, "integrations:manage");
+  const { state, reload } = useAsync((s) => autoRepliesService.get(s));
+  return (
+    <Async state={state} onRetry={reload} rows={6}>
+      {(settings) => <AutoRepliesForm key={settings.updatedAt ?? "initial"} settings={settings} admin={admin} onSaved={reload} toast={toast} />}
+    </Async>
+  );
+}
+
+function AutoRepliesForm({ settings, admin, onSaved, toast }: {
+  settings: AutoReplySettings; admin: boolean; onSaved: () => void; toast: ReturnType<typeof useToast>;
+}) {
+  const [enabled, setEnabled] = useState(settings.enabled);
+  const [categories, setCategories] = useState<string[]>(settings.categories);
+  const [interval, setIntervalMinutes] = useState(settings.intervalMinutes);
+  const [lookback, setLookback] = useState(settings.lookbackDays);
+  const [instructions, setInstructions] = useState(settings.instructions ?? "");
+  const [busy, setBusy] = useState<"save" | "scan" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = (c: string) => setCategories((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
+  const dirty = enabled !== settings.enabled || interval !== settings.intervalMinutes || lookback !== settings.lookbackDays
+    || instructions !== (settings.instructions ?? "") || [...categories].sort().join() !== [...settings.categories].sort().join();
+
+  const save = async () => {
+    setBusy("save");
+    setError(null);
+    try {
+      await autoRepliesService.update({ enabled, categories, intervalMinutes: interval, lookbackDays: lookback, instructions: instructions.trim() });
+      toast.success("Configuration des réponses automatiques enregistrée.");
+      onSaved();
+    } catch (e) {
+      setError(e instanceof ApiError && e.detail ? e.detail : "Enregistrement impossible. Rien n'a été modifié.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const scan = async () => {
+    setBusy("scan");
+    try {
+      const r = await autoRepliesService.scan();
+      if (r.status === "OK") {
+        toast.success(`Vérification terminée : ${r.drafted} brouillon(s), ${r.suspicious} e-mail(s) suspect(s), ${r.blocked} bloqué(s).`);
+      } else {
+        toast.error(r.detail ?? "Vérification impossible pour le moment.");
+      }
+      onSaved();
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.detail ? e.detail : "Vérification impossible.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const status = settings.lastScanStatus ? SCAN_STATUS[settings.lastScanStatus] : null;
+  const intervals = INTERVALS.includes(interval) ? INTERVALS : [...INTERVALS, interval].sort((a, b) => a - b);
+
+  return (
+    <div className="ds-grid cols-12">
+      <Card className="span-8" title="Réponses automatiques aux e-mails" subtitle="L'agent prépare des réponses ; vous les validez dans le Workspace"
+        actions={<Badge tone={settings.enabled ? "allow" : "neutral"} dot>{settings.enabled ? "Activées" : "Désactivées"}</Badge>}>
+        <form className="ar-settings" aria-label="Configuration des réponses automatiques" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <label className="ar-switch">
+            <input type="checkbox" checked={enabled} disabled={!admin} onChange={(e) => setEnabled(e.target.checked)} />
+            <span>Analyser les nouveaux e-mails et préparer des réponses</span>
+          </label>
+          <fieldset disabled={!admin}>
+            <legend>Catégories d'e-mails traitées</legend>
+            <div className="ar-cats">
+              {settings.availableCategories.map((c) => (
+                <label key={c}><input type="checkbox" checked={categories.includes(c)} onChange={() => toggle(c)} />{AUTO_REPLY_CATEGORY[c] ?? c}</label>
+              ))}
+            </div>
+            <p className="muted ar-hint">Les e-mails suspects ne reçoivent jamais de réponse : ils sont signalés dans le Workspace et le Security Monitor.</p>
+          </fieldset>
+          <div className="ar-row">
+            <label>Fréquence de vérification
+              <select value={interval} disabled={!admin} onChange={(e) => setIntervalMinutes(Number(e.target.value))}>
+                {intervals.map((m) => <option key={m} value={m}>{intervalLabel(m)}</option>)}
+              </select>
+            </label>
+            <label>E-mails reçus depuis
+              <select value={lookback} disabled={!admin} onChange={(e) => setLookback(Number(e.target.value))}>
+                {[1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 1 ? "1 jour" : `${d} jours`}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="ar-block">Consignes de rédaction (facultatif)
+            <textarea rows={3} maxLength={1000} value={instructions} disabled={!admin} placeholder="Ex. : vouvoyer, signer « L'équipe AgentShield », proposer des créneaux le matin."
+              onChange={(e) => setInstructions(e.target.value)} />
+            <span className="muted ar-hint">Analysées par le Guard A avant enregistrement. Elles ne peuvent ni lever l'approbation ni modifier les destinataires.</span>
+          </label>
+          {error && <Notice tone="warn">{error}</Notice>}
+          {admin ? (
+            <div className="ar-actions">
+              <Button type="submit" variant="primary" busy={busy === "save"} disabled={!dirty || busy !== null}>Enregistrer</Button>
+              <Button type="button" icon={RefreshCw} busy={busy === "scan"} disabled={!settings.enabled || dirty || busy !== null} onClick={() => void scan()}>Vérifier maintenant</Button>
+            </div>
+          ) : (
+            <Notice icon={Lock}>Seul un administrateur peut modifier cette configuration.</Notice>
+          )}
+        </form>
+      </Card>
+      <Card className="span-4" title="Fonctionnement" actions={<Bot size={16} aria-hidden="true" />}>
+        <DL items={[
+          ["Envoi", "Toujours après approbation humaine"],
+          ["Cartes de réponse", settings.owner ? <span key="o">Conversation « Réponses automatiques » de {settings.owner} dans le <Link to="/workspace">Workspace</Link></span> : "Créées à l'activation"],
+          ["Dernière vérification", settings.lastScanAt ? formatRelative(settings.lastScanAt) : "Jamais"],
+          ["Résultat", status ? <Badge key="s" tone={status.tone} dot>{status.label}</Badge> : null],
+          ["Détail", settings.lastScanDetail],
+          ["Modifié par", settings.updatedBy],
+        ]} />
+        <div style={{ marginTop: 12 }}>
+          <Notice icon={ShieldCheck}>Chaque réponse passe par les Guards B, C et D et par le moteur de décision ; toute modification du brouillon relance l'analyse et annule l'approbation précédente.</Notice>
+        </div>
+      </Card>
+    </div>
   );
 }
