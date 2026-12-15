@@ -5,7 +5,7 @@ import { invalidate } from "../../lib/dataVersion";
 import { approvalsStore } from "../../approvals/approvalsStore";
 import { localDocumentError, uploadErrorMessage, workspaceDocuments } from "../../services/workspaceDocuments.service";
 import { lastDecisionOf, mergeRuns, visibleRuns } from "./model";
-import type { Composition, Conversation, Decision, Run, WorkspaceDocument } from "./types";
+import type { AutoReply, Composition, Conversation, Decision, Run, WorkspaceDocument } from "./types";
 
 /** Fichier en cours d'import (ou refusé) affiché dans la zone de saisie, avant de devenir un document de la conversation. */
 export interface UploadState {
@@ -185,6 +185,15 @@ export function useWorkspace() {
     return composition;
   }, []);
 
+  /** Modification d'une réponse automatique : la carte affichée est celle renvoyée par le serveur (nouvelle demande ou refus). */
+  const editAutoReply = useCallback(async (runId: string, body: string, removeAttachments: string[]): Promise<AutoReply> => {
+    const id = activeRef.current;
+    const version = runsRef.current.find((r) => r.id === runId)?.result?.autoReply?.version;
+    const { autoReply } = await workspaceDocuments.editAutoReply(id, runId, body, version, removeAttachments);
+    setRuns((old) => old.map((r) => (r.id === runId && r.result ? { ...r, result: { ...r.result, autoReply } } : r)));
+    return autoReply;
+  }, []);
+
   const create = useCallback(async () => {
     setError("");
     try {
@@ -279,6 +288,6 @@ export function useWorkspace() {
   return {
     conversations: withDecisions, activeId, runs: shownRuns, selectedId, setSelectedId, sending, loading, error,
     clearError: () => setError(""), switchTo, create, send, rename, archive,
-    documents, uploads, attach, detach, dismissUpload, editComposition, sendComposition,
+    documents, uploads, attach, detach, dismissUpload, editComposition, sendComposition, editAutoReply,
   };
 }

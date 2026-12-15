@@ -1,10 +1,11 @@
 import { Check, Copy, FileText, PenLine, RefreshCw, ScanSearch, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { ApprovalCard } from "./ApprovalCard";
+import { AutoReplyCard } from "./AutoReplyCard";
 import { DraftBlock, compositionText } from "./DraftBlock";
 import { Markdown } from "./Markdown";
 import { ActionsSummary, BlockNotice, ConfirmNotice, NoResponse, SanitizeHint } from "./RunDetails";
-import type { Composition, Run } from "./types";
+import type { AutoReply, Composition, Run } from "./types";
 
 /**
  * Libellé de l'indicateur d'exécution unique. L'API ne diffuse pas les étapes en direct : le libellé décrit le SUJET
@@ -33,6 +34,8 @@ interface Props {
   onSaveComposition?: (runId: string, subject: string, body: string, to?: string) => Promise<Composition>;
   /** Demande d'envoi d'un e-mail rédigé : paramètres exacts contrôlés par les Guards, puis approbation humaine. */
   onSendComposition?: (runId: string, to: string) => Promise<Composition>;
+  /** Modification d'une réponse automatique (annule la demande en attente, réanalyse, nouvelle demande). */
+  onEditAutoReply?: (runId: string, body: string, removeAttachments: string[]) => Promise<AutoReply>;
   busy?: boolean;
 }
 
@@ -41,7 +44,7 @@ interface Props {
  *  1. réponse de l'agent ; 2. bloc de rédaction ; 3. carte d'approbation (si une action attend) ;
  *  4. justification de sécurité (BLOCK uniquement ; SANITIZE : une ligne discrète) ; 5. actions et contrôles, repliés.
  */
-export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMessage, onSaveComposition, onSendComposition, busy = false }: Props) {
+export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMessage, onSaveComposition, onSendComposition, onEditAutoReply, busy = false }: Props) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const result = run.result;
@@ -50,6 +53,7 @@ export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMess
   const documents = result?.documents ?? run.attachments ?? [];
   const decision = result?.finalDecision;
   const pendingApproval = !!result?.pendingAction?.approvalId;
+  const autoReply = result?.autoReply ?? null;
   const retained = run.message !== NOT_RETAINED;
 
   async function copy() {
@@ -103,10 +107,13 @@ export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMess
               />
             )}
             {pendingApproval && result.pendingAction && <ApprovalCard action={result.pendingAction} />}
-            {decision === "BLOCK" && <BlockNotice result={result} onDetails={onInspect} />}
-            {decision === "CONFIRM" && !pendingApproval && <ConfirmNotice result={result} />}
+            {autoReply && (
+              <AutoReplyCard card={autoReply} onEdit={onEditAutoReply ? (b, removed) => onEditAutoReply(run.id, b, removed) : undefined} />
+            )}
+            {!autoReply && decision === "BLOCK" && <BlockNotice result={result} onDetails={onInspect} />}
+            {!autoReply && decision === "CONFIRM" && !pendingApproval && <ConfirmNotice result={result} />}
             {decision === "SANITIZE" && <SanitizeHint result={result} />}
-            {!result.response && !composition && (decision === "ALLOW" || decision === "SANITIZE") && <NoResponse result={result} />}
+            {!result.response && !composition && !autoReply && (decision === "ALLOW" || decision === "SANITIZE") && <NoResponse result={result} />}
             <ActionsSummary result={result} />
             <div className="ws-bubble-actions">
               {(result.response || composition) && (
@@ -115,7 +122,7 @@ export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMess
                   <span>{copied ? "Copié" : copyError ? "Copie impossible" : "Copier"}</span>
                 </button>
               )}
-              {onRegenerate && retained && !pendingApproval && (
+              {onRegenerate && retained && !pendingApproval && !autoReply && (
                 <button type="button" onClick={() => onRegenerate(run.message)} disabled={busy} aria-label="Régénérer la réponse" title="Régénérer">
                   <RefreshCw aria-hidden="true" size={14} /><span>Régénérer</span>
                 </button>

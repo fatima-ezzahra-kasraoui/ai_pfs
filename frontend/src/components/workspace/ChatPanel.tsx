@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ChatMessage } from "./ChatMessage";
-import type { Composition, Run } from "./types";
+import type { Composition, Run, AutoReply } from "./types";
 
 interface Props {
   runs: Run[];
@@ -15,6 +15,8 @@ interface Props {
   onSaveComposition?: (runId: string, subject: string, body: string, to?: string) => Promise<Composition>;
   /** Demande d'envoi d'un e-mail rédigé (contrôles de sécurité puis approbation humaine). */
   onSendComposition?: (runId: string, to: string) => Promise<Composition>;
+  /** Modification d'une réponse automatique (annule la demande en attente, réanalyse, nouvelle demande). */
+  onEditAutoReply?: (runId: string, body: string, removeAttachments: string[]) => Promise<AutoReply>;
   sending?: boolean;
 }
 
@@ -22,7 +24,7 @@ interface Props {
  * Fil de la conversation. La liste de demandes suggérées a été retirée : le Workspace reste centré sur la conversation.
  * Les actions en attente d'approbation restent accessibles dans les cartes de la conversation et dans l'Approval Center.
  */
-export function ChatPanel({ runs, selectedId, hasConversation, onInspect, onSend, onSuggest, onSaveComposition, onSendComposition, sending = false }: Props) {
+export function ChatPanel({ runs, selectedId, hasConversation, onInspect, onSend, onSuggest, onSaveComposition, onSendComposition, onEditAutoReply, sending = false }: Props) {
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true); // l'utilisateur lit le bas du fil : on suit les nouveaux messages
@@ -51,7 +53,7 @@ export function ChatPanel({ runs, selectedId, hasConversation, onInspect, onSend
         <ChatMessage
           key={r.id} run={r} selected={r.id === selectedId} onInspect={() => onInspect(r.id)} busy={sending}
           onRegenerate={onSend && r.id === lastDone?.id ? onSend : undefined}
-          onEditMessage={onSuggest} onSaveComposition={onSaveComposition} onSendComposition={onSendComposition}
+          onEditMessage={onSuggest} onSaveComposition={onSaveComposition} onSendComposition={onSendComposition} onEditAutoReply={onEditAutoReply}
         />
       ))}
       <div ref={end} />

@@ -1,5 +1,5 @@
 import { ApiError, request, upload } from "./http";
-import type { Composition, WorkspaceDocument } from "../components/workspace/types";
+import type { AutoReply, Composition, WorkspaceDocument } from "../components/workspace/types";
 
 const BASE = "/api/workspace/conversations";
 
@@ -37,6 +37,12 @@ export const workspaceDocuments = {
   /** Demande d'envoi : contrôles de sécurité sur les paramètres exacts, puis approbation humaine (jamais un envoi direct). */
   sendComposition: (conversation: string, run: string, to: string, version?: number) =>
     request<{ composition: Composition }>(`${BASE}/${conversation}/runs/${run}/composition/send`, { method: "POST", json: { to, version } }),
+  /**
+   * Modification d'une réponse automatique : la demande en attente est annulée, le contenu est réanalysé (Guard C, Guard D, moteur)
+   * et une nouvelle demande d'approbation est créée. L'approbation elle-même passe par /api/approvals (source unique de vérité).
+   */
+  editAutoReply: (conversation: string, run: string, body: string, version?: number, removeAttachments?: string[]) =>
+    request<{ autoReply: AutoReply }>(`${BASE}/${conversation}/runs/${run}/auto-reply`, { method: "PUT", json: { body, version, removeAttachments } }),
   /** État réel d'une demande d'approbation pour son demandeur (tous rôles). */
   approval: (id: string, signal?: AbortSignal) => request<import("../types").Approval>(`/api/workspace/approvals/${id}`, {}, signal),
 };

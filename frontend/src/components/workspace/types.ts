@@ -126,6 +126,56 @@ export interface WorkspaceDocument {
   expiresAt: string;
 }
 
+/**
+ * Réponse automatique proposée à un e-mail reçu (carte du Workspace). Le statut est relu par le backend dans l'approbation unique
+ * (table `approvals`, partagée avec l'Approval Center) : SENT seulement après confirmation de Gmail.
+ */
+export type AutoReplyStatus = "DRAFT" | "PENDING_APPROVAL" | "EXECUTING" | "SENT" | "FAILED" | "BLOCKED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "SUSPICIOUS";
+export type AutoReplyCategory = "meeting_request" | "acknowledgement" | "information_request" | "document_request" | "professional" | "suspicious";
+export interface AutoReplyAttachment {
+  file_id: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+}
+export interface AutoReplyContext {
+  calendar: "not_needed" | "checked" | "unavailable" | string;
+  drive: "not_needed" | "checked" | "unavailable" | string;
+  slots?: { label: string; start?: string }[];
+  requestedSlot?: { label: string; free: boolean } | null;
+}
+export interface AutoReply {
+  messageId: string;
+  threadId?: string;
+  /** Expéditeur réel du message (adresse de réponse). */
+  from?: string;
+  fromName?: string;
+  /** Objet de l'e-mail reçu (DLP de stockage). */
+  subject?: string;
+  receivedAt?: string;
+  category: AutoReplyCategory | string;
+  outcome: "draft" | "suspicious" | "blocked" | string;
+  status: AutoReplyStatus | string;
+  /** Destinataire réel de la réponse (expéditeur ou Reply-To), jamais modifiable. */
+  to?: string;
+  /** Objet de la réponse dans le fil d'origine (« Re: … »). */
+  replySubject?: string;
+  body?: string;
+  attachments?: AutoReplyAttachment[];
+  riskLevel?: "low" | "medium" | "high" | string;
+  justification?: string;
+  reason?: string;
+  reasonCode?: string;
+  approvalId?: string;
+  executionDetail?: string;
+  version?: number;
+  edited?: boolean;
+  masked?: boolean;
+  reanalysis?: "unavailable" | string;
+  context?: AutoReplyContext;
+  explanation?: SecurityExplanation | null;
+}
+
 export interface RunResult {
   correlationId: string;
   finalDecision: Decision | string;
@@ -146,6 +196,8 @@ export interface RunResult {
   documents?: RunDocument[];
   /** Guard B par élément (e-mails, fichiers, événements) : compteurs réels ; absent si rien n'a été analysé. */
   contentIsolation?: ContentIsolation | null;
+  /** Réponse automatique à un e-mail reçu (conversation « Réponses automatiques »). */
+  autoReply?: AutoReply | null;
 }
 
 export interface ContentIsolation {

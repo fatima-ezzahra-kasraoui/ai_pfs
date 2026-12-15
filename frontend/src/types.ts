@@ -256,3 +256,37 @@ export interface DlpBench { file: string; generatedAt: string | null; ner?: stri
   negatives?: { n?: number; falsePositives?: number }; latencyMs?: { p50?: number; p95?: number; max?: number }; perKind: Record<string, { n?: number; recall?: number; kindMatch?: number }>; misses: number }
 export interface DlpSide { cases?: number; tp?: number; fp?: number; tn?: number; fn?: number; precision?: number; recall?: number; f1?: number; fpr?: number; fnr?: number;
   residual_leaks?: number; latency_ms_mean?: number; latency_ms_p95?: number; perLanguage: Record<string, { tp?: number; fp?: number; tn?: number; fn?: number }>; errorCount: number }
+
+/** Réponses automatiques aux e-mails (GET/PUT /api/system/auto-replies). Aucune réponse n'est envoyée sans approbation humaine. */
+export interface AutoReplySettings {
+  enabled: boolean;
+  categories: string[];
+  availableCategories: string[];
+  intervalMinutes: number;
+  lookbackDays: number;
+  instructions: string | null;
+  owner: string | null;
+  conversationId: string | null;
+  lastScanAt: string | null;
+  lastScanStatus: "OK" | "UNAVAILABLE" | "FAILED" | "RUNNING" | null;
+  lastScanDetail: string | null;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  requiresApproval: true;
+}
+export interface AutoReplySettingsUpdate {
+  enabled: boolean;
+  categories: string[];
+  intervalMinutes: number;
+  lookbackDays: number;
+  instructions: string;
+}
+export interface AutoReplyScanSummary {
+  status: string;
+  detail: string | null;
+  drafted: number;
+  suspicious: number;
+  blocked: number;
+  skipped: number;
+  errors: number;
+}

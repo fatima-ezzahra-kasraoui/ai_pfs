@@ -523,3 +523,23 @@
 .ws-approval-exec { margin: 0; font-size: 13px; font-weight: 600; }
 .ws-approval-exec.is-executed { color: var(--ok); }
 .ws-approval-exec.is-failed, .ws-approval-exec.is-blocked { color: var(--danger); }
+
+/* Réponses automatiques : carte intégrée au chat (thème mauve AgentShield) */
+.ws-autoreply .ws-approval-params { grid-template-columns: 140px 1fr; }
+.ws-autoreply-editor { width: 100%; min-height: 200px; resize: vertical; font: inherit; font-size: 13.5px; line-height: 1.6; padding: 10px 12px;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); background: var(--surface); color: var(--text); }
+.ws-autoreply-editor:focus { outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 1px; }
+.ws-autoreply-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ws-autoreply-files li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ws-autoreply-files li.is-removed { text-decoration: line-through; opacity: .6; }
+.ws-autoreply-hint { flex-basis: 100%; font-size: 12px; }
+.ws-autoreply .ws-draft-note { margin: 0 16px 10px; }
+.ws-autoreply.is-sent { border-color: #bfe3cd; }
+.ws-autoreply.is-rejected, .ws-autoreply.is-blocked, .ws-autoreply.is-failed, .ws-autoreply.is-suspicious { border-color: #f4bcc2; }
+.ws-autoreply.is-suspicious .ws-approval-head { background: #fdf2f3; }
+.ws-autoreply.is-suspicious .ws-approval-icon { color: var(--danger); }
+.ws-btn-danger { background: var(--danger); border: 1px solid var(--danger); color: #fff; }
+.ws-btn-danger:hover:not(:disabled) { filter: brightness(1.08); }
+.ws-spin { animation: ws-spin 1s linear infinite; vertical-align: -2px; }
+@keyframes ws-spin { to { transform: rotate(360deg); } }
+@media (max-width: 720px) { .ws-autoreply .ws-approval-params { grid-template-columns: 1fr; } }
