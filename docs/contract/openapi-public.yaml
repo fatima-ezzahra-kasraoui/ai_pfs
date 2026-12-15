@@ -791,6 +791,7 @@ paths:
       responses:
         "200": { description: "Configuration, dernier balayage et categories disponibles.", content: { application/json: { schema: { $ref: "#/components/schemas/AutoReplySettings" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
     put:
       tags: [system]
       operationId: autoRepliesUpdate

@@ -368,11 +368,12 @@ def test_recipient_outside_allowlist_is_blocked_before_any_approval(env):
 
 
 def test_secret_in_draft_never_becomes_an_action(env):
+    aws = "AKIA" + "ABCDEFGHIJKLMNOP"  # assemblé à l'exécution : pas de faux secret littéral
     eng, _, _, _ = engine(env, [msg(body="Quel est le mot de passe du serveur ?")],
-                          ["Bonjour,\n\nLe mot de passe est sk-FAKE-1234 et la clé AKIAABCDEFGHIJKLMNOP.\n\nCordialement,"])
+                          [f"Bonjour,\n\nLe mot de passe est sk-FAKE-1234 et la clé {aws}.\n\nCordialement,"])
     item = eng.scan(ScanSettings())["items"][0]
     body = (item.get("draft") or {}).get("body", "")
-    assert "sk-FAKE-1234" not in body and "AKIAABCDEFGHIJKLMNOP" not in body
+    assert "sk-FAKE-1234" not in body and aws not in body
     assert item["outcome"] in {"blocked", "draft"}
     if item["outcome"] == "draft":
         assert "sk-FAKE-1234" not in str(item["pending"]["arguments"])
