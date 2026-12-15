@@ -365,6 +365,15 @@ class RealToolBox(ToolBox):
     def _create_calendar_event(self, p):
         for a in p.attendees:
             self._check_recipient(a)
+        # Revérification OBLIGATOIRE juste avant la création (imposée par le code, pas par le prompt) : un conflit apparu après
+        # l'approbation, une date devenue passée ou un agenda illisible suspendent l'action (nouvelle validation requise).
+        from .calendar_check import CalendarConflict, check_event
+        try:
+            check = check_event(self.calendar_client, p.start, p.end)
+        except ToolError as exc:
+            raise CalendarConflict(f"vérification de l'agenda impossible avant la création ({exc})") from exc
+        if check["status"] != "free":
+            raise CalendarConflict("conflit apparu dans Google Agenda depuis l'approbation : créneau désormais occupé")
         created = self.calendar_client.create_event(p.summary, p.start, p.end, p.attendees, p.description)
         return self._result("create_calendar_event", f"Événement « {p.summary} » créé.", False, "Calendar event created", {"status": "created", **created})
 

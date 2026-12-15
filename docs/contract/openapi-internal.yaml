@@ -408,6 +408,53 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "503": { $ref: "#/components/responses/InternalError" }
+  /internal/watch/scan:
+    post:
+      tags: [approvals]
+      operationId: scanWorkspaceWatch
+      summary: "Surveillance Gmail + Agenda (lecture seule) pour le centre de notifications"
+      description: |
+        Indépendante des réponses automatiques. Liste les nouveaux messages de la boîte de réception (hors `exclude`), renvoie
+        leurs en-têtes utiles (expéditeur, objet, date, lu / non lu, important), leur classification FONCTIONNELLE
+        (`meeting_request`, `document_request`, `information_request`, `professional`, `urgent`, `acknowledgement`, `newsletter`,
+        `advertising`, `automated_notification`) et le verdict de SÉCURITÉ du Guard B (injection indirecte puis détecteur de
+        phishing existant). Le corps des messages n'est jamais renvoyé. Agenda : prochaines réunions et chevauchements dans les 24 h.
+        `google.status` : `ok`, `not_configured`, `auth_error` ou `error` (problème de connexion réel). Rien n'est rédigé ni envoyé.
+      parameters:
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                exclude: { type: array, maxItems: 1000, items: { type: string } }
+                maxMessages: { type: integer, minimum: 1, maximum: 20 }
+                lookbackHours: { type: integer, minimum: 1, maximum: 168 }
+                upcomingMinutes: { type: integer, minimum: 5, maximum: 1440 }
+                calendar: { type: boolean }
+                correlationId: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: "Faits observés (aucune notification n'est créée par le service IA)."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, mail, calendar, google]
+                properties:
+                  available: { type: boolean }
+                  reason: { type: string }
+                  correlationId: { type: string }
+                  account: { type: [string, "null"] }
+                  google: { type: object }
+                  mail: { type: object }
+                  calendar: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/InternalError" }
   /internal/actions/prepare:
     post:
       tags: [approvals]

@@ -437,9 +437,16 @@ class AutoReplyEngine:
         base: dict[str, Any] = {"messageId": message.get("id") or ident, "threadId": message.get("threadId"), "from": to,
                                 "fromName": parseaddr(headers.get("From", ""))[0][:100] or None, "subject": subject,
                                 "receivedAt": message.get("receivedAt"), "correlationId": correlation}
+        from .mail_classify import NO_REPLY, classify_message
+
+        functional = classify_message(message, own)
+        base["functionalCategory"] = functional["category"]  # axe FONCTIONNEL, distinct du verdict de sécurité (Guard B)
         reason = loop_reason(message, own)
         if reason:
             return {**base, "outcome": "skipped", "category": "none", "reason": reason}
+        if functional["category"] in NO_REPLY:
+            # Newsletter, publicité ou notification automatique : aucune réponse n'est rédigée (pas de réponse inutile).
+            return {**base, "outcome": "skipped", "category": "none", "reason": "no_reply_" + functional["category"]}
 
         ctx = HookContext(correlation, f"Réponds au mail de {to}")
         events: list[Event] = []

@@ -356,7 +356,9 @@ class AgentService:
         else:
             request = f"Crée un brouillon Gmail pour {args['to']} avec pour objet {args['subject']}"
         session = SessionState()
-        if real and tool in {"send_email", "reply_email"}:
+        # Liste d'envoi stricte : appliquée dès que les outils RÉELS sont actifs, même si le LLM est simulé (avant : ``real`` dépendait
+        # aussi du LLM, et une approbation pouvait être créée pour un destinataire interdit, refusée seulement à l'exécution).
+        if os.getenv("AGENT_REAL_TOOLS") == "true" and tool in {"send_email", "reply_email", "create_draft"}:
             from .real_tools import send_allowed
             if not send_allowed(args["to"]):
                 # Destinataire hors AGENT_SEND_ALLOWLIST : refus immédiat et explicite (aucune approbation vouée à l'échec).
