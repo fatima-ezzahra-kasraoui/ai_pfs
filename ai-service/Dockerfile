@@ -22,10 +22,12 @@ RUN pip install --no-cache-dir "tzdata>=2024.1"
 
 # Guard D, option GLiNER (DLP_NER=gliner) : PyTorch CPU + gliner, environ 1 Go de plus. Désactivé par défaut.
 # docker compose -p agentshield build --build-arg INSTALL_GLINER=true ai-service
+# Versions ÉPINGLÉES : celles du benchmark E4/E8 (docs/guard-d-v2/rapport-experimental.md). Le modèle (révision épinglée dans
+# app/guards/output_guard.py) est téléchargé une fois dans le volume hf_cache, puis lu hors ligne (HF_HUB_OFFLINE=1).
 ARG INSTALL_GLINER=false
 RUN if [ "$INSTALL_GLINER" = "true" ]; then \
-      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
-      && pip install --no-cache-dir "gliner>=0.2.13"; \
+      pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
+      && pip install --no-cache-dir gliner==0.2.30 transformers==5.22.2 sentencepiece==0.2.3 tiktoken==0.14.0; \
     fi
 
 # `app` importe `evaluation.results` : les deux paquets sont necessaires.

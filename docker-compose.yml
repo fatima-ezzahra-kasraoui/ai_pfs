@@ -38,8 +38,14 @@ services:
       GUARD_A_MODEL: ${GUARD_A_MODEL:-}
       GUARD_A_DEVICE: ${GUARD_A_DEVICE:-cpu}
       DLP_NER: ${DLP_NER:-presidio}
+      # DLP_NER=gliner : GLiNER multi v2.1 (révision épinglée), seuil 0,75 choisi sur la calibration ; vides = valeurs du code.
       DLP_GLINER_MODEL: ${DLP_GLINER_MODEL:-}
-      DLP_GLINER_THRESHOLD: ${DLP_GLINER_THRESHOLD:-0.5}
+      DLP_GLINER_REVISION: ${DLP_GLINER_REVISION:-}
+      DLP_GLINER_THRESHOLD: ${DLP_GLINER_THRESHOLD:-}
+      DLP_TORCH_THREADS: ${DLP_TORCH_THREADS:-}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      # Politique DLP contextuelle (détection séparée de la décision) : off par défaut.
+      DLP_CONTEXT_POLICY: ${DLP_CONTEXT_POLICY:-off}
       # Guard D : v2 (défaut, hybride et contextuel) ou v1 (retour arrière immédiat, sans reconstruction).
       DLP_GUARD_D_VERSION: ${DLP_GUARD_D_VERSION:-v2}
       # Seuil du score d'évidence « personne » (0,45 : calibré sur le split de calibration ; ne pas régler sur le test).
