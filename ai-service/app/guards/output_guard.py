@@ -22,10 +22,10 @@ import logging
 import math
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-import threading
 from typing import Any, Protocol
 
 from ..models.verdict import AttackType, Guard, Verdict, risk_from_score
