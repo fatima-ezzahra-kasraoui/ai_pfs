@@ -1,6 +1,7 @@
-import pytest
 """Régression Workspace : accents affichés « r\\u00e9union » dans un brouillon (2e message d'une conversation)."""
 import json
+
+import pytest
 
 from app.agent.graph import decode_unicode_escapes
 from app.agent.history import contextual_reply

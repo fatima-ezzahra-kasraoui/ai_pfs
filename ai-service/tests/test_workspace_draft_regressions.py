@@ -1,5 +1,5 @@
-import pytest
 """Régressions du Workspace : type de rédaction imprévu (erreur 500) et brouillon d'e-mail vide après masquage (Guard D)."""
+import pytest
 from fastapi.testclient import TestClient
 
 from app.agent.composition import UNUSABLE_DRAFT, split_composition
