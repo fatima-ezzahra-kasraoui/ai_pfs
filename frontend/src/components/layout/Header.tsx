@@ -6,6 +6,7 @@ import { ROLE_LABEL, can } from "../../permissions";
 import { servicesService } from "../../services/api";
 import type { ServicesHealth } from "../../types";
 import { currentItem } from "./navigation";
+import { NotificationCenter } from "./NotificationCenter";
 
 type Health = { state: "up" | "degraded" | "down" | "unknown"; label: string };
 
@@ -71,6 +72,7 @@ export function Header({ onOpenNav }: { onOpenNav: () => void }) {
         <span className={`ds-state ${health.state}`}><span className="ds-dot" aria-hidden="true" /></span>
         <span className="txt">{health.label}</span>
       </Link>
+      {user && <NotificationCenter canScan={can(user, "integrations:manage")} />}
       {user && (
         <div className="ds-user" ref={menuRef}>
           <button type="button" className="ds-user-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label={`Menu utilisateur ${user.username}`}>

@@ -96,3 +96,40 @@ export const autoRepliesService = {
   update: (body: AutoReplySettingsUpdate) => request<AutoReplySettings>("/api/system/auto-replies", { method: "PUT", json: body }),
   scan: () => request<AutoReplyScanSummary>("/api/system/auto-replies/scan", { method: "POST" }),
 };
+
+/** Centre de notifications de l'utilisateur connecté (isolation côté serveur : chacun ne voit que ses notifications). */
+export type NotificationGroup = "mail" | "security" | "approvals" | "calendar" | "system";
+export interface AppNotification {
+  id: string;
+  category: string;
+  severity: "info" | "success" | "warning" | "critical";
+  title: string;
+  body: string | null;
+  linkType: "email" | "approval" | "incident" | "conversation" | "calendar" | "settings" | null;
+  linkId: string | null;
+  googleAccount: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+export interface NotificationPage {
+  items: AppNotification[];
+  unread: number;
+  unreadByGroup: Record<NotificationGroup, number>;
+  hasMore: boolean;
+  watch?: { lastScanAt: string | null; lastScanStatus: string | null; lastScanDetail: string | null };
+}
+export const notificationsService = {
+  list: (params: { group?: NotificationGroup; unreadOnly?: boolean; before?: string; limit?: number } = {}, signal?: AbortSignal) => {
+    const q = new URLSearchParams();
+    if (params.group) q.set("group", params.group);
+    if (params.unreadOnly) q.set("unreadOnly", "true");
+    if (params.before) q.set("before", params.before);
+    q.set("limit", String(params.limit ?? 30));
+    return request<NotificationPage>(`/api/notifications?${q.toString()}`, {}, signal);
+  },
+  unreadCount: (signal?: AbortSignal) => request<{ unread: number; unreadByGroup: Record<NotificationGroup, number> }>("/api/notifications/unread-count", {}, signal),
+  markRead: (id: string) => request<{ unread: number }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }),
+  markUnread: (id: string) => request<{ unread: number }>(`/api/notifications/${encodeURIComponent(id)}/unread`, { method: "POST" }),
+  markAllRead: (group?: NotificationGroup) => request<{ updated: number; unread: number }>(`/api/notifications/read-all${group ? `?group=${group}` : ""}`, { method: "POST" }),
+  scan: () => request<{ status: string; detail: string }>("/api/notifications/watch/scan", { method: "POST" }),
+};

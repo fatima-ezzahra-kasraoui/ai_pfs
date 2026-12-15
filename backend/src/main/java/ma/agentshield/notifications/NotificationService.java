@@ -229,12 +229,10 @@ public class NotificationService {
                 + String.join(",", java.util.Collections.nCopies(cats.size(), "?")) + ")", args.toArray());
     }
 
+    /** Compte inconnu ou desactive : identifiant aleatoire qui ne correspond a aucune notification (liste vide, rien a modifier). */
     private UUID userId(String username) {
         List<UUID> ids = db.queryForList("SELECT id FROM users WHERE username = ? AND enabled", UUID.class, username);
-        if (ids.isEmpty()) {
-            throw new org.springframework.security.access.AccessDeniedException("Compte inconnu");
-        }
-        return ids.get(0);
+        return ids.isEmpty() ? UUID.randomUUID() : ids.get(0);
     }
 
     static String clip(String s, int max) {

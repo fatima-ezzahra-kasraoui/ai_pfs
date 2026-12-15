@@ -1,5 +1,6 @@
 import { Ban, CheckCircle2, Clock, Hourglass, ShieldCheck, ThumbsDown, ThumbsUp, TriangleAlert, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import {
   Async, Badge, Button, Card, Code, DL, Drawer, EmptyState, ErrorState, Kpi, Modal, Notice, PageHeader, Pagination, RiskBadge, SearchField,
@@ -59,7 +60,9 @@ export default function ApprovalCenter() {
   const [tool, setTool] = useState("");
   const [execution, setExecution] = useState("");
   const [page, setPage] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  // Lien d'une notification (?id=<approbation>) : la demande concernée s'ouvre directement.
+  const [selectedId, setSelectedId] = useState<string | null>(() => (/^[0-9a-f-]{36}$/i.test(params.get("id") ?? "") ? params.get("id") : null));
 
   useEffect(() => {
     const t = window.setTimeout(() => { setQ(search.trim()); setPage(0); }, 300);
