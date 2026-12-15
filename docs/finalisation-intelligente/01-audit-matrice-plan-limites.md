@@ -2,7 +2,8 @@
 ## Audit, matrice d'audit, plan et limites
 
 Base auditée : `fatima-ezzahra-kasraoui/ai_pfs`, `main` au commit **b2caa5f** (fusion de la PR 64 « guards-model-optimization »).
-Branche de travail : `feat/agentshield-final-intelligent-workspace` sur le fork `lakbita-khadija/ai_pfs`.
+Première étape : PR 16 du fork, intégrée au `main` de l'équipe par la PR 65 (commit **e1f2614**, identique au fork).
+Étape finale (fonctionnalités restantes) : branche `feat/agentshield-final-complete`, partie de `e1f2614`, à fusionner dans le `main` de l'équipe.
 
 ### 1. Constats de l'audit (avant modification)
 
@@ -31,11 +32,11 @@ Légende : **Fait** = implémenté et testé ; **Partiel** = une partie seulemen
 | Surveillance Gmail/Agenda indépendante des réponses automatiques | Fait | `WorkspaceWatcher` (IA) + `MailWatchService` (backend, verrou, tick 2 min) | `test_final_intelligent_workspace.py` |
 | Gmail : classification fonctionnelle distincte du verdict de sécurité | Fait | `mail_classify.py` (9 catégories) | idem |
 | Gmail : réponses automatiques fiables | Fait | Pas de brouillon pour newsletter, publicité, notification automatique | idem |
-| Gmail complet (marquer lu/non lu, retirer un libellé, répondre à tous, fil) | **Partiel** | Existant : lister, lire, envoyer, répondre, transférer, libeller, archiver, brouillon, pièces jointes, recherche. Ajouté : pièces jointes réelles à l'envoi et au brouillon. **Non fait** : lu/non lu, retrait de libellé, répondre à tous, lecture d'un fil complet. | — |
+| Gmail complet (marquer lu/non lu, retirer un libellé, répondre à tous, fil) | Fait | Existant : lister, lire, envoyer, répondre, transférer, libeller, archiver, brouillon, pièces jointes, recherche. Ajouté : pièces jointes réelles ; `read_email_thread` (fil complet, contrôle phishing et Guard B) ; `mark_email_read` et `remove_email_label` (approbation) ; `reply_all_email` (copie calculée par le serveur depuis les en-têtes d'origine, allowlist sur chaque adresse, revérifiée à l'exécution). | `test_final_complete.py` |
 | Vraies pièces jointes Drive (SHA-256, Guards, MIME multipart) | Fait | `mail_attachments.py`, `gmail._raw` multipart, empreinte revérifiée à l'envoi | tests IA, `WorkspaceDraftSendApiTest` (2 nouveaux), `DraftAttachments.test.tsx` (6) |
 | Ajout / retrait / remplacement, invalidation de l'approbation | Fait | `POST/DELETE …/composition/attachments`, nouvelle version, demande en attente annulée | `WorkspaceDraftSendApiTest` |
 | Export des documents Google natifs, PPTX, jamais de simple lien | Fait | Docs → PDF/DOCX, Sheets → XLSX/PDF, Slides → PPTX/PDF, lié à la version Drive ; extraction PPTX | tests IA |
-| Drive intelligent | **Partiel** | Sélection par termes, type (« la présentation PowerPoint ») et « le plus récent » ; candidats proposés en cas d'ambiguïté, jamais de choix au hasard. **Non fait** : recherche sémantique dans le contenu. | tests IA |
+| Drive intelligent : recherche sémantique sécurisée | Fait | `semantic_search_drive` : documents du dossier autorisé classés par leur **contenu** (embeddings Ollama / sentence-transformers via la configuration existante, sinon repli TF-IDF annoncé comme tel). Volume borné, un passage court par fichier, Guard B sur chaque passage (passage piégé isolé), passage contenant un secret jamais renvoyé, cache mémoire de vecteurs uniquement. Pièces jointes : si aucun nom ne correspond, candidats trouvés par le contenu, toujours choisis par l'utilisateur. | `test_final_complete.py` |
 | Agenda : vérification imposée par le workflow + revérification avant exécution | Fait | `calendar_check.py`, étape dans `graph.py`, revérification dans `_create_calendar_event` ; carte : créneau vérifié | tests IA, `ApprovalCard.meeting.test.tsx` |
 | Orchestration multi-outils | **Partiel** | Existant : LangGraph multi-étapes. Ajouté : chaîne Drive → Guards → Gmail pour « rédige un e-mail avec mon CV en pièce jointe » ; chaîne Agenda → approbation → revérification. | tests IA |
 | Approbations dans les cartes du Workspace | Fait | Existant + disponibilité Agenda + pièces jointes lisibles (carte et Approval Center) | `ApprovalCard.meeting.test.tsx` |
@@ -45,9 +46,9 @@ Légende : **Fait** = implémenté et testé ; **Partiel** = une partie seulemen
 | Rendu Markdown (tableaux GFM dans les blocs, pas de XSS) | Fait | `presentationFence` ; les vrais blocs de code restent en `<pre>` | `Markdown.test.tsx` (18), `check_frontend_security.py` |
 | Cohérence des décisions de sécurité | Fait | Libellé « Destinataire inconnu : vérification humaine » distinct du blocage d'allowlist | tests IA |
 | Bug d'allowlist | Fait | Contrôle actif dès `AGENT_REAL_TOOLS=true` (même avec LLM simulé) pour `send_email`, `reply_email`, `create_draft` | tests IA |
-| Préserver Guard D V2 / GLiNER | Fait | Aucun fichier de `app/guards` ni de modèle modifié | `git diff --stat b2caa5f..HEAD -- ai-service/app/guards` vide |
+| Préserver Guard D V2 / GLiNER, politique DLP contextuelle | Fait | Aucun fichier de Guard D, de la politique DLP, de modèle ni de dépendance modifié. Seul ajout dans `app/guards` : 5 descriptions d'actions dans `coherence.py` (Guard C, aucun seuil ni modèle) | `git diff --stat e1f2614..HEAD -- ai-service/app/guards` = `coherence.py` +5 lignes |
 | Préserver le détecteur de phishing de la collègue | Fait | Réutilisé via `hooks.check_tool_content("read_email")` ; aucun second détecteur ; seuils inchangés | idem |
-| P1 : assistant proactif | **Partiel** | Notifications proactives : réunion imminente, conflit d'agenda, e-mail important, phishing. **Non fait** : suggestions d'actions (résumé du matin, relances). | — |
+| P1 : assistant proactif | Fait | Notifications proactives et **suggestions d'actions** (`/api/assistant/suggestions`) : réponse attendue, demande de réunion, document demandé, réunion imminente, conflit d'agenda ; e-mail signalé = avertissement sans action. Un clic remplit le champ de saisie, rien n'est exécuté automatiquement. | `ProactiveApiTest`, `ProactiveSuggestions.test.tsx`, tests IA |
 
 ### 3. Plan suivi (ordre des commits)
 
@@ -66,7 +67,8 @@ Légende : **Fait** = implémenté et testé ; **Partiel** = une partie seulemen
 - **Polling, pas de SSE** : le compteur est relu toutes les 30 s (onglet visible uniquement).
 - **Surveillance mono-compte** : la boîte surveillée est celle de l'agent (compte Google unique de l'instance). Les notifications « e-mail reçu » vont aux rôles `MAIL_WATCH_MAIL_ROLES` (ADMIN par défaut).
 - **Événements de sécurité de la surveillance** : notifiés mais pas insérés dans la table `events`, pour éviter un double comptage avec les analyses du chat.
+- **Recherche sémantique** : sans modèle d'embeddings configuré (`DRIVE_SEMANTIC_MODEL` ou `COHERENCE_EMBEDDING_MODEL`), le classement est lexical (TF-IDF) et la réponse l'indique (`method: lexical`). Au plus 15 fichiers examinés par recherche.
 - **Disponibilité des invités** non vérifiée (API free/busy non utilisée) ; c'est affiché sur la carte.
 - **Modification d'un e-mail avec pièce jointe pendant l'approbation** (fonction « réviser » de l'approbateur) : refusée par sécurité (`ResumeConflict`) ; il faut modifier le brouillon, ce qui crée une nouvelle demande.
 - **Patch `AgentShield_phase2_cumulatif.patch`** : introuvable dans le dépôt et dans les fichiers du projet ; il n'a pas pu être pris en compte.
-- **PR vers le dépôt d'origine** : cette session n'a accès qu'au fork ; la PR est ouverte dans le fork (voir le README de ce dossier).
+- **PR vers le dépôt de l'équipe** : la première étape a été fusionnée (PR 65). L'étape finale est sur la branche `feat/agentshield-final-complete` ; la PR vers `fatima-ezzahra-kasraoui/ai_pfs:main` est ouverte depuis une session qui a ce dépôt comme source.
