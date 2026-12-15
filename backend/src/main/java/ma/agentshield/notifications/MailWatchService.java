@@ -52,6 +52,11 @@ public class MailWatchService {
     private final int upcomingMinutes;
     private AuditLogService audit;
 
+    /** Roles autorises a voir le contenu de la boite Gmail de l'agent (memes que les notifications « e-mail recu »). */
+    public List<String> mailRoles() {
+        return mailRoles;
+    }
+
     public MailWatchService(JdbcTemplate db, AiServiceClient ai, NotificationService notifications,
             @Value("${agentshield.mail-watch.mail-roles:ADMIN}") String mailRoles,
             @Value("${agentshield.mail-watch.security-roles:ADMIN,ANALYST}") String securityRoles,

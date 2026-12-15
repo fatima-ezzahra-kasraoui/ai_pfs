@@ -559,3 +559,13 @@
 .ws-attach-candidates button { justify-content: flex-start; border: 1px solid var(--border); text-align: left; color: var(--text); }
 .ws-attach-form { display: flex; flex-wrap: wrap; gap: 6px; }
 .ws-attach-form input { flex: 1 1 220px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--text); }
+
+/* Assistant proactif */
+.ws-proactive { margin-top: 18px; width: min(560px, 100%); text-align: left; display: grid; gap: 8px; }
+.ws-proactive-head { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.ws-proactive ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ws-proactive-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13.5px; }
+.ws-proactive-item > div { display: grid; gap: 2px; min-width: 0; }
+.ws-proactive-item strong { overflow-wrap: anywhere; }
+.ws-proactive-item.is-security, .ws-proactive-item.is-calendar_conflict { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.ws-proactive-note { margin: 0; font-size: 12px; }

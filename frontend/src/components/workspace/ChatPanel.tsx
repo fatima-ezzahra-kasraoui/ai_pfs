@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ChatMessage } from "./ChatMessage";
 import type { AttachmentChange, AttachmentChangeResult, Composition, Run, AutoReply } from "./types";
+import { ProactiveSuggestions } from "./ProactiveSuggestions";
 
 interface Props {
   runs: Run[];
@@ -48,6 +49,7 @@ export function ChatPanel({ runs, selectedId, hasConversation, onInspect, onSend
           <span className="ws-empty-logo" aria-hidden="true"><Sparkles size={22} /></span>
           <p className="ws-empty-title"><strong>{hasConversation ? "Comment puis-je vous aider ?" : "Créez une conversation pour commencer"}</strong></p>
           <p className="ws-muted">{hasConversation ? "Posez une question, rédigez un e-mail, importez un document ou consultez votre agenda, en toute sécurité." : "Utilisez « Nouvelle conversation » dans l'historique."}</p>
+          {hasConversation && onSuggest && <ProactiveSuggestions onUse={onSuggest} />}
         </div>
       )}
       {runs.map((r) => (

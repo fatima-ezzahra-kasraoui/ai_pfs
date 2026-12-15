@@ -36,3 +36,25 @@ def scan(body: WatchRequest, request: Request) -> dict:
                             correlation_id=body.correlation_id or getattr(request.state, "correlation_id", None))
     except PolicyUnavailableError as exc:
         raise HTTPException(status_code=503, detail="politique indisponible") from exc
+
+
+class SuggestionsRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    lookback_hours: int = Field(default=48, ge=1, le=168, alias="lookbackHours")
+    upcoming_minutes: int = Field(default=240, ge=5, le=1440, alias="upcomingMinutes")
+    correlation_id: str | None = Field(default=None, alias="correlationId", max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+@router.post("/suggestions")
+def suggestions(body: SuggestionsRequest, request: Request) -> dict:
+    """Assistant proactif : suggestions d'actions (jamais exécutées) à partir des e-mails récents et de l'agenda."""
+    from ..agent.proactive import build
+
+    watcher: WorkspaceWatcher = getattr(request.app.state, "watcher", None) or WorkspaceWatcher(_agent(request))
+    try:
+        scan_result = watcher.scan(frozenset(), lookback_hours=body.lookback_hours, max_messages=15, upcoming_minutes=body.upcoming_minutes,
+                                   correlation_id=body.correlation_id or getattr(request.state, "correlation_id", None))
+    except PolicyUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="politique indisponible") from exc
+    return build(scan_result)

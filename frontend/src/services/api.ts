@@ -118,6 +118,21 @@ export interface NotificationPage {
   hasMore: boolean;
   watch?: { lastScanAt: string | null; lastScanStatus: string | null; lastScanDetail: string | null };
 }
+/** Assistant proactif : suggestion d'action (rien n'est exécuté ; la demande est placée dans le champ de saisie). */
+export interface AssistantSuggestion {
+  id: string;
+  kind: "security" | "meeting" | "document" | "reply" | "calendar_conflict" | "meeting_prep";
+  priority: number;
+  title: string;
+  detail: string;
+  prompt: string | null;
+  emailId?: string;
+}
+export const assistantService = {
+  suggestions: (signal?: AbortSignal) =>
+    request<{ available: boolean; reason?: string; google?: string; suggestions: AssistantSuggestion[] }>("/api/assistant/suggestions", {}, signal),
+};
+
 export const notificationsService = {
   list: (params: { group?: NotificationGroup; unreadOnly?: boolean; before?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const q = new URLSearchParams();

@@ -862,6 +862,19 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /api/assistant/suggestions:
+    get:
+      tags: [system]
+      operationId: assistantSuggestions
+      summary: Assistant proactif - suggestions d'actions a partir de Gmail et de l'agenda (rien n'est execute)
+      description: |
+        Reserve aux roles `agentshield.mail-watch.mail-roles` (ADMIN par defaut) ; pour les autres roles, `available=false` et liste vide.
+        Chaque suggestion est une demande a envoyer dans le chat (Guards et approbation habituels). E-mail signale : avertissement sans action.
+      x-roles: [ANALYST, APPROVER, ADMIN]
+      responses:
+        "200": { description: "Suggestions (titres masques, jamais le corps d'un e-mail).", content: { application/json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /api/system/auto-replies:
     get:
       tags: [system]
