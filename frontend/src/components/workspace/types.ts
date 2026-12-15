@@ -257,6 +257,8 @@ export interface PendingAction {
   riskLevel?: "low" | "medium" | "high" | string;
   /** État réel relu par le backend (même machine à états que l'envoi d'un brouillon). */
   status?: SendStatus | string;
+  /** Réunion : créneau vérifié libre dans l'agenda de l'utilisateur par le workflow (revérifié avant la création). */
+  availability?: { status: "free"; checkedAt?: string; timeZone?: string; otherAttendeesChecked?: boolean } | null;
 }
 
 export interface Run {

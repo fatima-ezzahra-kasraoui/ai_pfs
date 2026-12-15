@@ -7,7 +7,7 @@ import {
   Section, SelectField, TableWrap, Tabs, Timeline, useToast,
 } from "../components/ds";
 import {
-  APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, decisionErrorMessage, useApprovalsVersion,
+  APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, attachmentText, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, decisionErrorMessage, useApprovalsVersion,
 } from "../approvals/approvalsStore";
 import { formatDateTime, formatRelative, shortId } from "../format";
 import { useAsync } from "../hooks";
@@ -273,7 +273,7 @@ function ApprovalDetail({ id, canDecide, onClose, onDecided }: { id: string; can
               </Section>
               <Section title="Paramètres et empreinte">
                 <DL items={[
-                  ...Object.entries(p).filter(([k]) => !["subject", "body", "content", "to", "attendees", "email"].includes(k)).map(([k, v]) => [PARAM_LABEL[k] ?? k, typeof v === "object" ? JSON.stringify(v) : String(v)] as [string, string]),
+                  ...Object.entries(p).filter(([k]) => !["subject", "body", "content", "to", "attendees", "email"].includes(k)).map(([k, v]) => [PARAM_LABEL[k] ?? k, Array.isArray(v) ? v.map((x) => attachmentText(x) ?? JSON.stringify(x)).join(" ; ") : typeof v === "object" ? JSON.stringify(v) : String(v)] as [string, string]),
                   ["Empreinte des paramètres", <Code key="h" title="La décision porte sur cette empreinte exacte">{x.parametersHash}</Code>],
                 ]} />
               </Section>

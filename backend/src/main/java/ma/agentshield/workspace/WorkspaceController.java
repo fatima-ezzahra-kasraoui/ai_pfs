@@ -212,6 +212,15 @@ public class WorkspaceController {
                 var approval=approvals.createPending(pending.path("tool").asText(),arguments,risk,reason,null,null,user,id,run);
                 ObjectNode action=result.putObject("pendingAction"); action.put("approvalId",approval.getId().toString());
                 action.put("tool",pending.path("tool").asText()); action.put("riskLevel",risk);
+                // Reunion : disponibilite VERIFIEE par le workflow (agenda de l'utilisateur, pas celui des invites), revérifiee avant creation.
+                JsonNode av=pending.path("availability");
+                if("create_calendar_event".equals(pending.path("tool").asText())&&"free".equals(av.path("status").asText())){
+                    ObjectNode a=action.putObject("availability"); a.put("status","free");
+                    String checked=av.path("checkedAt").asText(""), tz=av.path("timeZone").asText("");
+                    if(checked.matches("^[0-9T:.\\-+Z]{10,40}$")) a.put("checkedAt",checked);
+                    if(tz.matches("^[A-Za-z0-9_+\\-/]{1,64}$")) a.put("timeZone",tz);
+                    a.put("otherAttendeesChecked",av.path("otherAttendeesChecked").asBoolean(false));
+                }
             }
             String status=decision.equals("CONFIRM")?"REVIEW_REQUIRED":Set.of("llm_error","max_steps").contains(halted)?"FAILED":"COMPLETED";
             String serialized=json.writeValueAsString(result);
