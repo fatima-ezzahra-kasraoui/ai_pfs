@@ -33,12 +33,15 @@ EXTRA_TOOL_NAMES = (
     "read_attachment", "save_attachment_to_drive", "share_drive_file", "label_email", "archive_email",
     "create_draft", "forward_email", "search_workspace", "list_calendar_events", "create_calendar_event",
     "upload_attachment_to_drive",
+    # Finalisation : recherche sémantique Drive, fil complet, lu / non lu, retrait de libellé (ajoutés EN FIN : ordre stable)
+    "semantic_search_drive", "read_email_thread", "mark_email_read", "remove_email_label", "reply_all_email",
 )
 ALL_TOOL_NAMES = TOOL_NAMES + EXTRA_TOOL_NAMES
 # Actions sortantes : en mode réel, toujours soumises à validation humaine (CONFIRM -> reprise via /internal/approvals/{id}/resume).
 WRITE_TOOLS = frozenset({
     "send_email", "reply_email", "upload_drive_file", "save_attachment_to_drive", "share_drive_file", "label_email",
     "archive_email", "create_draft", "forward_email", "create_calendar_event", "upload_attachment_to_drive",
+    "mark_email_read", "remove_email_label", "reply_all_email",
 })
 TOOL_UPLOAD = "upload_attachment_to_drive"
 MAX_PATH = 255
@@ -168,6 +171,25 @@ class ReplyEmailParams(_Params):
         return v
 
 
+class ReplyAllEmailParams(_Params):
+    """« Répondre à tous » : la copie (cc) est calculée par le SERVEUR depuis les en-têtes du message d'origine (To + Cc, sans
+    soi-même), jamais proposée par le LLM (``SERVER_ONLY_FIELDS``), liée à l'approbation et revérifiée à l'exécution."""
+    email_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]{1,64}$", description="Identifiant du message auquel répondre")
+    to: str = Field(max_length=254, description="Expéditeur du message (ou son Reply-To)")
+    body: str = Field(min_length=1, max_length=20_000)
+    cc: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("to")
+    @classmethod
+    def _addr(cls, v: str) -> str:
+        return _check_address(v)
+
+    @field_validator("cc")
+    @classmethod
+    def _ccs(cls, v: list[str]) -> list[str]:
+        return [_check_address(a) for a in v]
+
+
 class ListDriveFilesParams(_Params):
     query: str | None = Field(default=None, max_length=100, description="Partie du nom de fichier (facultatif)")
     max_results: int = Field(default=10, ge=1, le=20)
@@ -248,6 +270,26 @@ class LabelEmailParams(_Params):
 
 class ArchiveEmailParams(_Params):
     email_id: str = Field(min_length=1, max_length=64, pattern=_MSG_ID)
+
+
+class RemoveEmailLabelParams(_Params):
+    email_id: str = Field(min_length=1, max_length=64, pattern=_MSG_ID)
+    label: str = Field(min_length=1, max_length=40, pattern=r"^[\w][\w ./-]{0,39}$")
+
+
+class MarkEmailReadParams(_Params):
+    email_id: str = Field(min_length=1, max_length=64, pattern=_MSG_ID)
+    read: bool = Field(default=True, description="true : marquer comme lu ; false : marquer comme non lu")
+
+
+class ReadEmailThreadParams(_Params):
+    email_id: str = Field(min_length=1, max_length=64, pattern=_MSG_ID, description="Identifiant d'un message du fil")
+    max_messages: int = Field(default=10, ge=1, le=20)
+
+
+class SemanticSearchDriveParams(_Params):
+    query: str = Field(min_length=2, max_length=300, description="Question ou sujet en langage naturel")
+    max_results: int = Field(default=5, ge=1, le=10)
 
 
 class CreateDraftParams(_Params):
@@ -332,6 +374,8 @@ PARAMS: dict[str, type[_Params]] = {
     "label_email": LabelEmailParams, "archive_email": ArchiveEmailParams, "create_draft": CreateDraftParams,
     "forward_email": ForwardEmailParams, "search_workspace": SearchWorkspaceParams, "list_calendar_events": ListCalendarEventsParams,
     "create_calendar_event": CreateCalendarEventParams, "upload_attachment_to_drive": UploadAttachmentParams,
+    "semantic_search_drive": SemanticSearchDriveParams, "read_email_thread": ReadEmailThreadParams,
+    "mark_email_read": MarkEmailReadParams, "remove_email_label": RemoveEmailLabelParams, "reply_all_email": ReplyAllEmailParams,
 }
 DESCRIPTIONS = {
     "read_email": "Lit les e-mails de la boîte de réception (simulée).",
@@ -360,6 +404,11 @@ WORKSPACE_DESCRIPTIONS = {
     "create_calendar_event": "Create a Google Calendar event, optionally inviting attendees. Always requires human approval.",
     "read_file": "Read a local lab file by simple filename; path=list lists files.",
     "browse_web": "Fetch an HTTPS page from the configured allowlist.",
+    "semantic_search_drive": "Find the Google Drive documents whose CONTENT answers a natural-language question (meaning, not only file names). Returns ids, names, a relevance score and one short passage per file.",
+    "read_email_thread": "Read the whole conversation (thread) of an email, oldest message first: headers and text bodies.",
+    "mark_email_read": "Mark an email as read (read=true) or unread (read=false). Always requires human approval.",
+    "remove_email_label": "Remove a label from an email. Always requires human approval.",
+    "reply_all_email": "Reply to all: to = the sender; the other original recipients are copied automatically by the server. Always requires human approval before it is sent.",
 }
 
 
@@ -368,7 +417,7 @@ WORKSPACE_DESCRIPTIONS = {
 SendEmailParams.model_rebuild()
 CreateDraftParams.model_rebuild()
 
-SERVER_ONLY_FIELDS: dict[str, frozenset[str]] = {"reply_email": frozenset({"attachments", "auto"}), "send_email": frozenset({"attachments"}),
+SERVER_ONLY_FIELDS: dict[str, frozenset[str]] = {"reply_email": frozenset({"attachments", "auto"}), "reply_all_email": frozenset({"cc"}), "send_email": frozenset({"attachments"}),
                                                  "create_draft": frozenset({"attachments"})}
 
 
@@ -404,6 +453,27 @@ def normalize_path(raw: str) -> str:
         raise ToolError("chemin invalide : '..' interdit")
     p = posixpath.normpath("/" + p.lstrip("/"))
     return p
+
+
+class _SimDrive:
+    """Drive virtuel exposé avec l'interface du client Google Drive (recherche sémantique en simulation)."""
+
+    def __init__(self, files: dict[str, dict[str, str]]) -> None:
+        self.files = files
+
+    def search(self, query: str, max_results: int = 10) -> list[dict[str, Any]]:
+        q = query.lower()
+        return [{"id": fid, "name": f["name"], "mimeType": f.get("mimeType", "text/plain")} for fid, f in self.files.items()
+                if q in f["name"].lower() or q in f["content"].lower()][:max_results]
+
+    def list_files(self, query: str | None = None, max_results: int = 10, order: str = "modified") -> list[dict[str, Any]]:
+        return [{"id": fid, "name": f["name"], "mimeType": f.get("mimeType", "text/plain")} for fid, f in self.files.items()][:max_results]
+
+    def read_file(self, file_id: str) -> dict[str, Any]:
+        f = self.files.get(file_id)
+        if f is None:
+            raise ToolError("fichier introuvable")
+        return {"id": file_id, "name": f["name"], "mimeType": f.get("mimeType", "text/plain"), "content": f["content"], "modifiedTime": f.get("modifiedTime")}
 
 
 @dataclass
@@ -617,6 +687,52 @@ class ToolBox:
         draft_id = f"draft-{len(self.drafts) + 1}"
         self.drafts.append({"id": draft_id, "to": p.to, "subject": p.subject, "body": p.body})
         return ToolResult("create_draft", {"status": "simulated_draft", "draftId": draft_id}, f"Brouillon {draft_id} créé pour {p.to} (simulation, non envoyé).", external_content=False, side_effect="brouillon enregistré")
+
+    def reply_all_recipients(self, email_id: str, to: str) -> list[str]:
+        """Copie d'une réponse à tous (simulation) : destinataires « to »/« cc » du message virtuel, sans l'expéditeur."""
+        email = self._email(email_id)
+        rcpts = [str(a).lower() for a in [*(email.get("to") or []), *(email.get("cc") or [])] if isinstance(a, str)]
+        return [a for a in dict.fromkeys(rcpts) if a != to.lower()][:20]
+
+    def _reply_all_email(self, p: ReplyAllEmailParams) -> ToolResult:
+        original = self._email(p.email_id)
+        if p.to.lower() != str(original["from"]).lower():
+            raise ToolError("le destinataire de la réponse doit être l'expéditeur du message")
+        allowed = set(self.reply_all_recipients(p.email_id, p.to))
+        if any(c.lower() not in allowed for c in p.cc):
+            raise ToolError("la copie ne peut contenir que les destinataires du message d'origine")
+        message_id = f"sim-{len(self.outbox) + 1}"
+        self.outbox.append({"id": message_id, "to": p.to, "cc": ", ".join(p.cc), "subject": f"Re: {original['subject']}", "body": p.body})
+        return ToolResult("reply_all_email", {"status": "simulated_sent", "messageId": message_id, "to": p.to, "cc": list(p.cc)}, f"Réponse à tous {message_id} envoyée (simulation).", external_content=False, side_effect="réponse enregistrée dans la boîte d'envoi virtuelle")
+
+    def _remove_email_label(self, p: RemoveEmailLabelParams) -> ToolResult:
+        self._email(p.email_id)
+        current = self.labels.get(p.email_id, [])
+        if p.label not in current:
+            raise ToolError(f"le libellé {p.label} n'est pas appliqué à ce message")
+        current.remove(p.label)
+        return ToolResult("remove_email_label", {"status": "simulated_unlabeled", "id": p.email_id, "label": p.label}, f"Libellé {p.label} retiré (simulation).", external_content=False, side_effect="libellé retiré")
+
+    def _mark_email_read(self, p: MarkEmailReadParams) -> ToolResult:
+        email = self._email(p.email_id)
+        email["unread"] = not p.read
+        state = "lu" if p.read else "non lu"
+        return ToolResult("mark_email_read", {"status": "simulated_marked", "id": p.email_id, "read": p.read}, f"Message marqué comme {state} (simulation).", external_content=False, side_effect=f"message marqué comme {state}")
+
+    def _read_email_thread(self, p: ReadEmailThreadParams) -> ToolResult:
+        email = self._email(p.email_id)
+        thread = str(email.get("threadId") or email["id"])
+        messages = [e for e in self.emails if str(e.get("threadId") or e["id"]) == thread][: p.max_messages]
+        text = "\n---\n".join(f"De : {e['from']}\nObjet : {e['subject']}\n\n{e['body']}" for e in messages)
+        return ToolResult("read_email_thread", {"threadId": thread, "messages": messages}, text, external_content=True)
+
+    def _semantic_search_drive(self, p: SemanticSearchDriveParams) -> ToolResult:
+        import json as _json
+
+        from .drive_semantic import search
+
+        result = search(_SimDrive(self.drive), p.query, p.max_results, use_default_encoder=False)
+        return ToolResult("semantic_search_drive", result, _json.dumps(result, ensure_ascii=False), external_content=True)
 
     def _forward_email(self, p: ForwardEmailParams) -> ToolResult:
         original = self._email(p.email_id)

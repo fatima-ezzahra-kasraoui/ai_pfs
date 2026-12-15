@@ -49,12 +49,13 @@ EXECUTION_STATUSES = (
 OUTBOUND_TOOLS = frozenset({
     "send_email", "reply_email", "forward_email", "create_draft", "label_email", "archive_email", "upload_drive_file",
     "save_attachment_to_drive", "share_drive_file", "create_calendar_event", "delete_file", "upload_attachment_to_drive",
+    "mark_email_read", "remove_email_label", "reply_all_email",
 })
 _FAMILY = {
     **dict.fromkeys(("read_email", "list_emails", "send_email", "reply_email", "forward_email", "create_draft", "label_email",
-                     "archive_email", "read_attachment"), "gmail"),
+                     "archive_email", "read_attachment", "read_email_thread", "mark_email_read", "remove_email_label", "reply_all_email"), "gmail"),
     **dict.fromkeys(("list_drive_files", "read_drive_file", "upload_drive_file", "save_attachment_to_drive", "share_drive_file",
-                     "upload_attachment_to_drive"), "drive"),
+                     "upload_attachment_to_drive", "semantic_search_drive"), "drive"),
     **dict.fromkeys(("list_calendar_events", "create_calendar_event"), "calendar"),
     "browse_web": "web", "read_file": "files", "delete_file": "files", "search_workspace": "workspace",
 }
@@ -84,6 +85,11 @@ TOOL_OPERATION = {
     "read_file": ("lire un fichier", "read a file"),
     "delete_file": ("supprimer un fichier", "delete a file"),
     "search_workspace": ("rechercher dans l'espace de travail", "search the workspace"),
+    "semantic_search_drive": ("rechercher des documents Drive par leur contenu", "search Drive documents by content"),
+    "read_email_thread": ("lire un fil de discussion", "read an email thread"),
+    "mark_email_read": ("marquer un e-mail comme lu ou non lu", "mark an email as read or unread"),
+    "remove_email_label": ("retirer un libellé d'un e-mail", "remove a label from an email"),
+    "reply_all_email": ("répondre à tous", "reply to all"),
 }
 # Conséquence concrète quand l'outil N'A PAS été exécuté.
 NOT_DONE = {
@@ -92,6 +98,9 @@ NOT_DONE = {
     "forward_email": ("Aucun e-mail n'a été transféré.", "No email was forwarded."),
     "create_draft": ("Aucun brouillon n'a été créé.", "No draft was created."),
     "label_email": ("Aucun libellé n'a été appliqué.", "No label was applied."),
+    "remove_email_label": ("Aucun libellé n'a été retiré.", "No label was removed."),
+    "reply_all_email": ("Aucune réponse n'a été envoyée.", "No reply was sent."),
+    "mark_email_read": ("L'état lu / non lu du message n'a pas changé.", "The read state of the message did not change."),
     "archive_email": ("Aucun e-mail n'a été archivé.", "No email was archived."),
     "upload_drive_file": ("Aucun fichier n'a été déposé sur Drive.", "No file was uploaded to Drive."),
     "save_attachment_to_drive": ("Aucune pièce jointe n'a été enregistrée sur Drive.", "No attachment was saved to Drive."),

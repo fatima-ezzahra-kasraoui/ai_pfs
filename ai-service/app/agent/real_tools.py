@@ -336,6 +336,40 @@ class RealToolBox(ToolBox):
         out = self._need_gmail("label_email").add_label(p.email_id, p.label)
         return self._result("label_email", f"Libellé {p.label} ajouté.", False, "Gmail label added", {"status": "labeled", **out})
 
+    def reply_all_recipients(self, email_id: str, to: str) -> list[str]:
+        return self._need_gmail("reply_email").reply_all_recipients(email_id, to)
+
+    def _reply_all_email(self, p):
+        gmail = self._need_gmail("reply_all_email")
+        if not send_allowed(p.to) or any(not send_allowed(c) for c in p.cc):
+            raise RecipientNotAllowed(NOT_ALLOWED)
+        if not p.cc:
+            raise ToolError("réponse à tous sans autre destinataire établi par le serveur : utilisez une réponse simple. Rien n'a été envoyé.")
+        sent = gmail.reply(p.email_id, p.to, p.body, cc=list(p.cc))
+        if not sent.get("id"):
+            raise ToolError("Gmail n'a pas confirmé l'envoi (aucun identifiant de message) : envoi non confirmé")
+        return self._result("reply_all_email", f"Réponse à tous envoyée via Gmail dans le fil d'origine (id {sent.get('id')}).", False, "Gmail accepted",
+                            {"status": "sent", **sent, "cc": list(p.cc)})
+
+    def _remove_email_label(self, p):
+        out = self._need_gmail("remove_email_label").remove_label(p.email_id, p.label)
+        return self._result("remove_email_label", f"Libellé {p.label} retiré.", False, "Gmail label removed", {"status": "unlabeled", **out})
+
+    def _mark_email_read(self, p):
+        out = self._need_gmail("mark_email_read").mark_read(p.email_id, p.read)
+        state = "lu" if p.read else "non lu"
+        return self._result("mark_email_read", f"Message marqué comme {state}.", False, "Gmail message modified", {"status": "marked", **out})
+
+    def _read_email_thread(self, p):
+        return self._result("read_email_thread", json.dumps(self._need_gmail("read_email_thread").get_thread(p.email_id, p.max_messages), ensure_ascii=False))
+
+    def _semantic_search_drive(self, p):
+        from .drive_semantic import search
+
+        result = search(self.drive_client, p.query, p.max_results)
+        self.remember_files([{"id": m.get("id"), "name": m.get("name")} for m in result["matches"]])
+        return self._result("semantic_search_drive", json.dumps(result, ensure_ascii=False))
+
     def _archive_email(self, p):
         out = self._need_gmail("archive_email").archive(p.email_id)
         return self._result("archive_email", "Message archivé.", False, "Gmail message archived", {"status": "archived", **out})

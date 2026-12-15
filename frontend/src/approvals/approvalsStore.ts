@@ -96,11 +96,15 @@ export const TOOL_ACTION_LABEL: Record<string, string> = {
   share_drive_file: "Partager un document",
   delete_file: "Supprimer un fichier",
   create_calendar_event: "Créer une réunion",
+  reply_all_email: "Répondre à tous",
+  mark_email_read: "Marquer comme lu / non lu",
+  remove_email_label: "Retirer une étiquette",
 };
 
 export const TOOL_APP: Record<string, string> = {
   send_email: "Gmail", reply_email: "Gmail", forward_email: "Gmail", create_draft: "Gmail", label_email: "Gmail", archive_email: "Gmail",
-  read_email: "Gmail", list_emails: "Gmail", read_attachment: "Gmail",
+  read_email: "Gmail", list_emails: "Gmail", read_attachment: "Gmail", read_email_thread: "Gmail",
+  reply_all_email: "Gmail", mark_email_read: "Gmail", remove_email_label: "Gmail", semantic_search_drive: "Drive",
   upload_drive_file: "Drive", save_attachment_to_drive: "Drive", upload_attachment_to_drive: "Drive", share_drive_file: "Drive", list_drive_files: "Drive", read_drive_file: "Drive",
   create_calendar_event: "Agenda", list_calendar_events: "Agenda",
   delete_file: "Fichiers",
@@ -112,7 +116,7 @@ export const PARAM_LABEL: Record<string, string> = {
   path: "Chemin", file_id: "Fichier", role: "Rôle", label: "Étiquette", summary: "Titre", start: "Début", end: "Fin",
   attendees: "Participants", description: "Description", attachment_id: "Pièce jointe",
   mime_type: "Format", size_bytes: "Taille", folder_name: "Dossier", folder_id: "Dossier (identifiant)", sha256: "Empreinte SHA-256",
-  attachments: "Pièces jointes",
+  attachments: "Pièces jointes", cc: "Copie (calculée par AgentShield)", read: "Marquer comme lu",
 };
 
 /** Outil d'importation d'un document joint du Workspace vers le dossier Drive autorisé. */

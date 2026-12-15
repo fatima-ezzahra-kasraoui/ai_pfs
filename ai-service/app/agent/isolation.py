@@ -36,6 +36,8 @@ from ..guards.content_sanitizer import sanitize_content
 SOURCES: dict[str, dict[str, tuple[str, ...]]] = {
     "emails": {"untrusted": ("from", "subject", "snippet", "date"), "kept": ("id", "receivedAt", "unread")},
     "files": {"untrusted": ("name",), "kept": ("id", "mimeType", "kind", "modifiedTime", "createdTime")},
+    # Recherche sémantique Drive : le nom et le passage sont rédigés par des tiers ; score et méthode sont calculés par AgentShield.
+    "matches": {"untrusted": ("name", "passage"), "kept": ("id", "mimeType", "kind", "modifiedTime", "score", "method", "passageWithheld")},
     "events": {"untrusted": ("summary", "description", "location", "organizer", "attendees"),
                "kept": ("id", "start", "end", "allDay", "status", "timeZone", "recurring")},
 }
@@ -44,6 +46,7 @@ STRUCTURED_TOOLS: dict[str, tuple[str, ...]] = {
     "search_workspace": ("emails", "files"),
     "list_drive_files": ("files",),
     "list_calendar_events": ("events",),
+    "semantic_search_drive": ("matches",),
 }
 ISOLATED = "isolated_injection"
 SUSPICIOUS = "suspicious_content"
