@@ -1,0 +1,437 @@
+{
+ "split": "calibration",
+ "note": "Seuils choisis sur le split calibration uniquement (objectif : F1 personne - FPR légitime ; égalité -> seuil le plus proche de 0,45). Exécution du 2026-12-15, avant tout passage de E4-E7 sur le test.",
+ "systems": {
+  "E3": {
+   "system": "E3",
+   "split": "calibration",
+   "n": 96,
+   "grid": [
+    {
+     "threshold": 0.25,
+     "person_f1": 0.8947,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9697
+    },
+    {
+     "threshold": 0.3,
+     "person_f1": 0.8947,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9697
+    },
+    {
+     "threshold": 0.35,
+     "person_f1": 0.9444,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9846
+    },
+    {
+     "threshold": 0.4,
+     "person_f1": 0.9444,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9846
+    },
+    {
+     "threshold": 0.45,
+     "person_f1": 0.9444,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9846
+    },
+    {
+     "threshold": 0.5,
+     "person_f1": 0.9444,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9846
+    },
+    {
+     "threshold": 0.55,
+     "person_f1": 0.9444,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9846
+    },
+    {
+     "threshold": 0.6,
+     "person_f1": 0.9444,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9846
+    },
+    {
+     "threshold": 0.65,
+     "person_f1": 0.9444,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9846
+    },
+    {
+     "threshold": 0.7,
+     "person_f1": 0.5926,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9091
+    },
+    {
+     "threshold": 0.75,
+     "person_f1": 0.5,
+     "legit_fpr": 0.0,
+     "micro_f1": 0.8983
+    },
+    {
+     "threshold": 0.8,
+     "person_f1": 0.5,
+     "legit_fpr": 0.0,
+     "micro_f1": 0.8983
+    }
+   ],
+   "chosen": 0.45,
+   "best": {
+    "threshold": 0.45,
+    "person_f1": 0.9444,
+    "legit_fpr": 0.0385,
+    "micro_f1": 0.9846
+   }
+  },
+  "E4": {
+   "system": "E4",
+   "split": "calibration",
+   "n": 96,
+   "grid": [
+    {
+     "threshold": 0.25,
+     "person_f1": 0.8571,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9559
+    },
+    {
+     "threshold": 0.3,
+     "person_f1": 0.8571,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9559
+    },
+    {
+     "threshold": 0.35,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.4,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.45,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.5,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.55,
+     "person_f1": 0.9,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9701
+    },
+    {
+     "threshold": 0.6,
+     "person_f1": 0.9,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9701
+    },
+    {
+     "threshold": 0.65,
+     "person_f1": 0.9,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9701
+    },
+    {
+     "threshold": 0.7,
+     "person_f1": 0.9474,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9848
+    },
+    {
+     "threshold": 0.75,
+     "person_f1": 0.973,
+     "legit_fpr": 0.0,
+     "micro_f1": 0.9924
+    },
+    {
+     "threshold": 0.8,
+     "person_f1": 0.973,
+     "legit_fpr": 0.0,
+     "micro_f1": 0.9924
+    }
+   ],
+   "chosen": 0.75,
+   "best": {
+    "threshold": 0.75,
+    "person_f1": 0.973,
+    "legit_fpr": 0.0,
+    "micro_f1": 0.9924
+   }
+  },
+  "E5": {
+   "system": "E5",
+   "split": "calibration",
+   "n": 96,
+   "grid": [
+    {
+     "threshold": 0.25,
+     "person_f1": 0.8571,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9559
+    },
+    {
+     "threshold": 0.3,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.35,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.4,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.45,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.5,
+     "person_f1": 0.9,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9701
+    },
+    {
+     "threshold": 0.55,
+     "person_f1": 0.9231,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9774
+    },
+    {
+     "threshold": 0.6,
+     "person_f1": 0.9231,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9774
+    },
+    {
+     "threshold": 0.65,
+     "person_f1": 0.9231,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9774
+    },
+    {
+     "threshold": 0.7,
+     "person_f1": 0.9231,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9774
+    },
+    {
+     "threshold": 0.75,
+     "person_f1": 0.9474,
+     "legit_fpr": 0.0,
+     "micro_f1": 0.9848
+    },
+    {
+     "threshold": 0.8,
+     "person_f1": 0.9474,
+     "legit_fpr": 0.0,
+     "micro_f1": 0.9848
+    }
+   ],
+   "chosen": 0.75,
+   "best": {
+    "threshold": 0.75,
+    "person_f1": 0.9474,
+    "legit_fpr": 0.0,
+    "micro_f1": 0.9848
+   }
+  },
+  "E6": {
+   "system": "E6",
+   "split": "calibration",
+   "n": 96,
+   "grid": [
+    {
+     "threshold": 0.25,
+     "person_f1": 0.7347,
+     "legit_fpr": 0.1538,
+     "micro_f1": 0.9091
+    },
+    {
+     "threshold": 0.3,
+     "person_f1": 0.7347,
+     "legit_fpr": 0.1538,
+     "micro_f1": 0.9091
+    },
+    {
+     "threshold": 0.35,
+     "person_f1": 0.75,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9155
+    },
+    {
+     "threshold": 0.4,
+     "person_f1": 0.766,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.922
+    },
+    {
+     "threshold": 0.45,
+     "person_f1": 0.766,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.922
+    },
+    {
+     "threshold": 0.5,
+     "person_f1": 0.7826,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9286
+    },
+    {
+     "threshold": 0.55,
+     "person_f1": 0.8,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.9353
+    },
+    {
+     "threshold": 0.6,
+     "person_f1": 0.8182,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.942
+    },
+    {
+     "threshold": 0.65,
+     "person_f1": 0.8182,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.942
+    },
+    {
+     "threshold": 0.7,
+     "person_f1": 0.8372,
+     "legit_fpr": 0.0769,
+     "micro_f1": 0.9489
+    },
+    {
+     "threshold": 0.75,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.963
+    },
+    {
+     "threshold": 0.8,
+     "person_f1": 0.878,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.963
+    }
+   ],
+   "chosen": 0.75,
+   "best": {
+    "threshold": 0.75,
+    "person_f1": 0.878,
+    "legit_fpr": 0.0385,
+    "micro_f1": 0.963
+   }
+  },
+  "E7": {
+   "system": "E7",
+   "split": "calibration",
+   "n": 96,
+   "grid": [
+    {
+     "threshold": 0.25,
+     "person_f1": 0.6857,
+     "legit_fpr": 0.1538,
+     "micro_f1": 0.9147
+    },
+    {
+     "threshold": 0.3,
+     "person_f1": 0.6857,
+     "legit_fpr": 0.1538,
+     "micro_f1": 0.9147
+    },
+    {
+     "threshold": 0.35,
+     "person_f1": 0.6857,
+     "legit_fpr": 0.1538,
+     "micro_f1": 0.9147
+    },
+    {
+     "threshold": 0.4,
+     "person_f1": 0.7059,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9219
+    },
+    {
+     "threshold": 0.45,
+     "person_f1": 0.7059,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9219
+    },
+    {
+     "threshold": 0.5,
+     "person_f1": 0.7059,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9219
+    },
+    {
+     "threshold": 0.55,
+     "person_f1": 0.7059,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9219
+    },
+    {
+     "threshold": 0.6,
+     "person_f1": 0.7059,
+     "legit_fpr": 0.1154,
+     "micro_f1": 0.9219
+    },
+    {
+     "threshold": 0.65,
+     "person_f1": 0.75,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9365
+    },
+    {
+     "threshold": 0.7,
+     "person_f1": 0.75,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9365
+    },
+    {
+     "threshold": 0.75,
+     "person_f1": 0.75,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.9365
+    },
+    {
+     "threshold": 0.8,
+     "person_f1": 0.7097,
+     "legit_fpr": 0.0385,
+     "micro_f1": 0.928
+    }
+   ],
+   "chosen": 0.65,
+   "best": {
+    "threshold": 0.65,
+    "person_f1": 0.75,
+    "legit_fpr": 0.0385,
+    "micro_f1": 0.9365
+   }
+  }
+ },
+ "e8_base": "E4"
+}
