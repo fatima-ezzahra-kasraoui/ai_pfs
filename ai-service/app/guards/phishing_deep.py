@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Any
@@ -31,11 +31,10 @@ class DeepPhishingDetector:
 
     @classmethod
     def load(cls) -> DeepPhishingDetector:
-        import torch
         from peft import PeftModel
         from transformers import (
-            AutoTokenizer,
             AutoModelForSequenceClassification,
+            AutoTokenizer,
         )
 
         manifest = json.loads(

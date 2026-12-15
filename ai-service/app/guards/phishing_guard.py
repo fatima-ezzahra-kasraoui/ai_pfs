@@ -14,9 +14,8 @@ import logging
 import math
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from dataclasses import replace
 from typing import Any
 
 from .phishing_features import explain, official_only, signals, to_model_text
@@ -148,9 +147,7 @@ class PhishingGuard:
         if use_v4 and guard.pipeline is not None:
 
             try:
-                from .phishing_deep import (
-                    DeepPhishingDetector
-                )
+                from .phishing_deep import DeepPhishingDetector
 
                 guard.deep_detector = (
                     DeepPhishingDetector.load()
