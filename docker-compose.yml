@@ -76,6 +76,11 @@ services:
       DEV_SEED_PASSWORD: ${DEV_SEED_PASSWORD:-}
       AI_SERVICE_URL: http://ai-service:8000
       AI_SERVICE_TIMEOUT_MS: ${AI_SERVICE_TIMEOUT_MS:-600000}
+      # Réponses automatiques : vérification planifiée (aucun envoi sans approbation humaine). Désactivées tant qu'un
+      # administrateur ne les active pas dans Paramètres > Réponses automatiques.
+      AUTOREPLY_SCHEDULER_ENABLED: ${AUTOREPLY_SCHEDULER_ENABLED:-true}
+      AUTOREPLY_TICK: ${AUTOREPLY_TICK:-PT1M}
+      AUTOREPLY_SCAN_TIMEOUT_MS: ${AUTOREPLY_SCAN_TIMEOUT_MS:-600000}
       AI_SERVICE_KEY: ${AI_SERVICE_KEY}
       # Utilises a partir de AS-S1-016 (Flyway / JPA).
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
