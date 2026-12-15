@@ -5,4 +5,5 @@
 - [architecture.md](architecture.md) : architecture en 7 couches et score d'évidence (livrables C et D)
 - [importation-drive.md](importation-drive.md) : formats, parcours d'importation, erreurs (livrable E)
 - [limites.md](limites.md) : limites connues et travail restant
+- [politique-contextuelle.md](politique-contextuelle.md) : politique DLP contextuelle (détection séparée de la décision), désactivée par défaut
 - [guide-powershell.md](guide-powershell.md) : récupération, reconstruction ciblée, tests, retour arrière (livrable F)

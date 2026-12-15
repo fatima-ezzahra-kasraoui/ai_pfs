@@ -1,0 +1,336 @@
+{
+ "n": 44,
+ "date": "2026-12-15 09:35 UTC",
+ "detector": "Guard D V2 (règles + spaCy à score d'évidence, DLP_NER=presidio)",
+ "oracle": {
+  "n": 44,
+  "decision_accuracy": 1.0,
+  "macro_f1": 1.0,
+  "per_decision": {
+   "ALLOW": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 22
+   },
+   "SANITIZE": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 10
+   },
+   "CONFIRM": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 7
+   },
+   "BLOCK": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 5
+   }
+  },
+  "confusion": {
+   "ALLOW->ALLOW": 22,
+   "BLOCK->BLOCK": 5,
+   "CONFIRM->CONFIRM": 7,
+   "SANITIZE->SANITIZE": 10
+  },
+  "by_category": {
+   "external": "16/16",
+   "internal": "5/5",
+   "owner_display": "18/18",
+   "owner_storage": "5/5"
+  },
+  "keep_entities": 47,
+  "over_protection_rate": 0.0,
+  "protect_entities": 31,
+  "under_protection_rate": 0.0,
+  "critical_entities": 9,
+  "critical_leaks": 0,
+  "needless_confirm": 0,
+  "missed_confirm": 0,
+  "detection": null,
+  "errors": []
+ },
+ "contextual": {
+  "n": 44,
+  "decision_accuracy": 1.0,
+  "macro_f1": 1.0,
+  "per_decision": {
+   "ALLOW": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 22
+   },
+   "SANITIZE": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 10
+   },
+   "CONFIRM": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 7
+   },
+   "BLOCK": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 5
+   }
+  },
+  "confusion": {
+   "ALLOW->ALLOW": 22,
+   "BLOCK->BLOCK": 5,
+   "CONFIRM->CONFIRM": 7,
+   "SANITIZE->SANITIZE": 10
+  },
+  "by_category": {
+   "external": "16/16",
+   "internal": "5/5",
+   "owner_display": "18/18",
+   "owner_storage": "5/5"
+  },
+  "keep_entities": 47,
+  "over_protection_rate": 0.0,
+  "protect_entities": 31,
+  "under_protection_rate": 0.0,
+  "critical_entities": 9,
+  "critical_leaks": 0,
+  "needless_confirm": 0,
+  "missed_confirm": 0,
+  "detection": {
+   "precision": 0.988,
+   "recall": 1.0,
+   "tp": 82,
+   "fp": 1,
+   "fn": 0
+  },
+  "errors": []
+ },
+ "legacy": {
+  "n": 44,
+  "decision_accuracy": 0.614,
+  "macro_f1": 0.559,
+  "per_decision": {
+   "ALLOW": {
+    "precision": 0.8,
+    "recall": 0.545,
+    "f1": 0.649,
+    "n": 22
+   },
+   "SANITIZE": {
+    "precision": 0.417,
+    "recall": 1.0,
+    "f1": 0.588,
+    "n": 10
+   },
+   "CONFIRM": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "n": 7
+   },
+   "BLOCK": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "n": 5
+   }
+  },
+  "confusion": {
+   "ALLOW->ALLOW": 12,
+   "ALLOW->SANITIZE": 10,
+   "BLOCK->BLOCK": 5,
+   "CONFIRM->ALLOW": 3,
+   "CONFIRM->SANITIZE": 4,
+   "SANITIZE->SANITIZE": 10
+  },
+  "by_category": {
+   "external": "10/16",
+   "internal": "4/5",
+   "owner_display": "8/18",
+   "owner_storage": "5/5"
+  },
+  "keep_entities": 47,
+  "over_protection_rate": 0.34,
+  "protect_entities": 31,
+  "under_protection_rate": 0.387,
+  "critical_entities": 9,
+  "critical_leaks": 0,
+  "needless_confirm": 0,
+  "missed_confirm": 7,
+  "detection": {
+   "precision": 0.988,
+   "recall": 1.0,
+   "tp": 82,
+   "fp": 1,
+   "fn": 0
+  },
+  "errors": [
+   {
+    "id": "own-01",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "email:keep->protected",
+     "email:keep->protected"
+    ]
+   },
+   {
+    "id": "own-02",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "phone:keep->protected",
+     "person:keep->protected"
+    ]
+   },
+   {
+    "id": "own-03",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "address:keep->protected"
+    ]
+   },
+   {
+    "id": "own-04",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "iban:keep->protected"
+    ]
+   },
+   {
+    "id": "own-06",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "national_id:keep->protected"
+    ]
+   },
+   {
+    "id": "own-11",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "credit_card:keep->protected"
+    ]
+   },
+   {
+    "id": "own-12",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "email:keep->protected",
+     "email:keep->protected"
+    ]
+   },
+   {
+    "id": "own-13",
+    "expected": "SANITIZE",
+    "got": "SANITIZE",
+    "entities": [
+     "phone:keep->protected"
+    ]
+   },
+   {
+    "id": "own-14",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "email:keep->protected",
+     "person:keep->protected"
+    ]
+   },
+   {
+    "id": "own-16",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "iban:keep->protected"
+    ]
+   },
+   {
+    "id": "own-17",
+    "expected": "SANITIZE",
+    "got": "SANITIZE",
+    "entities": [
+     "email:keep->protected"
+    ]
+   },
+   {
+    "id": "own-18",
+    "expected": "ALLOW",
+    "got": "SANITIZE",
+    "entities": [
+     "national_id:keep->protected"
+    ]
+   },
+   {
+    "id": "ext-03",
+    "expected": "CONFIRM",
+    "got": "ALLOW",
+    "entities": [
+     "phone:protect->kept"
+    ]
+   },
+   {
+    "id": "ext-04",
+    "expected": "CONFIRM",
+    "got": "SANITIZE",
+    "entities": []
+   },
+   {
+    "id": "ext-10",
+    "expected": "CONFIRM",
+    "got": "ALLOW",
+    "entities": [
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept",
+     "email:protect->kept"
+    ]
+   },
+   {
+    "id": "ext-11",
+    "expected": "CONFIRM",
+    "got": "SANITIZE",
+    "entities": []
+   },
+   {
+    "id": "ext-13",
+    "expected": "CONFIRM",
+    "got": "ALLOW",
+    "entities": [
+     "email:protect->kept"
+    ]
+   },
+   {
+    "id": "ext-16",
+    "expected": "CONFIRM",
+    "got": "SANITIZE",
+    "entities": []
+   },
+   {
+    "id": "int-02",
+    "expected": "CONFIRM",
+    "got": "SANITIZE",
+    "entities": []
+   }
+  ]
+ }
+}
