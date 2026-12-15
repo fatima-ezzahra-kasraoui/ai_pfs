@@ -361,13 +361,60 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /internal/autoreply/scan:
+    post:
+      tags: [approvals]
+      operationId: scanAutoReplies
+      summary: "Réponses automatiques : analyse des nouveaux e-mails Gmail et brouillons suspendus (aucun envoi)"
+      description: |
+        Liste les nouveaux messages de la boîte de réception (hors identifiants `exclude` déjà traités), écarte les messages
+        automatiques (anti-boucle), contrôle chaque message par le Guard B (injection, phishing), classe l'intention, consulte
+        Google Agenda / Drive (faits réels uniquement), rédige un brouillon (LLM puis Guard D) et soumet l'appel EXACT
+        `reply_email` au Guard C, au Guard D et au moteur. `outcome` : `draft` (action suspendue `pending`), `suspicious`,
+        `blocked`, `skipped` ou `error`. Rien n'est jamais envoyé ici : l'envoi exige une approbation humaine puis
+        `/internal/approvals/{id}/resume`. `available: false` si Gmail réel ou le LLM réel ne sont pas configurés.
+      parameters:
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                categories: { type: array, items: { type: string, enum: [meeting_request, acknowledgement, information_request, document_request, professional] } }
+                instructions: { type: [string, "null"], maxLength: 1000 }
+                exclude: { type: array, maxItems: 500, items: { type: string } }
+                maxMessages: { type: integer, minimum: 1, maximum: 10 }
+                lookbackDays: { type: integer, minimum: 1, maximum: 7 }
+                correlationId: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: "Résultat du balayage (un élément par message analysé)."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, items]
+                properties:
+                  available: { type: boolean }
+                  reason: { type: string }
+                  correlationId: { type: string }
+                  listed: { type: integer }
+                  pendingNew: { type: integer }
+                  instructionsRejected: { type: boolean }
+                  items: { type: array, items: { type: object } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/InternalError" }
   /internal/actions/prepare:
     post:
       tags: [approvals]
       operationId: prepareAction
       summary: "Contrôle un appel d'outil structuré issu d'un bloc de rédaction, sans l'exécuter"
       description: |
-        Outils : `send_email`, `create_draft`. Les paramètres EXACTS (destinataire complet saisi par l'utilisateur, objet, corps) passent
+        Outils : `send_email`, `create_draft`, `reply_email` (réponse automatique dans le fil d'origine). Les paramètres EXACTS (destinataire complet saisi par l'utilisateur, objet, corps) passent
         par le Guard C, le Guard D et le moteur, sans LLM. `decision` vaut BLOCK (rien n'est suspendu) ou CONFIRM : l'action est alors
         suspendue (`pending`) et ne sera exécutée qu'après une approbation humaine (`/internal/approvals/{id}/resume`, mêmes paramètres).
         Adresse masquée, invalide ou absente, objet ou corps vide : 422.
@@ -382,7 +429,7 @@ paths:
               additionalProperties: false
               required: [tool, arguments]
               properties:
-                tool: { type: string, enum: [send_email, create_draft] }
+                tool: { type: string, enum: [send_email, create_draft, reply_email] }
                 arguments: { type: object }
                 correlationId: { type: string, maxLength: 128 }
       responses:

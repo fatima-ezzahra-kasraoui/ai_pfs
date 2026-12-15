@@ -25,7 +25,12 @@ MAX_ATTACHMENT_BYTES = 5_000_000
 MAX_BODY_CHARS = 20_000
 MAX_LINKS = 50
 MAX_LIST = 10
-KEPT_HEADERS = ("From", "To", "Cc", "Subject", "Date", "Reply-To", "Message-ID", "References", "Authentication-Results")
+KEPT_HEADERS = ("From", "To", "Cc", "Subject", "Date", "Reply-To", "Message-ID", "References", "Authentication-Results",
+                # Réponses automatiques : en-têtes de prévention des boucles (RFC 3834, listes de diffusion, répondeurs).
+                "In-Reply-To", "Auto-Submitted", "Precedence", "List-Id", "List-Unsubscribe", "X-Auto-Response-Suppress",
+                "X-Autoreply", "X-Autorespond", "X-AgentShield-AutoReply", "Return-Path")
+# Réponse automatique approuvée : marquée pour que les autres répondeurs (et AgentShield) ne répondent jamais à leur tour.
+AUTO_REPLY_HEADERS = {"Auto-Submitted": "auto-replied", "X-Auto-Response-Suppress": "All", "X-AgentShield-AutoReply": "1"}
 
 
 class _HTMLText(HTMLParser):
@@ -127,6 +132,7 @@ def parse_message(message: dict[str, Any]) -> dict[str, Any]:
         "id": message.get("id"), "threadId": message.get("threadId"), "headers": headers,
         "snippet": str(message.get("snippet", ""))[:500], "body": body[:MAX_BODY_CHARS], "truncated": len(body) > MAX_BODY_CHARS,
         "links": links, "labels": message.get("labelIds") or [], "attachments": attachments[:20],
+        "receivedAt": received_at(message.get("internalDate")),
     }
 
 
@@ -178,6 +184,27 @@ class GmailClient:
             out.append(row)
         return out
 
+    def list_ids(self, query: str, max_results: int = 50) -> list[str]:
+        """Identifiants des messages de la boîte de réception correspondant à ``query`` (les plus récents d'abord), pagination bornée.
+
+        Réponses automatiques : seuls les identifiants sont lus ici ; chaque message est ensuite lu et contrôlé (Guard B) un par un."""
+        wanted = max(1, min(int(max_results), 100))
+        out: list[str] = []
+        token = None
+        for _ in range(5):
+            params: dict[str, Any] = {"maxResults": min(50, wanted - len(out)), "labelIds": "INBOX", "q": query[:200]}
+            if token:
+                params["pageToken"] = token
+            data = self.api.get_json("messages", params=params)
+            for item in data.get("messages") or []:
+                ident = str(item.get("id", ""))
+                if MESSAGE_ID.fullmatch(ident) and ident not in out:
+                    out.append(ident)
+            token = data.get("nextPageToken")
+            if len(out) >= wanted or not isinstance(token, str) or not token:
+                break
+        return out[:wanted]
+
     def latest_id(self) -> str | None:
         listing = self.api.get_json("messages", params={"maxResults": 1, "labelIds": "INBOX"})
         messages = listing.get("messages") or []
@@ -186,7 +213,8 @@ class GmailClient:
     def get_message(self, ident: str) -> dict[str, Any]:
         return parse_message(self.api.get_json("messages/" + check_id(ident), params={"format": "full"}, max_bytes=2_000_000))
 
-    def send(self, to: str, subject: str, body: str, *, thread_id: str | None = None, in_reply_to: str | None = None, references: str | None = None) -> dict[str, Any]:
+    def send(self, to: str, subject: str, body: str, *, thread_id: str | None = None, in_reply_to: str | None = None, references: str | None = None,
+             attachments: list[tuple[str, str, bytes]] | None = None, auto: bool = False) -> dict[str, Any]:
         msg = EmailMessage()
         if self.sender:
             msg["From"] = self.sender
@@ -195,7 +223,13 @@ class GmailClient:
         if in_reply_to:
             msg["In-Reply-To"] = in_reply_to
             msg["References"] = (references + " " + in_reply_to).strip() if references else in_reply_to
+        if auto:
+            for name, value in AUTO_REPLY_HEADERS.items():
+                msg[name] = value
         msg.set_content(body)
+        for filename, mime, data in attachments or []:
+            maintype, _, subtype = (mime or "application/octet-stream").partition("/")
+            msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=filename)
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
         payload: dict[str, Any] = {"raw": raw}
         if thread_id:
@@ -267,7 +301,7 @@ class GmailClient:
                   f"Objet : {h.get('Subject', '')}\n\n{original['body']}")
         return self.send(to, subject[:200], quoted, thread_id=original.get("threadId"))
 
-    def reply(self, ident: str, to: str, body: str) -> dict[str, Any]:
+    def reply(self, ident: str, to: str, body: str, *, attachments: list[tuple[str, str, bytes]] | None = None, auto: bool = False) -> dict[str, Any]:
         """Répond dans le fil d'un message. ``to`` doit être l'expéditeur (ou son Reply-To) : jamais une autre adresse."""
         original = self.get_message(ident)
         headers = original["headers"]
@@ -275,7 +309,13 @@ class GmailClient:
         allowed |= {a.lower() for _, a in getaddresses([headers.get("Reply-To", "")]) if a}
         if address_of(to) not in allowed:
             raise GoogleAPIError("le destinataire de la réponse doit être l'expéditeur du message (ou son Reply-To)")
-        subject = headers.get("Subject", "")
-        if not subject.lower().startswith("re:"):
-            subject = "Re: " + subject
-        return self.send(to, subject[:200], body, thread_id=original.get("threadId"), in_reply_to=headers.get("Message-ID"), references=headers.get("References"))
+        return self.send(to, reply_subject(headers.get("Subject", "")), body, thread_id=original.get("threadId"), in_reply_to=headers.get("Message-ID"),
+                         references=headers.get("References"), attachments=attachments, auto=auto)
+
+
+def reply_subject(subject: str) -> str:
+    """Objet d'une réponse dans le fil : « Re: » + objet d'origine (jamais modifié par le LLM ni par l'utilisateur, fil conservé)."""
+    subject = " ".join((subject or "").split())
+    if not subject.lower().startswith(("re:", "re :")):
+        subject = "Re: " + subject
+    return subject[:200]

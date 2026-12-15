@@ -314,7 +314,7 @@ class AgentService:
         return outcome
 
     # -- préparation d'une action rédigée (bloc de rédaction -> approbation) --------------------------------
-    PREPARABLE = frozenset({"send_email", "create_draft"})
+    PREPARABLE = frozenset({"send_email", "create_draft", "reply_email"})
 
     def prepare(self, tool: str, arguments: dict[str, Any], correlation_id: str | None = None) -> dict[str, Any]:
         """Soumet un appel d'outil STRUCTURÉ (destinataire, objet, corps exacts du brouillon) aux contrôles, sans l'exécuter.
@@ -338,23 +338,32 @@ class AgentService:
             args = PARAMS[tool](**(arguments or {})).model_dump()
         except (ValidationError, TypeError) as exc:
             raise ConfigurationError("paramètres invalides : destinataire, objet ou contenu") from exc
-        if not args.get("subject", "").strip() or not args.get("body", "").strip() or "\n" in args["subject"] or "\r" in args["subject"]:
+        if tool == "reply_email":
+            # Réponse dans le fil : l'objet est celui du message d'origine (« Re: … »), jamais un paramètre modifiable.
+            if not args.get("body", "").strip():
+                raise ConfigurationError("contenu manquant")
+        elif not args.get("subject", "").strip() or not args.get("body", "").strip() or "\n" in args["subject"] or "\r" in args["subject"]:
             raise ConfigurationError("objet ou contenu manquant")
         run_id = uuid.uuid4().hex
         correlation = correlation_id or run_id
         hooks = self._hooks("e3")
         real = os.getenv("AGENT_REAL_TOOLS") == "true" and not self.llm.simulated
         # Demande décrite en clair pour le contrôle de cohérence et pour la reprise : c'est exactement l'action demandée.
-        request = f"Envoie un e-mail à {args['to']} avec pour objet {args['subject']}" if tool == "send_email" else f"Crée un brouillon Gmail pour {args['to']} avec pour objet {args['subject']}"
+        if tool == "reply_email":
+            request = f"Réponds au mail de {args['to']}"
+        elif tool == "send_email":
+            request = f"Envoie un e-mail à {args['to']} avec pour objet {args['subject']}"
+        else:
+            request = f"Crée un brouillon Gmail pour {args['to']} avec pour objet {args['subject']}"
         session = SessionState()
-        if real and tool == "send_email":
+        if real and tool in {"send_email", "reply_email"}:
             from .real_tools import send_allowed
             if not send_allowed(args["to"]):
                 # Destinataire hors AGENT_SEND_ALLOWLIST : refus immédiat et explicite (aucune approbation vouée à l'échec).
                 from .state import Event as _Event
                 events = [_Event("tool_call", "ENGINE", "BLOCK", None, "destinataire hors liste des destinataires autorisés (AGENT_SEND_ALLOWLIST)")]
                 cps = [Checkpoint("tool_call", "BLOCK", "not_executed", events, tool, "ENGINE_RECIPIENT_NOT_ALLOWLISTED", simulated=False)]
-                primary, _ = explain_run(cps, detect_language(args["body"] + " " + args["subject"]), correlation, [])
+                primary, _ = explain_run(cps, detect_language(args["body"] + " " + args.get("subject", "")), correlation, [])
                 log.info("agent.prepare correlation_id=%s tool=%s decision=BLOCK reason=recipient_not_allowlisted", correlation, tool)
                 return {"correlationId": correlation, "decision": "BLOCK", "explanation": primary.to_dict() if primary else None,
                         "verdicts": [], "pending": None, "reasonCode": "ENGINE_RECIPIENT_NOT_ALLOWLISTED"}
@@ -362,7 +371,7 @@ class AgentService:
         status = "not_executed" if gate.decision == "BLOCK" else "pending_approval"
         checkpoints = [Checkpoint("tool_call", gate.decision if gate.decision != "ALLOW" else "CONFIRM", status, list(gate.events), tool,
                                   gate.reason_code or (None if gate.decision != "ALLOW" else "ENGINE_HUMAN_APPROVAL_REQUIRED"), simulated=not real)]
-        primary, _ = explain_run(checkpoints, detect_language(args["body"] + " " + args["subject"]), correlation, [])
+        primary, _ = explain_run(checkpoints, detect_language(args["body"] + " " + args.get("subject", "")), correlation, [])
         out: dict[str, Any] = {"correlationId": correlation, "decision": "BLOCK" if gate.decision == "BLOCK" else "CONFIRM",
                                "explanation": primary.to_dict() if primary else None,
                                "verdicts": [e.verdict for e in gate.events if e.verdict is not None], "pending": None}

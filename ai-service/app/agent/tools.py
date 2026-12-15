@@ -46,6 +46,9 @@ MAX_LABELS = 50  # noms de fichiers Drive retenus par exécution
 # Aucun caractère de masquage (« * ») : une adresse masquée par le DLP n'est jamais une adresse opérationnelle.
 _EMAIL = re.compile(r"^[^@\s<>,;*]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
 
+_DRIVE_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
+
+
 class ToolError(Exception):
     """Erreur métier d'un outil (entrée invalide, ressource absente). Le message est destiné au modèle."""
 
@@ -117,10 +120,27 @@ class ListEmailsParams(_Params):
     max_results: int = Field(default=5, ge=1, le=10)
 
 
+class DriveAttachmentRef(_Params):
+    """Pièce jointe Drive d'une réponse automatique : fichier RÉEL du dossier autorisé, choisi par le SERVEUR (jamais par le LLM).
+
+    L'approbation est liée à l'identifiant, au nom, au type, à la taille et à l'empreinte MD5 fournis par Drive : un fichier modifié,
+    déplacé ou remplacé entre l'approbation et l'envoi n'est jamais joint (l'envoi échoue, rien n'est envoyé)."""
+
+    file_id: str = Field(min_length=1, max_length=128, pattern=_DRIVE_ID_PATTERN)
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[^/\\\x00-\x1f]{1,120}$")
+    mime_type: Literal["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/plain", "text/markdown", "text/csv"]
+    size_bytes: int = Field(ge=1, le=5 * 1024 * 1024)
+    md5: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
 class ReplyEmailParams(_Params):
     email_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]{1,64}$", description="Identifiant du message auquel répondre")
     to: str = Field(max_length=254, description="Expéditeur du message (ou son Reply-To)")
     body: str = Field(min_length=1, max_length=20_000)
+    # Champs SERVEUR (réponses automatiques) : jamais proposés au LLM (``SERVER_ONLY_FIELDS``), liés à l'approbation par l'empreinte.
+    attachments: list[DriveAttachmentRef] = Field(default_factory=list, max_length=3)
+    auto: bool = False
 
     @field_validator("to")
     @classmethod
@@ -324,9 +344,19 @@ WORKSPACE_DESCRIPTIONS = {
 }
 
 
+# Champs fixés par le serveur (réponses automatiques) : retirés du schéma transmis au LLM, qui ne peut ni joindre un fichier ni se
+# présenter comme une réponse automatique. Ils restent validés et liés à l'approbation quand le serveur les fournit.
+SERVER_ONLY_FIELDS: dict[str, frozenset[str]] = {"reply_email": frozenset({"attachments", "auto"})}
+
+
 def _schema(name: str) -> dict[str, Any]:
     schema = PARAMS[name].model_json_schema()
     schema.pop("title", None)
+    hidden = SERVER_ONLY_FIELDS.get(name, frozenset())
+    for key in hidden:
+        schema.get("properties", {}).pop(key, None)
+    if hidden:
+        schema.pop("$defs", None)
     for prop in schema.get("properties", {}).values():
         prop.pop("title", None)
     return schema

@@ -204,8 +204,32 @@ class RealToolBox(ToolBox):
             raise ToolError("reply_email nécessite AGENT_MAIL_PROVIDER=gmail")
         if not send_allowed(p.to):
             raise RecipientNotAllowed(NOT_ALLOWED)
-        sent = self.gmail.reply(p.email_id, p.to, p.body)
-        return self._result("reply_email", f"Réponse envoyée via Gmail (id {sent.get('id')}).", False, "Gmail accepted", {"status": "sent", **sent})
+        files = self._reply_attachments(p.attachments)
+        sent = self.gmail.reply(p.email_id, p.to, p.body, attachments=files, auto=p.auto) if (files or p.auto) else self.gmail.reply(p.email_id, p.to, p.body)
+        if not sent.get("id"):
+            # Jamais « envoyé » sans l'identifiant du message renvoyé par Gmail : l'envoi n'est pas confirmé.
+            raise ToolError("Gmail n'a pas confirmé l'envoi (aucun identifiant de message) : envoi non confirmé")
+        output = {"status": "sent", **sent, "attachments": [f[0] for f in files]}
+        return self._result("reply_email", f"Réponse envoyée via Gmail dans le fil d'origine (id {sent.get('id')}).", False, "Gmail accepted", output)
+
+    def _reply_attachments(self, refs) -> list[tuple[str, str, bytes]]:
+        """Pièces jointes Drive approuvées : octets revérifiés (dossier, taille, MD5) et contenu contrôlé (secret critique -> refus)."""
+        if not refs:
+            return []
+        from .attachment_upload import FORBIDDEN_KINDS, content_kinds
+        from .documents import DocumentRejected, extract_document
+
+        out = []
+        for ref in refs:
+            data = self.drive_client.download_attachment(ref.model_dump())
+            try:
+                text = extract_document(ref.name, ref.mime_type, data)["text"]
+            except DocumentRejected as exc:
+                raise ToolError(f"pièce jointe refusée à la réévaluation : {exc}") from exc
+            if content_kinds(text) & FORBIDDEN_KINDS:
+                raise ContentForbidden("une pièce jointe contient un secret critique : transfert externe interdit, rien n'a été envoyé")
+            out.append((ref.name, ref.mime_type, data))
+        return out
 
     def _list_drive_files(self, p):
         client = self.drive_client
