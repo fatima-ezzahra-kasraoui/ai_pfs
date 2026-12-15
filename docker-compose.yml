@@ -51,6 +51,8 @@ services:
       # Seuil du score d'évidence « personne » (0,45 : calibré sur le split de calibration ; ne pas régler sur le test).
       DLP_PERSON_THRESHOLD: ${DLP_PERSON_THRESHOLD:-0.45}
       HF_HOME: /models
+      PHISHING_VERSION: ${PHISHING_VERSION:-v4}
+      PHISHING_HF_CACHE: /opt/phishing-hf
     volumes:
       - hf_cache:/models
     networks: [internal]
