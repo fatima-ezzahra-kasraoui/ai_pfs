@@ -34,7 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class WorkspaceDocumentController {
 
     static final long MAX_BYTES = 5L * 1024 * 1024;
-    static final Set<String> EXTENSIONS = Set.of(".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv");
+    static final Set<String> EXTENSIONS = Set.of(".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv");
     /** Type MIME canonique par extension (le type declare par le navigateur n'est pas fiable). */
     static final Map<String, String> MIME = Map.of(".pdf", "application/pdf",
             ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -96,7 +96,7 @@ public class WorkspaceDocumentController {
         String name = safeName(file.getOriginalFilename());
         if (name.isBlank() || !EXTENSIONS.contains(extension(name))) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                    "Format non pris en charge. Formats acceptes : PDF, DOCX, XLSX, TXT, MD et CSV.");
+                    "Format non pris en charge. Formats acceptes : PDF, DOCX, XLSX, PPTX, TXT, MD et CSV.");
         }
         if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le fichier est vide.");

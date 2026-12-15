@@ -66,6 +66,16 @@ agentshield:
   auto-replies:
     scheduler-enabled: ${AUTOREPLY_SCHEDULER_ENABLED:true}
     tick: ${AUTOREPLY_TICK:PT1M}
+  # Centre de notifications : surveillance Gmail + Agenda INDEPENDANTE des reponses automatiques (lecture seule).
+  mail-watch:
+    enabled: ${MAIL_WATCH_ENABLED:true}
+    tick: ${MAIL_WATCH_TICK:PT2M}
+    lookback-hours: ${MAIL_WATCH_LOOKBACK_HOURS:24}
+    upcoming-minutes: ${MAIL_WATCH_UPCOMING_MINUTES:60}
+    # Roles qui recoivent les notifications de la boite Gmail de l'agent (compte unique de l'instance, connecte par un ADMIN).
+    mail-roles: ${MAIL_WATCH_MAIL_ROLES:ADMIN}
+    # Roles qui recoivent les alertes de securite (phishing, injection indirecte) : sujet masque, jamais le corps.
+    security-roles: ${MAIL_WATCH_SECURITY_ROLES:ADMIN,ANALYST}
 
 # La base vient des variables SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD (docker compose, voir .env.example).
 # Hors Docker, lancer TestAgentShieldApplication (src/test) : il demarre un PostgreSQL jetable.

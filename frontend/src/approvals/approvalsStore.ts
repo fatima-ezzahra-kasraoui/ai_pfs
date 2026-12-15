@@ -112,6 +112,7 @@ export const PARAM_LABEL: Record<string, string> = {
   path: "Chemin", file_id: "Fichier", role: "Rôle", label: "Étiquette", summary: "Titre", start: "Début", end: "Fin",
   attendees: "Participants", description: "Description", attachment_id: "Pièce jointe",
   mime_type: "Format", size_bytes: "Taille", folder_name: "Dossier", folder_id: "Dossier (identifiant)", sha256: "Empreinte SHA-256",
+  attachments: "Pièces jointes",
 };
 
 /** Outil d'importation d'un document joint du Workspace vers le dossier Drive autorisé. */
@@ -121,8 +122,20 @@ const FORMAT_LABEL: Record<string, string> = {
   "application/pdf": "PDF",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word (DOCX)",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel (XLSX)",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint (PPTX)",
   "text/plain": "Texte (TXT)", "text/markdown": "Markdown (MD)", "text/csv": "CSV",
 };
+
+/** Pièce jointe réelle d'un e-mail à approuver : « CV.pdf (PDF, 240 Ko, SHA 3f3f3f3f) », jamais du JSON brut. */
+export function attachmentText(v: unknown): string | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const a = v as Record<string, unknown>;
+  if (typeof a.name !== "string" || typeof a.sha256 !== "string") return null;
+  const size = typeof a.size_bytes === "number" ? `${Math.max(1, Math.round(a.size_bytes / 1024))} Ko` : "";
+  const fmt = typeof a.mime_type === "string" ? FORMAT_LABEL[a.mime_type] ?? a.mime_type : "";
+  const src = typeof a.export_from === "string" ? "export Google" : "";
+  return `${a.name} (${[fmt, size, src, `SHA ${a.sha256.slice(0, 8)}`].filter(Boolean).join(", ")})`;
+}
 
 export function formatBytes(n: unknown): string {
   const v = typeof n === "number" ? n : Number(n);

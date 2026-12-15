@@ -1,12 +1,13 @@
 import { Ban, CheckCircle2, Clock, Hourglass, ShieldCheck, ThumbsDown, ThumbsUp, TriangleAlert, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import {
   Async, Badge, Button, Card, Code, DL, Drawer, EmptyState, ErrorState, Kpi, Modal, Notice, PageHeader, Pagination, RiskBadge, SearchField,
   Section, SelectField, TableWrap, Tabs, Timeline, useToast,
 } from "../components/ds";
 import {
-  APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, decisionErrorMessage, useApprovalsVersion,
+  APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, attachmentText, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, decisionErrorMessage, useApprovalsVersion,
 } from "../approvals/approvalsStore";
 import { formatDateTime, formatRelative, shortId } from "../format";
 import { useAsync } from "../hooks";
@@ -59,7 +60,9 @@ export default function ApprovalCenter() {
   const [tool, setTool] = useState("");
   const [execution, setExecution] = useState("");
   const [page, setPage] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  // Lien d'une notification (?id=<approbation>) : la demande concernée s'ouvre directement.
+  const [selectedId, setSelectedId] = useState<string | null>(() => (/^[0-9a-f-]{36}$/i.test(params.get("id") ?? "") ? params.get("id") : null));
 
   useEffect(() => {
     const t = window.setTimeout(() => { setQ(search.trim()); setPage(0); }, 300);
@@ -270,7 +273,7 @@ function ApprovalDetail({ id, canDecide, onClose, onDecided }: { id: string; can
               </Section>
               <Section title="Paramètres et empreinte">
                 <DL items={[
-                  ...Object.entries(p).filter(([k]) => !["subject", "body", "content", "to", "attendees", "email"].includes(k)).map(([k, v]) => [PARAM_LABEL[k] ?? k, typeof v === "object" ? JSON.stringify(v) : String(v)] as [string, string]),
+                  ...Object.entries(p).filter(([k]) => !["subject", "body", "content", "to", "attendees", "email"].includes(k)).map(([k, v]) => [PARAM_LABEL[k] ?? k, Array.isArray(v) ? v.map((x) => attachmentText(x) ?? JSON.stringify(x)).join(" ; ") : typeof v === "object" ? JSON.stringify(v) : String(v)] as [string, string]),
                   ["Empreinte des paramètres", <Code key="h" title="La décision porte sur cette empreinte exacte">{x.parametersHash}</Code>],
                 ]} />
               </Section>

@@ -43,6 +43,19 @@ const indentOf = (line: string) => line.length - line.trimStart().length;
 const blank = (line: string) => !line.trim();
 const tableStart = (lines: string[], i: number) => lines[i].includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1]);
 
+/** Bloc clôturé utilisé comme simple enveloppe de mise en page (et non comme code). */
+export function presentationFence(lang: string, code: string[]): boolean {
+  const l = (lang || "").toLowerCase();
+  if (l === "markdown" || l === "md" || l === "gfm") return true;
+  if (l !== "") return false;
+  const content = code.filter((c) => c.trim());
+  if (content.length < 2) return false;
+  // Sans langage : uniquement un tableau GFM (en-tête + séparateur + lignes à « | »), éventuellement précédé d'un titre.
+  const start = content.findIndex((c, j) => c.includes("|") && j + 1 < content.length && isTableSeparator(content[j + 1]));
+  if (start < 0) return false;
+  return content.slice(0, start).every((c) => /^ {0,3}#{1,6}\s/.test(c)) && content.slice(start).every((c, j) => j === 1 || c.includes("|"));
+}
+
 interface Marker { indent: number; kind: "ul" | "ol"; delim: string; start: number; offset: number; text: string }
 /** Marqueur de liste : « - », « * », « + », « 12. » ou « 12) » suivi d'un espace (ou fin de ligne). */
 function marker(line: string): Marker | null {
@@ -80,6 +93,12 @@ function blocks(lines: string[], prefix: string, depth: number): ReactNode[] {
       i++;
       while (i < lines.length && !/^ {0,3}```\s*$/.test(lines[i])) code.push(lines[i++]);
       i++; // ferme le bloc (ou fin de texte)
+      // Enveloppe de PRÉSENTATION (```markdown, ```md, ou bloc sans langage ne contenant qu'un tableau GFM) : rendue comme du
+      // Markdown, sinon les tableaux s'affichent en texte brut. Les vrais blocs de code (js, python, json…) restent du code.
+      if (depth < MAX_DEPTH && presentationFence(fence[1], code)) {
+        out.push(<div key={key} className="md-doc">{blocks(code, key, depth + 1)}</div>);
+        continue;
+      }
       out.push(<pre key={key} className="md-code" data-lang={fence[1] || undefined}><code>{code.join("\n")}</code></pre>);
       continue;
     }

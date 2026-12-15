@@ -16,12 +16,13 @@ import os
 import zipfile
 from typing import Any
 
-from ..integrations.text_extract import DOCX, XLSX, UnsupportedContent, extract_text
+from ..integrations.text_extract import DOCX, PPTX, XLSX, UnsupportedContent, extract_text
 
 ALLOWED = {
     ".pdf": {"application/pdf"},
     ".docx": {DOCX},
     ".xlsx": {XLSX},
+    ".pptx": {PPTX},
     ".txt": {"text/plain"},
     ".md": {"text/markdown", "text/plain", "text/x-markdown"},
     ".csv": {"text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"},
@@ -43,7 +44,7 @@ def _sniff(data: bytes, ext: str) -> None:
         if not data[:1024].lstrip().startswith(b"%PDF-"):
             raise DocumentRejected("Le fichier ne contient pas un PDF valide.")
         return
-    if ext in {".docx", ".xlsx"}:
+    if ext in {".docx", ".xlsx", ".pptx"}:
         if not data.startswith(b"PK\x03\x04"):
             raise DocumentRejected("Le fichier n'est pas un document Office valide.")
         try:
@@ -52,7 +53,7 @@ def _sniff(data: bytes, ext: str) -> None:
             raise DocumentRejected("Le fichier n'est pas un document Office valide.") from exc
         if any(n.lower().endswith("vbaproject.bin") or n.lower().endswith(".bin") and "activex" in n.lower() for n in names):
             raise DocumentRejected("Les documents contenant des macros ne sont pas acceptés.")
-        required = "word/document.xml" if ext == ".docx" else "xl/workbook.xml"
+        required = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml", ".pptx": "ppt/presentation.xml"}[ext]
         if "[Content_Types].xml" not in names or required not in names:
             raise DocumentRejected("Le fichier n'est pas un document Office valide.")
         return
@@ -70,7 +71,7 @@ def extract_document(filename: str, mime: str, data: bytes) -> dict[str, Any]:
     name = os.path.basename((filename or "").replace("\\", "/")).strip()
     ext = os.path.splitext(name)[1].lower()
     if ext not in ALLOWED:
-        raise DocumentRejected("Format non pris en charge. Formats acceptés : PDF, DOCX, XLSX, TXT, MD et CSV.")
+        raise DocumentRejected("Format non pris en charge. Formats acceptés : PDF, DOCX, XLSX, PPTX, TXT, MD et CSV.")
     declared = (mime or "").split(";")[0].strip().lower()
     if declared not in GENERIC_MIME and declared not in ALLOWED[ext]:
         raise DocumentRejected("Le type du fichier ne correspond pas à son extension.")
@@ -84,7 +85,7 @@ def extract_document(filename: str, mime: str, data: bytes) -> dict[str, Any]:
         if ext in {".txt", ".md", ".csv"}:
             text = data.decode("utf-8-sig")
         else:
-            text = extract_text(data, {".pdf": "application/pdf", ".docx": DOCX, ".xlsx": XLSX}.get(ext, canonical), name)
+            text = extract_text(data, {".pdf": "application/pdf", ".docx": DOCX, ".xlsx": XLSX, ".pptx": PPTX}.get(ext, canonical), name)
     except UnsupportedContent as exc:
         raise DocumentRejected(f"Document illisible : {exc}.") from exc
     except Exception as exc:  # noqa: BLE001 - fichier malformé : jamais de trace interne vers l'utilisateur

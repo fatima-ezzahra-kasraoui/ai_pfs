@@ -6,3 +6,5 @@ agentshield:
   auto-replies:
     # Les tests declenchent les balayages explicitement (aucun balayage concurrent en arriere-plan).
     scheduler-enabled: false
+  mail-watch:
+    enabled: false
