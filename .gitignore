@@ -45,3 +45,6 @@ service-account*.json
 *-service-account.json
 # Jeux d'e-mails réels importés pour le détecteur de phishing (licences publiques)
 ai-service/evaluation/data/phishing/external/*.jsonl
+
+# AgentShield phishing V4 LoRA
+!ai-service/pretrained/phishing_v4/lora_adapter/adapter_model.safetensors

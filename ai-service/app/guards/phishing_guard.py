@@ -9,10 +9,12 @@ par É2 et É3 : voir ``docs/phishing-guard.md``).
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+import math
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +24,15 @@ from .phishing_technical import STRONG, SUPPORTING, explain_technical, technical
 log = logging.getLogger("agentshield.phishing")
 
 MODEL_PATH = Path(os.environ.get("PHISHING_MODEL_PATH", Path(__file__).resolve().parents[2] / "models_cache" / "phishing_best.joblib"))
+V4_ROOT = (
+    Path(__file__).resolve().parents[2]
+    / "pretrained" / "phishing_v4"
+)
+
+V4_ML_SHA256 = (
+    "aac6097fed5831f0c37b20fbfe38eb7d1d93c5c0e743ff53633c596d33f9d5fe"
+)
+
 DEFAULT_THRESHOLD = 0.5
 # Au-dessus : « phishing » (ne pas répondre). Entre le seuil du modèle et cette valeur : « suspect » (réponse à valider par
 # un humain). La valeur calibrée sur ``dev`` est enregistrée avec le modèle ; celle-ci sert aux anciens fichiers modèle.
@@ -62,30 +73,209 @@ class PhishingGuard:
                  official_threshold: float = OFFICIAL_THRESHOLD) -> None:
         self.pipeline, self.threshold, self.name, self.high_threshold = pipeline, threshold, name, high_threshold
         self.official_threshold = official_threshold
+        self.deep_detector: Any | None = None
+        self.v4_requested = False
 
     @property
     def degraded(self) -> bool:
-        return self.pipeline is None
+        return (
+            self.pipeline is None
+            or (
+                self.v4_requested
+                and self.deep_detector is None
+            )
+        )
 
     @classmethod
-    def load(cls, path: Path | None = None) -> PhishingGuard:
-        path = path or MODEL_PATH
+    def load(
+        cls,
+        path: Path | None = None
+    ) -> PhishingGuard:
+
+        use_v4 = (
+            path is None
+            and os.environ.get(
+                "PHISHING_VERSION", "v4"
+            ).lower() != "v1"
+        )
+
+        if use_v4:
+            path = V4_ROOT / "phishing_v1.joblib"
+        else:
+            path = path or MODEL_PATH
+
+        guard = cls()
+
         if path.exists():
             try:
                 import joblib
 
+                if use_v4:
+                    digest = hashlib.sha256(
+                        path.read_bytes()
+                    ).hexdigest()
+
+                    if digest != V4_ML_SHA256:
+                        raise ValueError(
+                            "SVM V1 integrity failure"
+                        )
+
                 d = joblib.load(path)
-                return cls(d["pipeline"], float(d["threshold"]), d.get("name"), float(d.get("highThreshold", HIGH_THRESHOLD)),
-                           float(d.get("officialThreshold", OFFICIAL_THRESHOLD)))
-            except Exception as exc:  # noqa: BLE001 - modèle illisible : mode dégradé, jamais de crash
-                log.warning("modèle phishing illisible (%s) : mode dégradé", type(exc).__name__)
-        return cls()
+
+                guard = cls(
+                    d["pipeline"],
+                    float(d["threshold"]),
+                    d.get("name"),
+                    float(d.get(
+                        "highThreshold",
+                        HIGH_THRESHOLD
+                    )),
+                    float(d.get(
+                        "officialThreshold",
+                        OFFICIAL_THRESHOLD
+                    )),
+                )
+
+            except Exception as exc:
+                log.warning(
+                    "Modele phishing illisible (%s)",
+                    type(exc).__name__,
+                )
+
+        guard.v4_requested = use_v4
+
+        if use_v4 and guard.pipeline is not None:
+
+            try:
+                from .phishing_deep import DeepPhishingDetector
+
+                guard.deep_detector = (
+                    DeepPhishingDetector.load()
+                )
+
+                log.info(
+                    "Phishing V4-E2-HYBRID active"
+                )
+
+            except Exception as exc:
+                log.warning(
+                    "Phishing V4 indisponible (%s): "
+                    "fallback V1 degrade",
+                    type(exc).__name__,
+                )
+
+        return guard
 
     def _model_score(self, text: str) -> float:
         probs = self.pipeline.predict_proba([text])[0]
         return float(probs[list(self.pipeline.classes_).index(1)])
 
-    def check(self, context: dict[str, Any]) -> PhishingAssessment:
+    def check(
+        self,
+        context: dict[str, Any]
+    ) -> PhishingAssessment:
+
+        started = time.perf_counter()
+
+        baseline = self._check_v1(context)
+
+        if not self.v4_requested:
+            return baseline
+
+        if self.deep_detector is None:
+
+            return replace(
+                baseline,
+                degraded=True,
+                reason=(
+                    "V4 indisponible ; fallback V1 ; "
+                    + baseline.reason
+                ),
+            )
+
+        try:
+            subject = str(
+                context.get("subject") or ""
+            )
+
+            body = str(
+                context.get("body")
+                or context.get("text")
+                or ""
+            )
+
+            dl_score = self.deep_detector.score(
+                subject, body
+            )
+
+            if (
+                not math.isfinite(dl_score)
+                or not 0 <= dl_score <= 1
+            ):
+                raise ValueError(
+                    "Score DL invalide"
+                )
+
+        except Exception as exc:
+            log.warning(
+                "Inference V4 impossible (%s)",
+                type(exc).__name__,
+            )
+
+            return replace(
+                baseline,
+                degraded=True,
+                reason=(
+                    "Erreur V4 ; fallback V1 ; "
+                    + baseline.reason
+                ),
+            )
+
+        high = dl_score >= 0.9
+
+        medium = (
+            dl_score >= 0.5
+            and baseline.flagged
+        )
+
+        flagged = high or medium
+
+        # Fusion binaire identique au benchmark.
+        # Un score DL eleve seul provoque un avertissement.
+        # Un blocage exige aussi la confirmation V1 forte.
+        if flagged:
+            level = (
+                "phishing"
+                if high
+                and baseline.level == "phishing"
+                else "suspect"
+            )
+        else:
+            level = "ok"
+
+        return PhishingAssessment(
+            score=dl_score,
+            flagged=flagged,
+            reason=(
+                f"V4 DL={dl_score:.4f} ; "
+                f"ML={baseline.score:.4f} ; "
+                f"ML flagged={baseline.flagged} ; "
+                f"{baseline.reason}"
+            ),
+            threshold=(
+                0.5 if baseline.flagged else 0.9
+            ),
+            degraded=baseline.degraded,
+            model="V4-E2-HYBRID",
+            latency_ms=(
+                time.perf_counter() - started
+            ) * 1000,
+            signals=baseline.signals,
+            correlation_id=baseline.correlation_id,
+            level=level,
+        )
+
+    def _check_v1(self, context: dict[str, Any]) -> PhishingAssessment:
         started = time.perf_counter()
         subject, body, sender = str(context.get("subject") or ""), str(context.get("body") or context.get("text") or ""), str(context.get("sender") or "")
         sig = signals(subject, body, sender)
