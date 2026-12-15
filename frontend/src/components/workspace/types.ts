@@ -106,6 +106,47 @@ export interface Composition {
   /** Version du brouillon (incrémentée à chaque modification) : une approbation ne vaut que pour une version. */
   version?: number;
   send?: CompositionSend | null;
+  /** Pièces jointes RÉELLES (fichiers du dossier Drive autorisé, empreinte SHA-256) : jamais un simple lien. */
+  attachments?: DraftAttachment[];
+  /** Résultat de la recherche de pièce jointe demandée dans le chat (candidats si plusieurs fichiers correspondent). */
+  attachmentStatus?: AttachmentStatus | null;
+}
+
+/** Référence exacte d'un fichier joint : l'envoi revérifie l'empreinte, un fichier modifié n'est jamais envoyé. */
+export interface DraftAttachment {
+  file_id: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  md5?: string;
+  /** Document Google natif exporté (Docs, Sheets, Slides) : type d'origine et version Drive approuvée. */
+  export_from?: string;
+  version?: string;
+}
+
+export interface AttachmentCandidate {
+  fileId: string;
+  name: string;
+  mimeType: string;
+  modifiedTime?: string;
+}
+
+export interface AttachmentStatus {
+  status: "resolved" | "ambiguous" | "not_found" | "unavailable" | "rejected" | string;
+  reason?: string;
+  candidates?: AttachmentCandidate[];
+}
+
+/** Ajout / remplacement / retrait d'une pièce jointe depuis le bloc de rédaction. */
+export type AttachmentChange =
+  | { kind: "add"; fileId?: string; query?: string; replaceFileId?: string }
+  | { kind: "remove"; fileId: string };
+
+export interface AttachmentChangeResult {
+  status: "resolved" | "ambiguous" | "removed";
+  candidates?: AttachmentCandidate[];
+  composition: Composition;
 }
 
 /** Document importé utilisé par une exécution (nom seulement : le texte extrait n'est jamais renvoyé au navigateur). */

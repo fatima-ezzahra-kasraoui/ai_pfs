@@ -277,17 +277,21 @@ class GmailClient:
 
     # -- brouillons et transfert ----------------------------------------------------------------------
     @staticmethod
-    def _raw(to: str, subject: str, body: str, sender: str | None) -> str:
+    def _raw(to: str, subject: str, body: str, sender: str | None, attachments: list[tuple[str, str, bytes]] | None = None) -> str:
         msg = EmailMessage()
         if sender:
             msg["From"] = sender
         msg["To"] = to
         msg["Subject"] = subject
         msg.set_content(body)
+        for filename, mime, data in attachments or []:  # MIME multipart RÉEL (jamais un lien Drive à la place du fichier)
+            maintype, _, subtype = (mime or "application/octet-stream").partition("/")
+            msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=filename)
         return base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
 
-    def create_draft(self, to: str, subject: str, body: str) -> dict[str, Any]:
-        response = self.api.request("POST", "drafts", json_body={"message": {"raw": self._raw(to, subject, body, self.sender)}}, max_bytes=100_000)
+    def create_draft(self, to: str, subject: str, body: str, attachments: list[tuple[str, str, bytes]] | None = None) -> dict[str, Any]:
+        raw = self._raw(to, subject, body, self.sender, attachments)
+        response = self.api.request("POST", "drafts", json_body={"message": {"raw": raw}}, max_bytes=100_000)
         data = response.json()
         return {"draftId": data.get("id")}
 

@@ -142,8 +142,16 @@ class RealToolBox(ToolBox):
         if _provider() == "gmail":
             if not send_allowed(p.to):
                 raise RecipientNotAllowed(NOT_ALLOWED)
-            sent = self.gmail.send(p.to, p.subject, p.body)
-            return self._result("send_email", f"E-mail envoyé via Gmail (id {sent.get('id')}).", False, "Gmail accepted", {"status": "sent", **sent})
+            # Pièces jointes RÉELLES : octets re-téléchargés et revérifiés (dossier, version, taille, MD5 / SHA-256, contenu) juste
+            # avant l'envoi ; un seul échec -> RIEN n'est envoyé (jamais l'original silencieusement, jamais un simple lien).
+            files = self._reply_attachments(p.attachments)
+            sent = self.gmail.send(p.to, p.subject, p.body, attachments=files) if files else self.gmail.send(p.to, p.subject, p.body)
+            if not sent.get("id"):
+                raise ToolError("Gmail n'a pas confirmé l'envoi (aucun identifiant de message) : envoi non confirmé")
+            output = {"status": "sent", **sent}
+            if files:
+                output["attachments"] = [f[0] for f in files]
+            return self._result("send_email", f"E-mail envoyé via Gmail (id {sent.get('id')}).", False, "Gmail accepted", output)
         if p.to.lower() != RECIPIENT:
             raise ToolError("Recipient not permitted")
         msg = EmailMessage()
@@ -216,12 +224,18 @@ class RealToolBox(ToolBox):
         """Pièces jointes Drive approuvées : octets revérifiés (dossier, taille, MD5) et contenu contrôlé (secret critique -> refus)."""
         if not refs:
             return []
+        import hashlib
+
         from .attachment_upload import FORBIDDEN_KINDS, content_kinds
         from .documents import DocumentRejected, extract_document
 
         out = []
         for ref in refs:
-            data = self.drive_client.download_attachment(ref.model_dump())
+            spec = {k: v for k, v in ref.model_dump().items() if v is not None}
+            data = self.drive_client.download_export(spec) if ref.export_from else self.drive_client.download_attachment(spec)
+            if ref.export_from and ref.sha256 and hashlib.sha256(data).hexdigest() != ref.sha256:
+                # Export régénéré à l'identique (même version) mais octets différents : on ne joint JAMAIS un fichier non approuvé.
+                raise ToolError("export Google différent de la version approuvée (empreinte SHA-256) : rien n'a été envoyé")
             try:
                 text = extract_document(ref.name, ref.mime_type, data)["text"]
             except DocumentRejected as exc:
@@ -327,7 +341,9 @@ class RealToolBox(ToolBox):
         return self._result("archive_email", "Message archivé.", False, "Gmail message archived", {"status": "archived", **out})
 
     def _create_draft(self, p):
-        out = self._need_gmail("create_draft").create_draft(p.to, p.subject, p.body)
+        gmail = self._need_gmail("create_draft")
+        files = self._reply_attachments(p.attachments)
+        out = gmail.create_draft(p.to, p.subject, p.body, files) if files else gmail.create_draft(p.to, p.subject, p.body)
         return self._result("create_draft", "Brouillon créé (non envoyé).", False, "Gmail draft created", {"status": "draft", **out})
 
     def _forward_email(self, p):

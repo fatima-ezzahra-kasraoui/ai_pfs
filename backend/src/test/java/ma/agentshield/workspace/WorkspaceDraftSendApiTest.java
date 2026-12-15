@@ -3,6 +3,7 @@ package ma.agentshield.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -203,5 +204,81 @@ class WorkspaceDraftSendApiTest {
         JsonNode c = JSON.readTree(send(d[0], d[1], "rh@entreprise.ma", alice(), 200)).path("composition");
         assertThat(c.path("send").path("status").asText()).isEqualTo("BLOCKED");
         assertThat(c.path("send").has("approvalId")).isFalse();
+    }
+
+    private static final String SHA = "a".repeat(64);
+    private static final String SHA2 = "b".repeat(64);
+
+    private static String resolved(String id, String name, String sha) {
+        return "{\"status\":\"resolved\",\"candidates\":[],\"analysis\":{\"decision\":\"ALLOW\",\"riskLevel\":\"high\",\"sensitiveCategories\":[\"personal_data\"],\"characters\":1200},"
+                + "\"attachment\":{\"file_id\":\"" + id + "\",\"name\":\"" + name + "\",\"mime_type\":\"application/pdf\",\"size_bytes\":2048,\"md5\":\"" + "c".repeat(32)
+                + "\",\"sha256\":\"" + sha + "\"}}";
+    }
+
+    private String attach(String conv, String run, String body, int expected) throws Exception {
+        return mvc.perform(post("/api/workspace/conversations/" + conv + "/runs/" + run + "/composition/attachments").with(csrf()).with(alice())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void realAttachmentsAreBoundToTheDraftAndAnyChangeInvalidatesTheApproval() throws Exception {
+        String[] d = draft();
+        // Plusieurs fichiers correspondent : rien n'est modifie, les candidats sont proposes (jamais un choix au hasard).
+        AI.respondWith("/internal/attachments/resolve", body -> new String[] {"200",
+                "{\"status\":\"ambiguous\",\"reason\":\"2 fichiers\",\"candidates\":[{\"fileId\":\"cvFile000001\",\"name\":\"CV FR.pdf\",\"mimeType\":\"application/pdf\"},"
+                        + "{\"fileId\":\"cvFile000002\",\"name\":\"CV EN.pdf\",\"mimeType\":\"application/pdf\"},{\"fileId\":\"../etc\",\"name\":\"x\",\"mimeType\":\"application/pdf\"}]}"});
+        JsonNode amb = JSON.readTree(attach(d[0], d[1], "{\"query\":\"mon CV\",\"version\":1}", 200));
+        assertThat(amb.path("status").asText()).isEqualTo("ambiguous");
+        assertThat(amb.path("candidates")).hasSize(2); // identifiant invalide ecarte
+        assertThat(amb.path("composition").has("attachments")).isFalse();
+
+        // Choix d'un fichier : reference exacte (SHA-256), nouvelle version.
+        AI.respondWith("/internal/attachments/resolve", body -> new String[] {"200", resolved("cvFile000001", "CV FR.pdf", SHA)});
+        JsonNode added = JSON.readTree(attach(d[0], d[1], "{\"fileId\":\"cvFile000001\",\"version\":1}", 200));
+        assertThat(added.path("composition").path("attachments").get(0).path("sha256").asText()).isEqualTo(SHA);
+        assertThat(added.path("composition").path("version").asInt()).isEqualTo(2);
+        assertThat(added.path("analysis").path("sensitiveCategories").get(0).asText()).isEqualTo("personal_data");
+
+        // L'envoi transmet les references EXACTES au controle de securite.
+        JsonNode sent = JSON.readTree(send(d[0], d[1], "rh@entreprise.ma", alice(), 200)).path("composition");
+        String approvalId = sent.path("send").path("approvalId").asText();
+        JsonNode prepared = JSON.readTree(AI.received("/internal/actions/prepare").get(AI.received("/internal/actions/prepare").size() - 1));
+        assertThat(prepared.path("arguments").path("attachments").get(0).path("file_id").asText()).isEqualTo("cvFile000001");
+        assertThat(prepared.path("arguments").path("attachments").get(0).path("sha256").asText()).isEqualTo(SHA);
+
+        // Remplacement : l'approbation en attente ne vaut plus.
+        AI.respondWith("/internal/attachments/resolve", body -> new String[] {"200", resolved("cvFile000002", "CV EN.pdf", SHA2)});
+        JsonNode replaced = JSON.readTree(attach(d[0], d[1], "{\"fileId\":\"cvFile000002\",\"replaceFileId\":\"cvFile000001\",\"version\":2}", 200));
+        assertThat(replaced.path("composition").path("attachments")).hasSize(1);
+        assertThat(replaced.path("composition").path("attachments").get(0).path("name").asText()).isEqualTo("CV EN.pdf");
+        assertThat(replaced.path("composition").has("send")).isFalse();
+        mvc.perform(get("/api/workspace/approvals/" + approvalId).with(alice())).andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        // Version obsolete refusee ; retrait par un autre utilisateur impossible ; retrait par le proprietaire.
+        attach(d[0], d[1], "{\"fileId\":\"cvFile000001\",\"version\":1}", 409);
+        mvc.perform(delete("/api/workspace/conversations/" + d[0] + "/runs/" + d[1] + "/composition/attachments/cvFile000002").with(csrf()).with(bob()))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/workspace/conversations/" + d[0] + "/runs/" + d[1] + "/composition/attachments/cvFile000002?version=3").with(csrf()).with(alice()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.composition.attachments").doesNotExist())
+                .andExpect(jsonPath("$.composition.version").value(4));
+    }
+
+    @Test
+    void aRejectedOrIncoherentAttachmentIsNeverAdded() throws Exception {
+        String[] d = draft();
+        AI.respondWith("/internal/attachments/resolve", body -> new String[] {"200",
+                "{\"status\":\"rejected\",\"reason\":\"le document contient un secret critique\",\"candidates\":[]}"});
+        attach(d[0], d[1], "{\"fileId\":\"secretFile0001\"}", 422);
+        // Reference sans empreinte ou avec un nom de chemin : jamais stockee.
+        AI.respondWith("/internal/attachments/resolve", body -> new String[] {"200", resolved("cvFile000001", "../../passwd", SHA)});
+        attach(d[0], d[1], "{\"fileId\":\"cvFile000001\"}", 503);
+        AI.respondWith("/internal/attachments/resolve", body -> new String[] {"200", resolved("cvFile000001", "CV.pdf", "nothex")});
+        attach(d[0], d[1], "{\"fileId\":\"cvFile000001\"}", 503);
+        attach(d[0], d[1], "{\"fileId\":\"../x\"}", 400);
+        attach(d[0], d[1], "{}", 400);
+        mvc.perform(get("/api/workspace/conversations/" + d[0] + "/runs").with(alice()))
+                .andExpect(jsonPath("$[0].result.composition.attachments").doesNotExist())
+                .andExpect(jsonPath("$[0].result.composition.version").value(1));
     }
 }

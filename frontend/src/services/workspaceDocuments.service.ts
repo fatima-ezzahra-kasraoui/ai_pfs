@@ -1,10 +1,10 @@
 import { ApiError, request, upload } from "./http";
-import type { AutoReply, Composition, WorkspaceDocument } from "../components/workspace/types";
+import type { AttachmentCandidate, AutoReply, Composition, WorkspaceDocument } from "../components/workspace/types";
 
 const BASE = "/api/workspace/conversations";
 
-/** Formats réellement pris en charge par l'extraction du service IA (PDF, Word, Excel, texte). */
-export const ACCEPTED_EXTENSIONS = [".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv"] as const;
+/** Formats réellement pris en charge par l'extraction du service IA (PDF, Word, Excel, PowerPoint, texte). */
+export const ACCEPTED_EXTENSIONS = [".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv"] as const;
 export const ACCEPT_ATTRIBUTE = ACCEPTED_EXTENSIONS.join(",");
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_DOCUMENTS = 3;
@@ -37,6 +37,16 @@ export const workspaceDocuments = {
   /** Demande d'envoi : contrôles de sécurité sur les paramètres exacts, puis approbation humaine (jamais un envoi direct). */
   sendComposition: (conversation: string, run: string, to: string, version?: number) =>
     request<{ composition: Composition }>(`${BASE}/${conversation}/runs/${run}/composition/send`, { method: "POST", json: { to, version } }),
+  /**
+   * Pièce jointe RÉELLE : fichier du dossier Drive autorisé (identifiant choisi ou description). Le serveur télécharge le
+   * fichier, calcule son SHA-256 et l'analyse (Guards). Toute modification crée une nouvelle version et annule l'approbation en attente.
+   */
+  addAttachment: (conversation: string, run: string, body: { fileId?: string; query?: string; replaceFileId?: string; version?: number }) =>
+    request<{ status: "resolved" | "ambiguous"; composition: Composition; candidates?: AttachmentCandidate[] }>(
+      `${BASE}/${conversation}/runs/${run}/composition/attachments`, { method: "POST", json: body }),
+  removeAttachment: (conversation: string, run: string, fileId: string, version?: number) =>
+    request<{ composition: Composition }>(
+      `${BASE}/${conversation}/runs/${run}/composition/attachments/${encodeURIComponent(fileId)}${version ? `?version=${version}` : ""}`, { method: "DELETE" }),
   /**
    * Modification d'une réponse automatique : la demande en attente est annulée, le contenu est réanalysé (Guard C, Guard D, moteur)
    * et une nouvelle demande d'approbation est créée. L'approbation elle-même passe par /api/approvals (source unique de vérité).

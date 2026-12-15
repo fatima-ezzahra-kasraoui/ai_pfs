@@ -206,6 +206,14 @@ public class AiServiceClient {
         }
     }
 
+    /**
+     * Piece jointe REELLE d'un brouillon : fichier du dossier Drive autorise (par identifiant ou description), binaire telecharge,
+     * SHA-256 et contenu analyses par le service IA. Seule une reference verifiable revient (jamais le fichier ni son contenu).
+     */
+    public com.fasterxml.jackson.databind.JsonNode resolveAttachment(java.util.Map<String, Object> body, String correlationId) {
+        return post("/internal/attachments/resolve", body, com.fasterxml.jackson.databind.JsonNode.class, correlationId);
+    }
+
     /** Titre court genere par le LLM a partir d'un texte DEJA filtre par le DLP ; {@code null} si refuse ou indisponible. */
     public String generateTitle(String safeText, String correlationId) {
         var node = post("/internal/titles", java.util.Map.of("text", safeText, "correlationId", correlationId),

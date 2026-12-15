@@ -283,11 +283,16 @@ class AgentService:
         # Bloc de rédaction : lu sur le texte DÉJÀ contrôlé par le Guard D, seulement pour une réponse effectivement délivrée.
         composition = None
         if final["halted"] is None and text:
-            if real and ctx.intent is not None and ctx.intent.kind in {"explain", "read"}:
+            from .mail_attachments import drafting_email, wants_attachment
+
+            attach_draft = wants_attachment(req.message) and drafting_email(req.message)
+            if real and ctx.intent is not None and ctx.intent.kind in {"explain", "read"} and not attach_draft:
                 # Explication ou consultation : la réponse s'affiche dans le chat, jamais comme un bloc de rédaction (P2).
                 text = unwrap_composition(text)
             else:
                 text, composition = split_composition(text, req.message)
+        if real and composition is not None and composition.get("kind") == "email":
+            text = self._attach(ctx, req.message, composition, text)
         isolation = summarize_isolation(final.get("isolation") or [])
         decision = run_decision(final["events"], final["halted"], isolation, real)
         # Explications déterministes, construites APRÈS coup à partir des points de contrôle réellement appliqués (jamais par le LLM).
@@ -335,9 +340,17 @@ class AgentService:
         if tool not in self.PREPARABLE:
             raise ConfigurationError(f"outil non préparable : {tool!r}")
         try:
-            args = PARAMS[tool](**(arguments or {})).model_dump()
+            args = PARAMS[tool](**(arguments or {})).model_dump(exclude_none=False)
         except (ValidationError, TypeError) as exc:
             raise ConfigurationError("paramètres invalides : destinataire, objet ou contenu") from exc
+        if args.get("attachments"):
+            args["attachments"] = [{k: v for k, v in a.items() if v is not None} for a in args["attachments"]]
+        if tool in {"send_email", "create_draft"}:
+            if args.get("attachments"):
+                # Références EXACTES (sans champs vides) : l'empreinte d'approbation porte sur ce que le serveur a vérifié.
+                args["attachments"] = [{k: v for k, v in a.items() if v is not None} for a in args["attachments"]]
+            else:
+                args.pop("attachments", None)  # compatibilité : un e-mail sans pièce jointe garde ses paramètres historiques
         if tool == "reply_email":
             # Réponse dans le fil : l'objet est celui du message d'origine (« Re: … »), jamais un paramètre modifiable.
             if not args.get("body", "").strip():
@@ -396,6 +409,26 @@ class AgentService:
             }
         log.info("agent.prepare correlation_id=%s tool=%s decision=%s pending=%s real=%s", correlation, tool, out["decision"], out["pending"] is not None, real)
         return out
+
+    @staticmethod
+    def _attach(ctx: Any, message: str, composition: dict[str, Any], text: str) -> str:
+        """Pièce jointe demandée dans le chat (« avec mon CV en pièce jointe ») : résolue côté SERVEUR (Drive autorisé, binaire réel,
+        SHA-256, Guards), jamais par le LLM et jamais remplacée par un lien. Le résultat est un FAIT affiché à l'utilisateur."""
+        from .mail_attachments import notice, resolve_for_request, wants_attachment
+
+        if not wants_attachment(message):
+            return text
+        try:
+            drive = ctx.toolbox.drive_client
+        except Exception:  # noqa: BLE001 - Drive non configuré : aucune pièce jointe supposée
+            composition["attachmentStatus"] = {"status": "unavailable", "reason": "Google Drive n'est pas configuré"}
+            return (text + "\n\nPièce jointe non ajoutée : Google Drive n'est pas configuré.").strip()
+        result = resolve_for_request(drive, message, ctx.hooks, ctx.hook_ctx)
+        if result["status"] == "resolved":
+            composition["attachments"] = [result["attachment"]]
+            composition["attachmentAnalysis"] = [result["analysis"]]
+        composition["attachmentStatus"] = {k: result[k] for k in ("status", "reason", "candidates") if k in result}
+        return (text + "\n\n" + notice(result)).strip()
 
     # -- reprise d'une action approuvée (AS-S3-002) ------------------------------------------------------
     def revise(self, approval_id: str, tool: str, old: dict, new: dict, correlation_id: str | None = None) -> None:

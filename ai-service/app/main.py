@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from evaluation.results import RESULTS_DIR
 
 from .agent.service import AgentService
-from .api import agent, approvals, autoreply, documents, errors, health, integrations, metrics, middleware, security, watch
+from .api import agent, approvals, attachments, autoreply, documents, errors, health, integrations, metrics, middleware, security, watch
 from .core.config import POLICY_PATH, Settings
 from .core.policy import PolicyStore
 from .guards.coherence import default_checker
@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None, guards: dict | None = None, res
     app.include_router(approvals.titles)
     app.include_router(autoreply.router)
     app.include_router(watch.router)
+    app.include_router(attachments.router)
     app.include_router(documents.router)
     app.include_router(integrations.router)
     app.include_router(health.protected)

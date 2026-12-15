@@ -16,6 +16,9 @@ MAX_PDF_PAGES = 30
 TEXT_EXT = {".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm", ".eml", ".ics"}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+MAX_SLIDES = 200
 MAX_UNZIPPED = 20 * 1024 * 1024  # bombe zip : taille décompressée totale lue au plus
 MAX_ZIP_ENTRIES = 2000
 MAX_SHEETS = 20
@@ -46,6 +49,8 @@ def extract_text(data: bytes, mime: str, filename: str = "") -> str:
         text = _docx(data)
     elif mime == XLSX or ext == ".xlsx":
         text = _xlsx(data)
+    elif mime == PPTX or ext == ".pptx":
+        text = _pptx(data)
     elif mime.startswith("text/") or mime in {"application/json", "application/xml"} or ext in TEXT_EXT:
         text = data.decode("utf-8", errors="replace")
     else:
@@ -133,4 +138,33 @@ def _xlsx(data: bytes) -> str:
                     cells.append(v.text or "")  # nombres et résultats de formules (jamais la formule elle-même)
             if any(x.strip() for x in cells):
                 out.append(",".join(cells))
+    return "\n".join(out)
+
+
+def _pptx(data: bytes) -> str:
+    """Texte des diapositives ET des notes du présentateur (une instruction peut s'y cacher) ; aucune macro n'est lue."""
+    z = _Zip(data)
+    if "ppt/presentation.xml" not in z.names():
+        raise UnsupportedContent("fichier PowerPoint invalide")
+    order = lambda n: int(re.findall(r"\d+", n)[-1])  # noqa: E731
+    slides = sorted((n for n in z.names() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=order)[:MAX_SLIDES]
+    notes = sorted((n for n in z.names() if re.fullmatch(r"ppt/notesSlides/notesSlide\d+\.xml", n)), key=order)[:MAX_SLIDES]
+    out: list[str] = []
+    for index, name in enumerate(slides, 1):
+        root = z.xml(name)
+        if root is None:
+            continue
+        out.append(f"# Diapositive {index}")
+        for para in root.iter(f"{A}p"):
+            line = "".join(t.text or "" for t in para.iter(f"{A}t"))
+            if line.strip():
+                out.append(line)
+    for name in notes:
+        root = z.xml(name)
+        if root is None:
+            continue
+        lines = ["".join(t.text or "" for t in para.iter(f"{A}t")) for para in root.iter(f"{A}p")]
+        if any(x.strip() for x in lines):
+            out.append("# Notes")
+            out += [x for x in lines if x.strip()]
     return "\n".join(out)

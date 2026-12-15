@@ -455,6 +455,44 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "503": { $ref: "#/components/responses/InternalError" }
+  /internal/attachments/resolve:
+    post:
+      tags: [approvals]
+      operationId: resolveAttachment
+      summary: "Pièce jointe réelle d'un brouillon : fichier du dossier Drive autorisé, binaire téléchargé, SHA-256, contenu analysé"
+      description: |
+        `fileId` (choix explicite) OU `query` (description). Résultat `status` : `resolved` (référence exacte `attachment` :
+        identifiant, nom, type, taille, MD5 ou version d'export, SHA-256 ; `analysis`), `ambiguous` (`candidates` à présenter),
+        `not_found`, `rejected` (secret critique, injection, format non analysable) ou `unavailable`. Jamais le fichier ni son contenu.
+      parameters:
+        - { $ref: "#/components/parameters/CorrelationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                fileId: { type: string, maxLength: 128 }
+                query: { type: string, maxLength: 300 }
+                correlationId: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: "Résultat de la résolution."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [resolved, ambiguous, not_found, rejected, unavailable] }
+                  reason: { type: string }
+                  attachment: { type: object }
+                  analysis: { type: object }
+                  candidates: { type: array, items: { type: object } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /internal/actions/prepare:
     post:
       tags: [approvals]
