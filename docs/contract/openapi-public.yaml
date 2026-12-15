@@ -782,6 +782,66 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "502": { description: Service IA indisponible. }
 
+  /api/system/auto-replies:
+    get:
+      tags: [system]
+      operationId: autoRepliesGet
+      summary: Configuration des reponses automatiques aux e-mails (lecture)
+      x-roles: [ANALYST, APPROVER, ADMIN]
+      responses:
+        "200": { description: "Configuration, dernier balayage et categories disponibles.", content: { application/json: { schema: { $ref: "#/components/schemas/AutoReplySettings" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [system]
+      operationId: autoRepliesUpdate
+      summary: Activer ou desactiver les reponses automatiques, categories, frequence et consignes (controlees par le Guard A)
+      description: |
+        Aucun envoi n'est jamais automatique dans cette version : chaque reponse cree une demande d'approbation unique (table
+        `approvals`). Activer la fonctionnalite designe l'administrateur courant comme destinataire des cartes de reponse.
+      x-roles: [ADMIN]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                categories: { type: array, items: { type: string, enum: [meeting_request, acknowledgement, information_request, document_request, professional] } }
+                intervalMinutes: { type: integer, minimum: 5, maximum: 1440 }
+                lookbackDays: { type: integer, minimum: 1, maximum: 7 }
+                instructions: { type: [string, "null"], maxLength: 1000 }
+      responses:
+        "200": { description: Configuration enregistree., content: { application/json: { schema: { $ref: "#/components/schemas/AutoReplySettings" } } } }
+        "400": { description: "Valeur invalide ou consignes refusees par le Guard A." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: Guard A indisponible (consignes non enregistrees). }
+
+  /api/system/auto-replies/scan:
+    post:
+      tags: [system]
+      operationId: autoRepliesScan
+      summary: Verifier immediatement les nouveaux e-mails (brouillons soumis a approbation, aucun envoi)
+      x-roles: [ADMIN]
+      responses:
+        "200":
+          description: Resultat du balayage.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [OK, UNAVAILABLE, FAILED] }
+                  detail: { type: string }
+                  drafted: { type: integer }
+                  suspicious: { type: integer }
+                  blocked: { type: integer }
+                  skipped: { type: integer }
+                  errors: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /api/system/integrations/google/drive-folder:
     post:
       tags: [system]
@@ -869,6 +929,21 @@ components:
           example: { status: 409, code: APPROVAL_ALREADY_DECIDED, message: Cette demande a deja ete traitee. }
 
   schemas:
+    AutoReplySettings:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        categories: { type: array, items: { type: string } }
+        availableCategories: { type: array, items: { type: string } }
+        intervalMinutes: { type: integer }
+        lookbackDays: { type: integer }
+        instructions: { type: [string, "null"] }
+        owner: { type: [string, "null"] }
+        conversationId: { type: [string, "null"], format: uuid }
+        lastScanAt: { type: [string, "null"], format: date-time }
+        lastScanStatus: { type: [string, "null"], enum: [OK, UNAVAILABLE, FAILED, RUNNING, null] }
+        lastScanDetail: { type: [string, "null"] }
+        requiresApproval: { type: boolean, const: true }
     ApiError:
       type: object
       description: Format d'erreur commun. Ne contient jamais de trace ni de detail interne.

@@ -250,6 +250,11 @@ public class ApprovalDecisionService {
             return "Importation non confirmee par Google Drive (fichier modifie, dossier change, document refuse ou erreur de l'API) : "
                     + "aucun fichier n'est considere comme importe.";
         }
+        if (outcome == ExecutionStatus.EXECUTED && "reply_email".equals(result.result().get("tool")) && !Boolean.TRUE.equals(result.result().get("simulated"))
+                && result.result().get("output") instanceof Map<?, ?> out && out.get("id") instanceof String gmailId && gmailId.matches("[A-Za-z0-9_-]{1,64}")) {
+            // Confirmation REELLE de Gmail : identifiant du message envoye dans le fil d'origine.
+            return "Reponse envoyee par Gmail dans le fil d'origine (message " + gmailId + ").";
+        }
         return switch (outcome) {
             case EXECUTED -> Boolean.TRUE.equals(result.result().get("simulated")) ? "Action executee (outil simule)." : "Action executee.";
             case BLOCKED -> "ENGINE_RECIPIENT_NOT_ALLOWLISTED".equals(code)

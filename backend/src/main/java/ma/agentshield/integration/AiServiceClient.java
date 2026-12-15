@@ -25,16 +25,54 @@ public class AiServiceClient {
     private static final Logger log = LoggerFactory.getLogger(AiServiceClient.class);
 
     private final RestClient client;
+    /** Balayage des reponses automatiques : plusieurs e-mails, LLM local (Ollama) -> delai de lecture plus long, borne. */
+    private final RestClient scanClient;
 
     public AiServiceClient(RestClient.Builder builder, AiServiceProperties properties) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.timeoutMs());
         factory.setReadTimeout(properties.timeoutMs());
-        this.client = builder
+        this.client = builder.clone()
                 .baseUrl(properties.baseUrl())
                 .requestFactory(factory)
                 .defaultHeader(KEY_HEADER, properties.serviceKey())
                 .build();
+        SimpleClientHttpRequestFactory slow = new SimpleClientHttpRequestFactory();
+        slow.setConnectTimeout(properties.timeoutMs());
+        slow.setReadTimeout(Math.max(properties.timeoutMs(), scanTimeoutMs()));
+        this.scanClient = builder.clone()
+                .baseUrl(properties.baseUrl())
+                .requestFactory(slow)
+                .defaultHeader(KEY_HEADER, properties.serviceKey())
+                .build();
+    }
+
+    static int scanTimeoutMs() {
+        try {
+            int value = Integer.parseInt(System.getenv().getOrDefault("AUTOREPLY_SCAN_TIMEOUT_MS", "600000"));
+            return Math.max(10_000, Math.min(value, 1_800_000));
+        } catch (NumberFormatException e) {
+            return 600_000;
+        }
+    }
+
+    /**
+     * Reponses automatiques : analyse des nouveaux e-mails Gmail par le service IA (Guards A-D, Agenda, Drive, LLM). Aucune action
+     * n'est executee : chaque brouillon conforme revient comme action {@code reply_email} suspendue ({@code pending}).
+     */
+    public com.fasterxml.jackson.databind.JsonNode autoReplyScan(java.util.Map<String, Object> body, String correlationId) {
+        try {
+            var result = scanClient.post().uri("/internal/autoreply/scan").contentType(MediaType.APPLICATION_JSON)
+                    .header(CORRELATION_HEADER, correlationId).body(body).retrieve()
+                    .body(com.fasterxml.jackson.databind.JsonNode.class);
+            if (result == null) {
+                throw new AiServiceException(new IllegalStateException("reponse vide"));
+            }
+            return result;
+        } catch (RestClientException e) {
+            log.warn("Balayage des reponses automatiques en echec correlationId={} erreur={}", correlationId, e.getClass().getSimpleName());
+            throw new AiServiceException(e);
+        }
     }
 
     /** Execute un guard (A, B ou D) sur un texte et renvoie son verdict. */

@@ -64,6 +64,11 @@ public class WorkspaceController {
 
     private void trace(AuditLogService.Entry entry) { if(auditLog!=null) auditLog.record(entry); }
 
+    private ma.agentshield.autoreply.AutoReplyService autoReplies;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAutoReplies(ma.agentshield.autoreply.AutoReplyService autoReplies) { this.autoReplies = autoReplies; }
+
     private UUID owner(Principal p) {
         return db.queryForObject("SELECT id FROM users WHERE username=? AND enabled", UUID.class, p.getName());
     }
@@ -107,6 +112,8 @@ public class WorkspaceController {
                     // actualisation et synchronisation avec l'Approval Center.
                     if(o.path("composition") instanceof ObjectNode c) withSendStatus(c);
                     if(o.path("pendingAction") instanceof ObjectNode a && a.hasNonNull("approvalId")) withActionStatus(a);
+                    // Reponse automatique : statut REEL relu dans l'approbation (brouillon, en attente, envoi, envoye, refuse...).
+                    if(o.path("autoReply") instanceof ObjectNode r && autoReplies!=null) autoReplies.withStatus(r);
                 }
                 row.put("result",stored);
             } catch(Exception e){throw new IllegalStateException("Invalid stored result");} return row;
@@ -255,7 +262,7 @@ public class WorkspaceController {
         return storedComposition(kind,recipient,subject,text,correlation,false,1);
     }
 
-    static boolean validRecipient(String to) {
+    public static boolean validRecipient(String to) {
         return to!=null && to.length()<=254 && EMAIL.matcher(to).matches();
     }
 
@@ -451,7 +458,7 @@ public class WorkspaceController {
         } catch(RuntimeException ignored) { /* etat inconnu */ }
     }
 
-    static String lifecycle(String status,String execution,java.time.Instant expiresAt) {
+    public static String lifecycle(String status,String execution,java.time.Instant expiresAt) {
         if("PENDING".equals(status)) return expiresAt.isAfter(java.time.Instant.now())?"PENDING_APPROVAL":"EXPIRED";
         if("APPROVED".equals(status)) return switch(execution==null?"":execution){
             case "EXECUTED" -> "SENT"; case "FAILED" -> "FAILED"; case "BLOCKED" -> "BLOCKED"; default -> "EXECUTING"; };
