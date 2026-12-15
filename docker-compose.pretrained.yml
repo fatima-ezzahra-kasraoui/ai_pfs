@@ -1,0 +1,13 @@
+# Mode optionnel : image locale preentrainee.
+# Construire avec scripts/build-pretrained.sh.
+services:
+  ai-service:
+    build: !reset null
+    image: agentshield-ai-pretrained:rc01
+    pull_policy: never
+    environment:
+      GUARD_A_MODEL: ""
+      GUARD_A_ENSEMBLE: ""
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      AGENT_PHISHING_GUARD: "on"

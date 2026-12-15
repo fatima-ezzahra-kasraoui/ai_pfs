@@ -1,0 +1,38 @@
+{
+  "version": "rc01",
+  "python": "3.13.7",
+  "scikitLearn": "1.9.1",
+  "joblib": "1.6.0",
+  "models": [
+    {
+      "file": "guard_a_best.joblib",
+      "name": "tfidf-logreg-equipe+public+difficiles",
+      "sha256": "ef2dcd39f5574a721216565de18c2946698797c7047a63d40e017b5d7626a063"
+    },
+    {
+      "file": "phishing_best.joblib",
+      "name": "tfidf-linearsvm",
+      "sha256": "aac6097fed5831f0c37b20fbfe38eb7d1d93c5c0e743ff53633c596d33f9d5fe"
+    }
+  ],
+  "trainingRequired": false,
+  "experimentalModelsEnabled": false,
+  "redistributionApproved": false,
+  "releaseApproved": false,
+  "validation": {
+    "date": "2026-12-13T17:02:19.018695+00:00",
+    "windowsLinuxCases": 9,
+    "maximumScoreDelta": 0.0,
+    "apiChecksPassed": 22,
+    "composeHealth": {
+      "ai-service": "healthy",
+      "backend": "healthy",
+      "frontend": "healthy",
+      "postgres": "healthy"
+    },
+    "frontendProxyVerified": true,
+    "trainingPerformed": false,
+    "guardBPerformanceVerified": false,
+    "liveAgentWorkflowVerified": false
+  }
+}
