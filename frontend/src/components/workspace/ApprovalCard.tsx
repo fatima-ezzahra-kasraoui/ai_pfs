@@ -1,7 +1,7 @@
-import { CalendarPlus, Check, ExternalLink, FileUp, Forward, Mail, PenLine, ShieldCheck, Trash2, X, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Check, ExternalLink, FileUp, Forward, Mail, PenLine, ShieldCheck, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, UPLOAD_TOOL, approvalsStore, canApprove, decisionErrorMessage, driveLink, uploadSummary, useApprovalsVersion } from "../../approvals/approvalsStore";
+import { APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, UPLOAD_TOOL, approvalsStore, attachmentText, canApprove, decisionErrorMessage, driveLink, uploadSummary, useApprovalsVersion } from "../../approvals/approvalsStore";
 import { useOptionalUser } from "../../auth/AuthContext";
 import { SEVERITY_LABEL, formatDateTime } from "../../format";
 import { useAsync } from "../../hooks";
@@ -19,7 +19,7 @@ function paramText(v: unknown): string {
   if (v == null) return "—";
   if (typeof v === "string") return v;
   if (Array.isArray(v)) return v.map(paramText).join(", ");
-  return JSON.stringify(v);
+  return attachmentText(v) ?? JSON.stringify(v);
 }
 
 /**
@@ -82,6 +82,13 @@ export function ApprovalCard({ action }: { action: PendingAction }) {
             </div>
           ))}
         </dl>
+      )}
+      {action.availability?.status === "free" && (
+        <p className="ws-approval-note is-ok" role="status">
+          <CalendarCheck aria-hidden="true" size={13} /> Créneau vérifié libre dans votre agenda
+          {action.availability.checkedAt ? ` (${formatDateTime(action.availability.checkedAt)}${action.availability.timeZone ? `, ${action.availability.timeZone}` : ""})` : ""}.
+          {" "}Il sera revérifié juste avant la création ; {action.availability.otherAttendeesChecked ? "les invités ont été vérifiés." : "la disponibilité des invités n'est pas vérifiée."}
+        </p>
       )}
       {state.status === "error" && <p className="ws-muted ws-approval-note">Le détail de la demande n'a pas pu être chargé. <button type="button" className="ws-link-btn" onClick={reload}>Réessayer</button></p>}
 

@@ -60,6 +60,25 @@ public class AiServiceClient {
      * Reponses automatiques : analyse des nouveaux e-mails Gmail par le service IA (Guards A-D, Agenda, Drive, LLM). Aucune action
      * n'est executee : chaque brouillon conforme revient comme action {@code reply_email} suspendue ({@code pending}).
      */
+    /**
+     * Centre de notifications : surveillance Gmail + Agenda en LECTURE SEULE (aucune redaction, aucun envoi). Guard B et detecteur
+     * de phishing existant sur chaque nouveau message ; le corps des messages n'est jamais renvoye.
+     */
+    public com.fasterxml.jackson.databind.JsonNode watchScan(java.util.Map<String, Object> body, String correlationId) {
+        try {
+            var result = scanClient.post().uri("/internal/watch/scan").contentType(MediaType.APPLICATION_JSON)
+                    .header(CORRELATION_HEADER, correlationId).body(body).retrieve()
+                    .body(com.fasterxml.jackson.databind.JsonNode.class);
+            if (result == null) {
+                throw new AiServiceException(new IllegalStateException("reponse vide"));
+            }
+            return result;
+        } catch (RestClientException e) {
+            log.warn("Surveillance Gmail/Agenda en echec correlationId={} erreur={}", correlationId, e.getClass().getSimpleName());
+            throw new AiServiceException(e);
+        }
+    }
+
     public com.fasterxml.jackson.databind.JsonNode autoReplyScan(java.util.Map<String, Object> body, String correlationId) {
         try {
             var result = scanClient.post().uri("/internal/autoreply/scan").contentType(MediaType.APPLICATION_JSON)
@@ -185,6 +204,14 @@ public class AiServiceClient {
             }
             throw e;
         }
+    }
+
+    /**
+     * Piece jointe REELLE d'un brouillon : fichier du dossier Drive autorise (par identifiant ou description), binaire telecharge,
+     * SHA-256 et contenu analyses par le service IA. Seule une reference verifiable revient (jamais le fichier ni son contenu).
+     */
+    public com.fasterxml.jackson.databind.JsonNode resolveAttachment(java.util.Map<String, Object> body, String correlationId) {
+        return post("/internal/attachments/resolve", body, com.fasterxml.jackson.databind.JsonNode.class, correlationId);
     }
 
     /** Titre court genere par le LLM a partir d'un texte DEJA filtre par le DLP ; {@code null} si refuse ou indisponible. */

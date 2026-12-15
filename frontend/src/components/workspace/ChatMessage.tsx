@@ -5,7 +5,7 @@ import { AutoReplyCard } from "./AutoReplyCard";
 import { DraftBlock, compositionText } from "./DraftBlock";
 import { Markdown } from "./Markdown";
 import { ActionsSummary, BlockNotice, ConfirmNotice, NoResponse, SanitizeHint } from "./RunDetails";
-import type { AutoReply, Composition, Run } from "./types";
+import type { AttachmentChange, AttachmentChangeResult, AutoReply, Composition, Run } from "./types";
 
 /**
  * Libellé de l'indicateur d'exécution unique. L'API ne diffuse pas les étapes en direct : le libellé décrit le SUJET
@@ -34,6 +34,7 @@ interface Props {
   onSaveComposition?: (runId: string, subject: string, body: string, to?: string) => Promise<Composition>;
   /** Demande d'envoi d'un e-mail rédigé : paramètres exacts contrôlés par les Guards, puis approbation humaine. */
   onSendComposition?: (runId: string, to: string) => Promise<Composition>;
+  onChangeAttachment?: (runId: string, change: AttachmentChange) => Promise<AttachmentChangeResult>;
   /** Modification d'une réponse automatique (annule la demande en attente, réanalyse, nouvelle demande). */
   onEditAutoReply?: (runId: string, body: string, removeAttachments: string[]) => Promise<AutoReply>;
   busy?: boolean;
@@ -44,7 +45,7 @@ interface Props {
  *  1. réponse de l'agent ; 2. bloc de rédaction ; 3. carte d'approbation (si une action attend) ;
  *  4. justification de sécurité (BLOCK uniquement ; SANITIZE : une ligne discrète) ; 5. actions et contrôles, repliés.
  */
-export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMessage, onSaveComposition, onSendComposition, onEditAutoReply, busy = false }: Props) {
+export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMessage, onSaveComposition, onSendComposition, onChangeAttachment, onEditAutoReply, busy = false }: Props) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const result = run.result;
@@ -104,6 +105,7 @@ export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMess
                 composition={composition}
                 onSave={onSaveComposition ? (s, b, to) => onSaveComposition(run.id, s, b, to) : undefined}
                 onRequestSend={onSendComposition ? (to) => onSendComposition(run.id, to) : undefined} sendDisabled={busy}
+                onChangeAttachment={onChangeAttachment ? (c) => onChangeAttachment(run.id, c) : undefined}
               />
             )}
             {pendingApproval && result.pendingAction && <ApprovalCard action={result.pendingAction} />}

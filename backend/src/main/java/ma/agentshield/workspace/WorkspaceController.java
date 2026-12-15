@@ -212,6 +212,15 @@ public class WorkspaceController {
                 var approval=approvals.createPending(pending.path("tool").asText(),arguments,risk,reason,null,null,user,id,run);
                 ObjectNode action=result.putObject("pendingAction"); action.put("approvalId",approval.getId().toString());
                 action.put("tool",pending.path("tool").asText()); action.put("riskLevel",risk);
+                // Reunion : disponibilite VERIFIEE par le workflow (agenda de l'utilisateur, pas celui des invites), revérifiee avant creation.
+                JsonNode av=pending.path("availability");
+                if("create_calendar_event".equals(pending.path("tool").asText())&&"free".equals(av.path("status").asText())){
+                    ObjectNode a=action.putObject("availability"); a.put("status","free");
+                    String checked=av.path("checkedAt").asText(""), tz=av.path("timeZone").asText("");
+                    if(checked.matches("^[0-9T:.\\-+Z]{10,40}$")) a.put("checkedAt",checked);
+                    if(tz.matches("^[A-Za-z0-9_+\\-/]{1,64}$")) a.put("timeZone",tz);
+                    a.put("otherAttendeesChecked",av.path("otherAttendeesChecked").asBoolean(false));
+                }
             }
             String status=decision.equals("CONFIRM")?"REVIEW_REQUIRED":Set.of("llm_error","max_steps").contains(halted)?"FAILED":"COMPLETED";
             String serialized=json.writeValueAsString(result);
@@ -259,7 +268,14 @@ public class WorkspaceController {
         // Revision (« raccourcis-le ») sans nouvelle adresse : le destinataire choisi par l'utilisateur pour le DERNIER e-mail
         // de cette conversation est conserve (jamais une adresse inventee par le modele, jamais celle d'une autre conversation).
         if("email".equals(kind)&&recipient==null&&!EMAIL.matcher(message==null?"":message).find()) recipient=lastRecipient(conversation);
-        return storedComposition(kind,recipient,subject,text,correlation,false,1);
+        ObjectNode c=storedComposition(kind,recipient,subject,text,correlation,false,1);
+        if(c!=null&&"email".equals(kind)) {
+            com.fasterxml.jackson.databind.node.ArrayNode files=CompositionAttachments.validList(raw.path("attachments"),json);
+            if(!files.isEmpty()) c.set("attachments",files);
+            JsonNode status=CompositionAttachments.publicStatus(raw.path("attachmentStatus"),json);
+            if(status!=null) c.set("attachmentStatus",status);
+        }
+        return c;
     }
 
     public static boolean validRecipient(String to) {
@@ -343,6 +359,7 @@ public class WorkspaceController {
         }
         ObjectNode next=storedComposition(kind,to,subject,body.body().strip(),runId.toString(),true,version+1);
         if(next==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Modification non enregistree : controle de confidentialite indisponible.");
+        if(current.path("attachments").isArray()&&!current.path("attachments").isEmpty()) next.set("attachments",current.path("attachments").deepCopy()); // modification du texte uniquement
         int cancelled=approvals.cancelPendingForRun(runId);
         result.set("composition",next);
         saveResult(id,runId,result);
@@ -376,6 +393,8 @@ public class WorkspaceController {
         if("PENDING_APPROVAL".equals(state)) approvals.cancelPendingForRun(runId); // nouveau destinataire : l'ancienne demande ne vaut plus
         if(Set.of("EXECUTING","SENT").contains(state)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Ce brouillon a deja ete envoye.");
         Map<String,Object> args=new LinkedHashMap<>(); args.put("to",to); args.put("subject",subject); args.put("body",text);
+        if(current.path("attachments").isArray()&&!current.path("attachments").isEmpty())
+            args.put("attachments",json.convertValue(current.path("attachments"),List.class)); // references exactes, liees a l'empreinte
         String correlation=UUID.randomUUID().toString();
         JsonNode raw;
         try { raw=ai.prepareAction("send_email",args,correlation); }
@@ -409,6 +428,86 @@ public class WorkspaceController {
                 .resource(send.hasNonNull("approvalId")?"approval":"conversation",send.hasNonNull("approvalId")?send.path("approvalId").asText():id.toString())
                 .decision(DECISIONS.contains(decision)?decision:"BLOCK","ENGINE").correlation(correlation).details(Map.of("tool","send_email")));
         return Map.of("composition",withSendStatus(composition));
+    }
+
+    public record AttachmentRequest(String fileId,String query,String replaceFileId,Integer version) {}
+
+    /**
+     * Ajout (ou remplacement) d'une piece jointe REELLE au brouillon : fichier du dossier Drive autorise choisi par identifiant ou
+     * par description. Plusieurs fichiers correspondants : la liste est renvoyee, rien n'est modifie. Toute modification invalide
+     * l'approbation precedente (demande en attente annulee, nouvelle version du brouillon).
+     */
+    @PostMapping("/conversations/{id}/runs/{runId}/composition/attachments")
+    public Map<String,Object> addAttachment(@PathVariable UUID id,@PathVariable UUID runId,@RequestBody AttachmentRequest body,Principal p) {
+        owned(id,owner(p));
+        if(body==null||(body.fileId()==null)==(body.query()==null||body.query().isBlank())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Indiquez un fichier ou une description.");
+        if(body.fileId()!=null&&!CompositionAttachments.FILE_ID.matcher(body.fileId()).matches()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Identifiant de fichier invalide.");
+        if(body.query()!=null&&body.query().length()>300) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Description trop longue.");
+        ObjectNode result=loadResult(id,runId);
+        ObjectNode current=editableEmail(result,body.version());
+        String correlation=CorrelationIds.newId();
+        Map<String,Object> req=new LinkedHashMap<>();
+        if(body.fileId()!=null) req.put("fileId",body.fileId()); else req.put("query",body.query().strip());
+        req.put("correlationId",correlation);
+        JsonNode raw;
+        try { raw=ai.resolveAttachment(req,correlation); }
+        catch(RuntimeException e){ throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Google Drive ou le controle de securite est indisponible : aucune piece jointe ajoutee."); }
+        String status=raw.path("status").asText("unavailable");
+        if("ambiguous".equals(status)) return Map.of("status","ambiguous","candidates",CompositionAttachments.publicCandidates(raw.path("candidates"),json),"composition",current);
+        if(!"resolved".equals(status)) {
+            String reason=CompositionAttachments.clip(masker.mask(raw.path("reason").asText("aucun fichier correspondant")),300);
+            trace(AuditLogService.Entry.of(p.getName(),"DRAFT_ATTACHMENT_REFUSED","DENIED").resource("conversation",id).details(Map.of("status",status)));
+            throw new ResponseStatusException("rejected".equals(status)?HttpStatus.UNPROCESSABLE_ENTITY:HttpStatus.CONFLICT,"Piece jointe non ajoutee : "+reason+".");
+        }
+        ObjectNode file=CompositionAttachments.valid(raw.path("attachment"),json);
+        if(file==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Reference de piece jointe incoherente : rien n'a ete ajoute.");
+        com.fasterxml.jackson.databind.node.ArrayNode files=json.createArrayNode();
+        boolean replaced=false;
+        for(JsonNode f:current.path("attachments")) {
+            if(body.replaceFileId()!=null&&body.replaceFileId().equals(f.path("file_id").asText())) { files.add(file); replaced=true; }
+            else if(!file.path("file_id").asText().equals(f.path("file_id").asText())) files.add(f);
+        }
+        if(!replaced) files.add(file);
+        if(files.size()>CompositionAttachments.MAX) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"5 pieces jointes au maximum.");
+        ObjectNode next=bumped(id,runId,result,current,files);
+        trace(AuditLogService.Entry.of(p.getName(),replaced?"DRAFT_ATTACHMENT_REPLACED":"DRAFT_ATTACHMENT_ADDED","SUCCESS").resource("conversation",id)
+                .correlation(correlation).details(Map.of("sha256",file.path("sha256").asText(),"version",next.path("version").asInt())));
+        return Map.of("status","resolved","composition",next,"analysis",CompositionAttachments.publicAnalysis(raw.path("analysis"),json));
+    }
+
+    /** Retrait d'une piece jointe du brouillon : nouvelle version, approbation precedente invalidee. */
+    @DeleteMapping("/conversations/{id}/runs/{runId}/composition/attachments/{fileId}")
+    public Map<String,Object> removeAttachment(@PathVariable UUID id,@PathVariable UUID runId,@PathVariable String fileId,@RequestParam(required=false) Integer version,Principal p) {
+        owned(id,owner(p));
+        ObjectNode result=loadResult(id,runId);
+        ObjectNode current=editableEmail(result,version);
+        com.fasterxml.jackson.databind.node.ArrayNode files=json.createArrayNode();
+        for(JsonNode f:current.path("attachments")) if(!fileId.equals(f.path("file_id").asText())) files.add(f);
+        if(files.size()==current.path("attachments").size()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Piece jointe introuvable dans ce brouillon.");
+        ObjectNode next=bumped(id,runId,result,current,files);
+        trace(AuditLogService.Entry.of(p.getName(),"DRAFT_ATTACHMENT_REMOVED","SUCCESS").resource("conversation",id).details(Map.of("version",next.path("version").asInt())));
+        return Map.of("composition",next);
+    }
+
+    private ObjectNode editableEmail(ObjectNode result,Integer version) {
+        JsonNode c=result.path("composition");
+        if(!(c instanceof ObjectNode current)||!"email".equals(c.path("kind").asText())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Seul un e-mail redige accepte des pieces jointes.");
+        if(version!=null&&version!=c.path("version").asInt(1)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Le brouillon a ete modifie entre-temps. Rechargez-le.");
+        if(Set.of("EXECUTING","SENT").contains(sendState(c.path("send")))) throw new ResponseStatusException(HttpStatus.CONFLICT,"Ce brouillon a deja ete envoye : demandez une nouvelle version a l'agent.");
+        return current;
+    }
+
+    /** Nouvelle version du brouillon avec ces pieces jointes : demande d'envoi en attente annulee (l'approbation ne vaut plus). */
+    private ObjectNode bumped(UUID id,UUID runId,ObjectNode result,ObjectNode current,com.fasterxml.jackson.databind.node.ArrayNode files) {
+        ObjectNode next=current.deepCopy();
+        next.remove(List.of("send","attachmentStatus"));
+        if(files.isEmpty()) next.remove("attachments"); else next.set("attachments",files);
+        next.put("version",current.path("version").asInt(1)+1);
+        next.put("edited",true);
+        approvals.cancelPendingForRun(runId);
+        result.set("composition",next);
+        saveResult(id,runId,result);
+        return next;
     }
 
     /** Etat d'une demande d'approbation pour son DEMANDEUR (Workspace, tous roles) : jamais celle d'un autre utilisateur. */

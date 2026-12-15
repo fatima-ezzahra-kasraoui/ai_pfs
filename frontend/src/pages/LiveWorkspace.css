@@ -543,3 +543,19 @@
 .ws-spin { animation: ws-spin 1s linear infinite; vertical-align: -2px; }
 @keyframes ws-spin { to { transform: rotate(360deg); } }
 @media (max-width: 720px) { .ws-autoreply .ws-approval-params { grid-template-columns: 1fr; } }
+
+/* Pièces jointes réelles d'un e-mail rédigé */
+.ws-attach { display: grid; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.ws-attach-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ws-attach-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--ws-soft); font-size: 13.5px; }
+.ws-attach-name { font-weight: 600; overflow-wrap: anywhere; }
+.ws-attach-meta { color: var(--muted); font-size: 12.5px; }
+.ws-attach-meta abbr { text-decoration: none; font-family: ui-monospace, monospace; }
+.ws-attach-actions { margin-left: auto; display: inline-flex; gap: 2px; }
+.ws-attach-actions button, .ws-attach-add, .ws-attach-candidates button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 3px 9px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; }
+.ws-attach-actions button:hover:not(:disabled), .ws-attach-add:hover, .ws-attach-candidates button:hover:not(:disabled) { background: var(--surface); color: var(--primary); }
+.ws-attach-add { justify-self: start; color: var(--primary); }
+.ws-attach-candidates { display: grid; gap: 4px; }
+.ws-attach-candidates button { justify-content: flex-start; border: 1px solid var(--border); text-align: left; color: var(--text); }
+.ws-attach-form { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-attach-form input { flex: 1 1 220px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--text); }

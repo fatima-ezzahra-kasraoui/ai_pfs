@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { panelFrom, type PanelId } from "../components/workspace/panels";
 import { ChatComposer } from "../components/workspace/ChatComposer";
@@ -31,6 +31,12 @@ export default function LiveWorkspace() {
     else next.delete("panel");
     setParams(next, { replace: true });
   };
+  // Lien d'une notification (?conversation=<id>) : ouvre la conversation concernée (brouillon de réponse automatique, etc.).
+  const target = params.get("conversation");
+  useEffect(() => {
+    if (target && ws.conversations.some((c) => c.id === target) && ws.activeId !== target) ws.switchTo(target);
+  }, [target, ws.conversations, ws.activeId, ws]);
+
   const fill = (text: string, append = false) => setPrefill((old) => ({ text, append, nonce: (old?.nonce ?? 0) + 1 }));
 
   return (
@@ -57,7 +63,7 @@ export default function LiveWorkspace() {
         )}
         <ChatPanel
           runs={ws.runs} selectedId={ws.selectedId} hasConversation={!!ws.activeId} onSuggest={(t) => fill(t)}
-          onSend={(t) => void ws.send(t)} sending={ws.sending} onSaveComposition={ws.editComposition} onSendComposition={ws.sendComposition} onEditAutoReply={ws.editAutoReply}
+          onSend={(t) => void ws.send(t)} sending={ws.sending} onSaveComposition={ws.editComposition} onSendComposition={ws.sendComposition} onChangeAttachment={ws.changeAttachment} onEditAutoReply={ws.editAutoReply}
           onInspect={(id) => { ws.setSelectedId(id); setInspectorOpen(true); setListOpen(false); }}
         />
         <ChatComposer

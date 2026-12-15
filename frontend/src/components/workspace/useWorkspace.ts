@@ -5,7 +5,7 @@ import { invalidate } from "../../lib/dataVersion";
 import { approvalsStore } from "../../approvals/approvalsStore";
 import { localDocumentError, uploadErrorMessage, workspaceDocuments } from "../../services/workspaceDocuments.service";
 import { lastDecisionOf, mergeRuns, visibleRuns } from "./model";
-import type { AutoReply, Composition, Conversation, Decision, Run, WorkspaceDocument } from "./types";
+import type { AttachmentChange, AttachmentChangeResult, AutoReply, Composition, Conversation, Decision, Run, WorkspaceDocument } from "./types";
 
 /** Fichier en cours d'import (ou refusé) affiché dans la zone de saisie, avant de devenir un document de la conversation. */
 export interface UploadState {
@@ -185,6 +185,27 @@ export function useWorkspace() {
     return composition;
   }, []);
 
+  /** Pièces jointes d'un e-mail rédigé : la liste affichée est celle conservée par le serveur (empreinte vérifiée). */
+  const changeAttachment = useCallback(async (runId: string, change: AttachmentChange): Promise<AttachmentChangeResult> => {
+    const id = activeRef.current;
+    const version = versionOf(runId);
+    let out: AttachmentChangeResult;
+    if (change.kind === "remove") {
+      const { composition } = await workspaceDocuments.removeAttachment(id, runId, change.fileId, version);
+      out = { status: "removed", composition };
+    } else {
+      const { kind: _kind, ...body } = change;
+      void _kind;
+      out = await workspaceDocuments.addAttachment(id, runId, { ...body, version });
+    }
+    const composition = out.composition;
+    if (out.status !== "ambiguous") {
+      setRuns((old) => old.map((r) => (r.id === runId && r.result ? { ...r, result: { ...r.result, composition } } : r)));
+      approvalsStore.changed(); // une demande en attente a pu être annulée
+    }
+    return out;
+  }, []);
+
   /** Modification d'une réponse automatique : la carte affichée est celle renvoyée par le serveur (nouvelle demande ou refus). */
   const editAutoReply = useCallback(async (runId: string, body: string, removeAttachments: string[]): Promise<AutoReply> => {
     const id = activeRef.current;
@@ -288,6 +309,6 @@ export function useWorkspace() {
   return {
     conversations: withDecisions, activeId, runs: shownRuns, selectedId, setSelectedId, sending, loading, error,
     clearError: () => setError(""), switchTo, create, send, rename, archive,
-    documents, uploads, attach, detach, dismissUpload, editComposition, sendComposition, editAutoReply,
+    documents, uploads, attach, detach, dismissUpload, editComposition, sendComposition, changeAttachment, editAutoReply,
   };
 }

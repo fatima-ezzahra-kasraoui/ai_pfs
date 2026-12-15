@@ -1,8 +1,9 @@
 import { BarChart3, Check, Copy, FileText, ListChecks, Mail, MessageSquareText, NotebookPen, PenLine, ScrollText, Send, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../services/http";
+import { DraftAttachments } from "./DraftAttachments";
 import { Markdown } from "./Markdown";
-import type { Composition, SendStatus } from "./types";
+import type { AttachmentChange, AttachmentChangeResult, Composition, SendStatus } from "./types";
 
 const KIND: Record<string, { label: string; icon: LucideIcon; subject: string; markdown: boolean }> = {
   email: { label: "E-mail", icon: Mail, subject: "Objet", markdown: false },
@@ -49,6 +50,8 @@ interface Props {
   /** Demande d'envoi : contrôles de sécurité sur les paramètres exacts puis approbation humaine. Rejette en cas d'échec. */
   onRequestSend?: (to: string) => Promise<unknown>;
   sendDisabled?: boolean;
+  /** Ajout, remplacement ou retrait d'une pièce jointe réelle (nouvelle version, approbation en attente annulée). */
+  onChangeAttachment?: (change: AttachmentChange) => Promise<AttachmentChangeResult>;
 }
 
 /**
@@ -57,7 +60,7 @@ interface Props {
  * et « Envoyer » désactivé tant qu'il est absent ou invalide. Le statut affiché est celui du backend, jamais un état optimiste.
  * E-mails et lettres : texte brut exact. Comptes rendus, rapports, résumés, documents : Markdown sûr en lecture, source en édition.
  */
-export function DraftBlock({ composition, onSave, onRequestSend, sendDisabled }: Props) {
+export function DraftBlock({ composition, onSave, onRequestSend, sendDisabled, onChangeAttachment }: Props) {
   const meta = KIND[composition.kind] ?? KIND.document;
   const Icon = meta.icon;
   const isEmail = composition.kind === "email";
@@ -215,6 +218,12 @@ export function DraftBlock({ composition, onSave, onRequestSend, sendDisabled }:
             </dl>
           )}
           {meta.markdown ? <div className="ws-draft-body is-markdown"><Markdown text={composition.body} /></div> : <div className="ws-draft-body">{composition.body}</div>}
+          {isEmail && (
+            <DraftAttachments
+              attachments={composition.attachments ?? []} status={composition.attachmentStatus}
+              onChange={onChangeAttachment && state !== "EXECUTING" && state !== "SENT" ? onChangeAttachment : undefined}
+            />
+          )}
           {error && <p role="alert" className="ws-draft-error">{error}</p>}
           {canSend && !locked && missing && recipient.trim() !== "" && <p id="draft-missing" className="ws-draft-error">{missing}</p>}
           {stateInfo && (

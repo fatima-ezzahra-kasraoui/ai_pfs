@@ -387,3 +387,44 @@ body { background: var(--ds-bg); color: var(--ds-ink); font-feature-settings: "c
 .ar-settings textarea { resize: vertical; min-height: 72px; }
 .ar-hint { font-size: 12px; font-weight: 400; margin: 6px 0 0; }
 .ar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- centre de notifications (cloche + panneau latéral) */
+.ds-notif { position: relative; }
+.ds-notif-btn { position: relative; }
+.ds-notif-badge { position: absolute; top: 2px; right: 1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  background: var(--ds-brand); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--ds-surface); }
+.ds-notif-backdrop { position: fixed; inset: 0; background: rgb(48 32 79 / .18); z-index: 60; }
+.ds-notif-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); display: flex; flex-direction: column; z-index: 61;
+  background: var(--ds-surface); border-left: 1px solid var(--ds-line); box-shadow: var(--ds-shadow-lg); outline: none; }
+.ds-notif-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 16px 10px; border-bottom: 1px solid var(--ds-line-2); }
+.ds-notif-head strong { display: block; font-size: 15px; color: var(--ds-ink); }
+.ds-notif-head small { font-size: 12px; color: var(--ds-ink-2); }
+.ds-notif-actions { display: flex; align-items: center; gap: 4px; }
+.ds-notif-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--ds-line-2); }
+.ds-notif-filters > button { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--ds-line); background: var(--ds-surface);
+  color: var(--ds-ink-2); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.ds-notif-filters > button.on { background: var(--ds-brand-100); color: var(--ds-brand-900); border-color: var(--ds-brand-2); font-weight: 600; }
+.ds-notif-filters .n { min-width: 16px; height: 16px; border-radius: 999px; background: var(--ds-brand); color: #fff; font-size: 10px; line-height: 16px; text-align: center; padding: 0 4px; }
+.ds-notif-unread { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ds-ink-2); }
+.ds-notif-scan { margin: 8px 16px 0; font-size: 12.5px; color: var(--ds-ink-2); }
+.ds-notif-list { flex: 1; overflow-y: auto; padding: 6px 8px 16px; }
+.ds-notif-list ul { list-style: none; margin: 0; padding: 0; }
+.ds-notif-empty { padding: 24px 12px; text-align: center; color: var(--ds-ink-2); font-size: 13px; }
+.ds-notif-item { position: relative; display: flex; align-items: flex-start; border-radius: 10px; }
+.ds-notif-item + .ds-notif-item { margin-top: 2px; }
+.ds-notif-item.unread { background: var(--ds-brand-50); }
+.ds-notif-open { flex: 1; display: flex; gap: 10px; text-align: left; padding: 10px; border: 0; background: transparent; cursor: pointer; border-radius: 10px; color: inherit; font: inherit; }
+.ds-notif-open:hover { background: var(--ds-brand-100); }
+.ds-notif-open .ic { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--ds-brand-100); color: var(--ds-brand-700); }
+.ds-notif-item.sev-critical .ic { background: var(--ds-block-bg); color: var(--ds-block); }
+.ds-notif-item.sev-warning .ic { background: var(--ds-sanitize-bg); color: var(--ds-sanitize); }
+.ds-notif-item.sev-success .ic { background: var(--ds-allow-bg); color: var(--ds-allow); }
+.ds-notif-open .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ds-notif-open strong { font-size: 13px; color: var(--ds-ink); font-weight: 600; overflow-wrap: anywhere; }
+.ds-notif-item:not(.unread) .ds-notif-open strong { font-weight: 500; color: var(--ds-ink-2); }
+.ds-notif-open .body { font-size: 12.5px; color: var(--ds-ink-2); overflow-wrap: anywhere; }
+.ds-notif-open time { font-size: 11.5px; color: var(--ds-ink-3); }
+.ds-notif-mark { flex: none; width: 28px; height: 28px; margin: 10px 6px 0 0; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; border-radius: 8px; }
+.ds-notif-mark span { width: 8px; height: 8px; border-radius: 999px; background: var(--ds-brand); }
+.ds-notif-mark:hover { background: var(--ds-brand-100); }
+.ds-notif-more { display: block; margin: 10px auto 0; }

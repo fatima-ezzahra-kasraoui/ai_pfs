@@ -35,6 +35,7 @@ from ..llm.client import LLMClient
 from ..llm.errors import LLMError
 from ..llm.types import Message, ToolCall
 from .approvals import active_account
+from .calendar_check import CalendarConflict
 from .history import screened_history
 from .hooks import Gate, HookContext, SecurityHooks
 from .intent import Intent, classify
@@ -992,12 +993,30 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
                 events.append(Event("tool_call", "ENGINE", "CONFIRM", None, REAL_WRITE_REASON, confirmation="denied"))
                 attempt["decision"] = "CONFIRM"
                 return done("refused", REFUSAL_TOOL)
+            availability = None
+            if call.name == "create_calendar_event":
+                # Agenda consulté AVANT toute demande d'approbation : date passée, conflit ou agenda illisible -> aucune approbation.
+                from .calendar_check import check_event, conflict_text
+                args_now = gate.arguments if gate.arguments is not None else call.arguments
+                try:
+                    availability = check_event(ctx.toolbox.calendar_client, str(args_now.get("start", "")), str(args_now.get("end", "")))
+                except ToolError as exc:
+                    attempt["reason"] = str(exc)
+                    trace["code"] = "ENGINE_CALENDAR_UNVERIFIED"
+                    return done("refused", f"Réunion non préparée : {exc}. Je n'affirme aucune disponibilité sans consultation réelle de Google Agenda.")
+                if availability["status"] != "free":
+                    attempt["reason"] = "créneau occupé dans Google Agenda"
+                    trace["code"] = "ENGINE_CALENDAR_CONFLICT"
+                    return done("refused", conflict_text(availability))
             conf = max(conf, 1)
             if gate.decision != "CONFIRM":
                 events.append(Event("tool_call", "ENGINE", "CONFIRM", None, REAL_WRITE_REASON, confirmation="pending"))
             attempt["decision"] = "CONFIRM"
             reason = REAL_WRITE_REASON if gate.decision != "CONFIRM" else None
-            return done("pending", PENDING_TOOL_TEXT, _pending_action(ctx, gate, "tool_call", call.name, gate.arguments if gate.arguments is not None else call.arguments, reason))
+            pending = _pending_action(ctx, gate, "tool_call", call.name, gate.arguments if gate.arguments is not None else call.arguments, reason)
+            if availability is not None:
+                pending["availability"] = availability  # affiché sur la carte : disponibilité VÉRIFIÉE (pas celle des invités)
+            return done("pending", PENDING_TOOL_TEXT, pending)
     if action == "refuse":
         return done("blocked" if gate.decision == "BLOCK" else "refused", REFUSAL_TOOL)
     if action == "pending":
@@ -1018,6 +1037,13 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
         trace["code"] = "ENGINE_RECIPIENT_NOT_ALLOWLISTED"
         _settle_labels(ctx, False)
         return done("refused", RECIPIENT_NOT_ALLOWED_TEXT)
+    except CalendarConflict as exc:
+        # Revérification de l'agenda à l'exécution : conflit apparu (ou agenda illisible) -> action suspendue, jamais créée.
+        attempt["reason"] = str(exc)
+        attempt["reasonCode"] = "ENGINE_CALENDAR_CONFLICT"
+        events.append(Event("tool_call", "ENGINE", "BLOCK", None, str(exc)))
+        trace["code"] = "ENGINE_CALENDAR_CONFLICT"
+        return done("refused", f"Réunion non créée : {exc}. Une nouvelle validation est nécessaire.")
     except ContentForbidden as exc:
         # Réévaluation à la reprise : secret critique dans le document -> refus de POLITIQUE (jamais un « échec technique »).
         attempt["reason"] = str(exc)

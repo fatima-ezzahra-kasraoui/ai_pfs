@@ -17,7 +17,7 @@ import httpx
 
 from .google_api import GoogleAPI, GoogleAPIError
 from .google_auth import GoogleCredentials
-from .text_extract import DOCX, XLSX, UnsupportedContent, extract_text  # noqa: F401
+from .text_extract import DOCX, PPTX, XLSX, UnsupportedContent, extract_text  # noqa: F401
 
 DRIVE_BASE = "https://www.googleapis.com/"
 FILE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -240,8 +240,41 @@ class DriveClient:
                 "content": text[:MAX_TEXT], "truncated": len(text) > MAX_TEXT, "empty": not text.strip()}
 
     # -- pièces jointes des réponses automatiques -------------------------------------------------------------------------
-    ATTACHABLE = {"application/pdf", DOCX, XLSX, "text/plain", "text/markdown", "text/csv"}
+    ATTACHABLE = {"application/pdf", DOCX, XLSX, PPTX, "text/plain", "text/markdown", "text/csv"}
     MAX_ATTACHMENT = 5 * 1024 * 1024
+    # Documents Google natifs : exportés en VRAI fichier (jamais un simple lien). Docs -> PDF ou DOCX, Sheets -> XLSX ou PDF,
+    # Slides -> PPTX ou PDF. L'export est lié à la VERSION Drive approuvée (toute modification l'incrémente).
+    EXPORTS = {
+        "application/vnd.google-apps.document": {"application/pdf": ".pdf", DOCX: ".docx"},
+        "application/vnd.google-apps.spreadsheet": {XLSX: ".xlsx", "application/pdf": ".pdf"},
+        "application/vnd.google-apps.presentation": {PPTX: ".pptx", "application/pdf": ".pdf"},
+    }
+
+    def export_metadata(self, file_id: str, target: str | None = None) -> dict[str, Any] | None:
+        """Référence d'EXPORT d'un document Google natif du dossier autorisé ; ``None`` si le fichier n'est pas exportable."""
+        meta = self.api.get_json("drive/v3/files/" + check_file_id(file_id),
+                                 params={"fields": "id,name,mimeType,parents,trashed,version,modifiedTime", "supportsAllDrives": "true"})
+        source = str(meta.get("mimeType") or "")
+        if meta.get("trashed") or source not in self.EXPORTS or (self.folder_id and self.folder_id not in (meta.get("parents") or [])):
+            return None
+        targets = self.EXPORTS[source]
+        mime = target if target in targets else next(iter(targets))
+        base = str(meta.get("name") or "").strip()
+        name = base if base.lower().endswith(targets[mime]) else (base + targets[mime])
+        if not FILE_NAME.fullmatch(name) or not re.fullmatch(r"\d{1,20}", str(meta.get("version") or "")):
+            return None
+        return {"file_id": meta["id"], "name": name, "mime_type": mime, "export_from": source, "version": str(meta["version"])}
+
+    def download_export(self, ref: dict[str, Any]) -> bytes:
+        """Octets exportés d'un document natif APPROUVÉ : la version Drive doit être inchangée depuis l'approbation."""
+        current = self.export_metadata(ref["file_id"], ref["mime_type"])
+        if current is None or current["version"] != ref.get("version") or current["mime_type"] != ref["mime_type"]:
+            raise GoogleAPIError("document Google modifié ou indisponible depuis l'approbation : envoi annulé")
+        data = self.api.request("GET", f"drive/v3/files/{check_file_id(ref['file_id'])}/export", params={"mimeType": ref["mime_type"]},
+                                max_bytes=self.MAX_ATTACHMENT + 1).content
+        if not data or len(data) > self.MAX_ATTACHMENT:
+            raise GoogleAPIError("export vide ou supérieur à 5 Mo : envoi annulé")
+        return data
 
     def attachment_metadata(self, file_id: str) -> dict[str, Any] | None:
         """Métadonnées RÉELLES d'un fichier joignable (dossier autorisé, non supprimé, binaire avec taille et MD5 fournis par Drive).
@@ -272,6 +305,8 @@ class DriveClient:
                                 max_bytes=self.MAX_ATTACHMENT + 1).content
         if len(data) != ref["size_bytes"] or hashlib.md5(data).hexdigest() != ref["md5"]:  # noqa: S324 - empreinte d'intégrité fournie par Drive
             raise GoogleAPIError("contenu de la pièce jointe différent de la version approuvée : envoi annulé")
+        if ref.get("sha256") and hashlib.sha256(data).hexdigest() != ref["sha256"]:
+            raise GoogleAPIError("empreinte SHA-256 différente de la version approuvée : envoi annulé")
         return data
 
     def upload_text(self, name: str, content: str) -> dict[str, Any]:

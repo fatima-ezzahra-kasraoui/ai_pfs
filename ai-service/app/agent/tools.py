@@ -99,6 +99,8 @@ class SendEmailParams(_Params):
     to: str = Field(max_length=254)
     subject: str = Field(default="", max_length=200)
     body: str = Field(default="", max_length=20_000)
+    # Champ SERVEUR (pièces jointes RÉELLES résolues côté serveur, jamais proposées au LLM) : lié à l'approbation par l'empreinte.
+    attachments: list[DriveAttachmentRef] = Field(default_factory=list, max_length=5)
 
     @field_validator("to")
     @classmethod
@@ -129,9 +131,25 @@ class DriveAttachmentRef(_Params):
     file_id: str = Field(min_length=1, max_length=128, pattern=_DRIVE_ID_PATTERN)
     name: str = Field(min_length=1, max_length=120, pattern=r"^[^/\\\x00-\x1f]{1,120}$")
     mime_type: Literal["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/plain", "text/markdown", "text/csv"]
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain", "text/markdown", "text/csv"]
     size_bytes: int = Field(ge=1, le=5 * 1024 * 1024)
-    md5: str = Field(pattern=r"^[0-9a-f]{32}$")
+    # Fichier binaire : empreinte MD5 fournie par Drive (+ SHA-256 calculée sur les octets RÉELS lors de la préparation).
+    md5: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    # Document Google natif exporté : type source et VERSION Drive approuvée (toute modification l'incrémente).
+    export_from: Literal["application/vnd.google-apps.document", "application/vnd.google-apps.spreadsheet",
+                         "application/vnd.google-apps.presentation"] | None = None
+    version: str | None = Field(default=None, pattern=r"^\d{1,20}$")
+
+    @model_validator(mode="after")
+    def _binding(self) -> DriveAttachmentRef:
+        """Toute pièce jointe est liée à une empreinte vérifiable : MD5 (binaire) ou version + SHA-256 de l'export (natif)."""
+        if self.export_from is None and self.md5 is None:
+            raise ValueError("pièce jointe sans empreinte MD5")
+        if self.export_from is not None and (self.version is None or self.sha256 is None):
+            raise ValueError("export sans version ni empreinte SHA-256")
+        return self
 
 
 class ReplyEmailParams(_Params):
@@ -236,6 +254,7 @@ class CreateDraftParams(_Params):
     to: str = Field(max_length=254)
     subject: str = Field(default="", max_length=200)
     body: str = Field(default="", max_length=20_000)
+    attachments: list[DriveAttachmentRef] = Field(default_factory=list, max_length=5)
     _to = field_validator("to")(classmethod(lambda cls, v: _check_address(v)))
 
 
@@ -346,7 +365,11 @@ WORKSPACE_DESCRIPTIONS = {
 
 # Champs fixés par le serveur (réponses automatiques) : retirés du schéma transmis au LLM, qui ne peut ni joindre un fichier ni se
 # présenter comme une réponse automatique. Ils restent validés et liés à l'approbation quand le serveur les fournit.
-SERVER_ONLY_FIELDS: dict[str, frozenset[str]] = {"reply_email": frozenset({"attachments", "auto"})}
+SendEmailParams.model_rebuild()
+CreateDraftParams.model_rebuild()
+
+SERVER_ONLY_FIELDS: dict[str, frozenset[str]] = {"reply_email": frozenset({"attachments", "auto"}), "send_email": frozenset({"attachments"}),
+                                                 "create_draft": frozenset({"attachments"})}
 
 
 def _schema(name: str) -> dict[str, Any]:
