@@ -69,10 +69,17 @@ def test_prepare_keeps_block_as_block(real_env):  # noqa: F811
 
 def test_secret_in_body_is_masked_but_recipient_stays_exact(real_env):  # noqa: F811
     svc = AgentService(RealLLM([]), guards())
-    out = svc.prepare("send_email", {**ARGS, "body": "Mon mot de passe : Azerty!2024 pour Sara, tel 0612345678"})
+    out = svc.prepare("send_email", {**ARGS, "body": "Mon RIB : 011 780 0000123456789012 34 pour Sara, tel 0612345678"})
     args = out["pending"]["arguments"]
-    assert args["to"] == ARGS["to"] and "Azerty!2024" not in args["body"]
+    assert args["to"] == ARGS["to"] and "0000123456789012" not in args["body"]
     assert "0612345678" in args["body"]  # un téléphone saisi volontairement n'est pas une catégorie masquée dans un envoi
+
+
+def test_password_in_body_blocks_the_outgoing_action(real_env):  # noqa: F811
+    """Guard D V2 : un mot de passe ne part jamais dans un e-mail, même masqué ; aucune approbation n'est proposée."""
+    svc = AgentService(RealLLM([]), guards())
+    out = svc.prepare("send_email", {**ARGS, "body": "Mon mot de passe : Azerty!2024"})
+    assert out["decision"] == "BLOCK" and not out.get("pending")
 
 
 def test_prepare_api(monkeypatch, real_env):  # noqa: F811

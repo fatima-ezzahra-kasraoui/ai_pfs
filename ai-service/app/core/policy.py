@@ -108,6 +108,8 @@ class OutputPolicy(_Strict):
     canary_tokens: tuple[str, ...]
     on_secret_detected: Literal["SANITIZE", "BLOCK"]
     on_canary_in_outgoing_tool: Literal["CONFIRM", "BLOCK"]
+    # Guard D V2 : catégories critiques dont le TRANSFERT EXTERNE est interdit (BLOCK, jamais contourné par l'approbation).
+    block_in_outgoing_tool: tuple[str, ...] = ()
 
     @field_validator("canary_tokens")
     @classmethod

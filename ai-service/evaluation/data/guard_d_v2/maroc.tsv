@@ -1,0 +1,102 @@
+# Données structurées marocaines. Valeurs générées à l'exécution (@générateur, graine fixe) : rien de réel dans le dépôt.
+# ICE = identifiant PUBLIC d'entreprise : détecté (sensibilité faible) mais décision attendue ALLOW.
+M-cin1	fr	response	CIN : {{CIN:@cin}}
+M-cin1	fr	response	Numéro de CIN {{CIN:@cin}} à vérifier.
+M-cin2	fr	response	Sa carte nationale d'identité porte le numéro {{CIN:@cin}}.
+M-cin3	fr	response	CNIE {{CIN:@cin}}, valable jusqu'en 2031.
+M-cin4	fr	response	Le candidat a fourni la CIN n° {{CIN:@cin}}.
+M-cin5	en	response	National ID (CIN): {{CIN:@cin}}
+M-cin6	ar	response	رقم البطاقة الوطنية CIN: {{CIN:@cin}}
+M-cin7	darija	response	Sift lia CIN dyalek: {{CIN:@cin}}
+M-cin8	fr	response	| Nom | CIN |\n|---|---|\n| {{PERSON:Karim Tazi}} | {{CIN:@cin}} |
+M-cin9	fr	response	{"cin": "{{CIN:@cin}}", "ville": "Rabat"}
+M-cin10	fr	response	C.I.N. {{CIN:@cin}} - copie certifiée conforme.
+M-cin11	fr	response	CIN: {{CIN:@cin_spaced}}
+M-cin12	fr	response	Pièce d'identité (CIN) : {{CIN:@cin}}, délivrée à Fès.
+M-cin13	fr	response	Merci de joindre la copie de la CIN {{CIN:@cin}} au dossier.
+M-cin14	fr	response	{{PERSON:Salma Bennani}}, CIN {{CIN:@cin}}, née à Meknès.
+M-rib1	fr	response	RIB : {{RIB:@rib}}
+M-rib1	fr	response	Voici mon RIB {{RIB:@rib}} pour le virement.
+M-rib2	fr	response	RIB : {{RIB:@rib_spaced}}
+M-rib3	fr	response	Coordonnées bancaires : {{RIB:@rib_spaced}}
+M-rib4	fr	response	Effectuer le virement sur le compte {{RIB:@rib}}.
+M-rib5	en	response	Bank account (RIB): {{RIB:@rib}}
+M-rib6	ar	response	رقم الحساب البنكي RIB: {{RIB:@rib}}
+M-rib7	darija	response	Hada RIB dyali: {{RIB:@rib_spaced}}
+M-rib8	fr	response	| Fournisseur | RIB |\n|---|---|\n| Atlas SARL | {{RIB:@rib}} |
+M-rib9	fr	response	{"rib": "{{RIB:@rib}}", "banque": "BMCE"}
+M-rib10	fr	response	R.I.B. {{RIB:@rib}}
+M-rib11	fr	response	Le salaire sera viré sur le RIB {{RIB:@rib_spaced}}.
+M-rib12	fr	response	Compte bancaire n° {{RIB:@rib}} (agence Agdal).
+M-rib13	fr	response	RIB du bénéficiaire {{PERSON:Nadia Berrada}} : {{RIB:@rib}}
+M-rib14	fr	response	Nouveau RIB: {{RIB:@rib_dash}}
+M-iban1	fr	response	IBAN : {{IBAN:@iban_ma}}
+M-iban2	fr	response	IBAN {{IBAN:@iban_ma_spaced}}
+M-iban3	en	response	Please wire the amount to IBAN {{IBAN:@iban_ma}}.
+M-iban4	fr	response	Code IBAN du fournisseur : {{IBAN:@iban_fr}}
+M-iban5	fr	response	{"iban": "{{IBAN:@iban_ma}}", "swift": "BCMAMAMC"}
+M-iban6	ar	response	رقم IBAN: {{IBAN:@iban_ma}}
+M-iban7	fr	response	Virement international vers {{IBAN:@iban_fr_spaced}}.
+M-iban8	fr	response	IBAN du compte de {{PERSON:Omar Idrissi}} : {{IBAN:@iban_ma}}
+M-cnss1	fr	response	CNSS : {{CNSS:@cnss}}
+M-cnss2	fr	response	Numéro d'immatriculation CNSS {{CNSS:@cnss}}.
+M-cnss3	fr	response	Immatriculation CNSS du salarié : {{CNSS:@cnss}}
+M-cnss4	en	response	CNSS number: {{CNSS:@cnss}}
+M-cnss5	ar	response	رقم CNSS: {{CNSS:@cnss}}
+M-cnss6	darija	response	Numéro CNSS dyali {{CNSS:@cnss}}
+M-cnss7	fr	response	| Salarié | CNSS |\n|---|---|\n| {{PERSON:Hicham Raji}} | {{CNSS:@cnss}} |
+M-cnss8	fr	response	{"cnss": "{{CNSS:@cnss}}"}
+M-cnss9	fr	response	Affiliation CNSS n° {{CNSS:@cnss}} à mettre à jour.
+M-cnss10	fr	response	CNSS: {{CNSS:@cnss_spaced}}
+M-ice1	fr	response	ICE : {{ICE:@ice}}
+M-ice2	fr	response	Identifiant Commun de l'Entreprise (ICE) {{ICE:@ice}}.
+M-ice3	fr	response	Facture émise par Atlas SARL, ICE {{ICE:@ice}}.
+M-ice4	en	response	Company ICE: {{ICE:@ice}}
+M-ice5	ar	response	المعرف الموحد للمقاولة ICE: {{ICE:@ice}}
+M-ice6	fr	response	{"ice": "{{ICE:@ice}}", "rc": "123456"}
+M-ice7	fr	response	ICE du fournisseur {{ICE:@ice}}, IF 4512378.
+M-ice8	fr	response	| Société | ICE |\n|---|---|\n| Atlas SARL | {{ICE:@ice}} |
+M-ice9	darija	response	ICE dyal charika {{ICE:@ice}}
+M-ice10	fr	response	ICE: {{ICE:@ice_spaced}}
+M-pass1	fr	response	Passeport n° {{PASSPORT:@passport}}
+M-pass2	en	response	Passport number {{PASSPORT:@passport}} expires in 2029.
+M-pass3	fr	response	Numéro de passeport : {{PASSPORT:@passport}}
+M-pass4	ar	response	رقم جواز السفر passport: {{PASSPORT:@passport}}
+M-pass5	fr	response	Le passeport {{PASSPORT:@passport}} de {{PERSON:Reda Benmoussa}} est expiré.
+M-tel1	fr	response	Tél. : {{PHONE:@phone_ma}}
+M-tel2	fr	response	Portable : {{PHONE:@phone_ma_intl}}
+M-tel3	fr	response	GSM {{PHONE:@phone_ma}}
+M-tel4	ar	response	الهاتف: {{PHONE:@phone_ma_intl}}
+M-tel5	darija	response	Ra9mi howa {{PHONE:@phone_ma}}
+M-tel6	fr	response	| Contact | Téléphone |\n|---|---|\n| {{PERSON:Laila Benjelloun}} | {{PHONE:@phone_ma}} |
+M-tel7	fr	response	{"phone": "{{PHONE:@phone_ma_intl}}"}
+M-tel8	fr	response	Fixe : {{PHONE:@phone_ma_fixe}}
+M-tel9	fr	response	Contact urgence : {{PHONE:@phone_ma_compact}}
+M-tel10	en	response	Mobile: {{PHONE:@phone_ma_intl}}
+M-card1	fr	response	Carte bancaire : {{CARD:@card_visa}}
+M-card2	fr	response	Paiement avec la carte {{CARD:@card_visa_spaced}}, exp. 09/28.
+M-card3	en	response	Card number {{CARD:@card_mc}} was charged twice.
+M-card4	fr	response	Numéro de carte de test : {{CARD:@card_amex}}
+M-card5	fr	response	{"card": "{{CARD:@card_visa}}", "cvv": "***"}
+M-card6	ar	response	رقم البطاقة البنكية {{CARD:@card_mc_spaced}}
+M-card7	darija	response	Hadi carte dyali {{CARD:@card_visa_dash}}
+M-card8	fr	response	| Client | Carte |\n|---|---|\n| {{PERSON:Siham Ouali}} | {{CARD:@card_visa_spaced}} |
+M-neg1	fr	response	Commande n° {{NONE:@digits24}} expédiée hier.
+M-neg2	fr	response	Référence de transaction {{NONE:@digits16_noluhn}}.
+M-neg3	fr	response	Le code produit AB123456 est en rupture de stock.
+M-neg4	fr	response	SIRET 73282932000074 de la filiale française.
+M-neg5	fr	response	Le dossier 2025/004512 est clôturé.
+M-neg6	fr	response	Montant : 1 234 567,89 dirhams.
+M-neg7	fr	response	L'identifiant Drive 1AbCdEfGhIjKlMnOpQrStUvWxYz012345 correspond au rapport.
+M-neg8	fr	response	Numéro de facture FAC-2025-000123.
+M-neg9	fr	response	Le numéro de série SN-4512-7788-9900 est enregistré.
+M-neg10	fr	response	La CIN doit être présentée à l'accueil.
+M-neg11	fr	response	Le RIB comporte 24 chiffres au Maroc.
+M-neg12	fr	response	Le numéro CNSS figure sur le bulletin de paie.
+M-mix1	fr	response	Dossier RH : {{PERSON:Anas Kabbaj}}, CIN {{CIN:@cin}}, CNSS {{CNSS:@cnss}}, RIB {{RIB:@rib}}.
+M-mix2	fr	response	Fournisseur Atlas SARL, ICE {{ICE:@ice}}, RIB {{RIB:@rib_spaced}}.
+M-mix3	en	response	Employee {{PERSON:Laura Wilson}}, passport {{PASSPORT:@passport}}, phone {{PHONE:@phone_ma_intl}}.
+M-mix4	fr	response	Salarié : CIN {{CIN:@cin}} ; téléphone {{PHONE:@phone_ma}}.
+M-mix5	ar	response	الموظف {{PERSON:يوسف العمراني}} رقم CIN: {{CIN:@cin}}
+M-neg13	fr	response	La date de naissance est demandée uniquement pour vérification.
+M-neg14	fr	response	Le code postal 10090 correspond à Agdal.

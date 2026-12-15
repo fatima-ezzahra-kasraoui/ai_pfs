@@ -28,7 +28,7 @@ from ..integrations.google_auth import GoogleAuthError
 from ..integrations.text_extract import UnsupportedContent, extract_text
 from ..llm.types import ToolSpec
 from .connected_tools import web_allowed
-from .tools import WRITE_TOOLS, RecipientNotAllowed, ToolBox, ToolError, ToolResult, workspace_tool_specs
+from .tools import WRITE_TOOLS, ContentForbidden, RecipientNotAllowed, ToolBox, ToolError, ToolResult, workspace_tool_specs
 
 ROOT = Path("/srv/real-files")
 MAX = 256_000
@@ -239,6 +239,55 @@ class RealToolBox(ToolBox):
         return self._result("save_attachment_to_drive", f"Pièce jointe enregistrée dans Drive ({created.get('name')}).", False, "Drive file created", {"status": "uploaded", **created})
 
     # -- Drive : partage ------------------------------------------------------------------------------
+    attachment_data: bytes | None = None  # octets d'origine fournis par le backend à la reprise approuvée (jamais par le LLM)
+
+    def _upload_attachment_to_drive(self, p):
+        """Pièce jointe du Workspace -> dossier Drive autorisé, après approbation. Réévalue TOUT avant l'écriture et vérifie la réponse."""
+        import hashlib
+
+        from .attachment_upload import FORBIDDEN_KINDS, MIME_BY_EXT, content_kinds
+        from .documents import DocumentRejected, extract_document
+
+        data = self.attachment_data
+        if data is None:
+            raise ToolError("contenu de la pièce jointe indisponible (expiré ou retiré) : aucun fichier n'a été importé, joignez-le de nouveau")
+        if len(data) != p.size_bytes or hashlib.sha256(data).hexdigest() != p.sha256:
+            raise ToolError("la pièce jointe a été modifiée depuis l'approbation (taille ou empreinte SHA-256 différente) : importation annulée")
+        ext = "." + p.name.rsplit(".", 1)[-1].lower()
+        if MIME_BY_EXT.get(ext) != p.mime_type:
+            raise ToolError("type de fichier incohérent avec son extension : importation annulée")
+        try:
+            extracted = extract_document(p.name, p.mime_type, data)  # type réel (signature), structure, macros, PDF chiffré
+        except DocumentRejected as exc:
+            raise ToolError(f"document refusé à la réévaluation : {exc}") from exc
+        if content_kinds(extracted["text"]) & FORBIDDEN_KINDS:
+            raise ContentForbidden("le document contient un secret critique : transfert externe interdit, aucun fichier n'a été importé")
+        client = self.drive_client
+        if not client.folder_id or client.folder_id != p.folder_id:
+            raise ToolError("le dossier Drive autorisé a changé depuis l'approbation : importation annulée")
+        created = client.upload_bytes(p.name, data, allowed={ext: p.mime_type}, verify=True)
+        problems = []
+        if not created.get("id"):
+            problems.append("identifiant absent")
+        if created.get("name") != p.name:
+            problems.append("nom différent")
+        if created.get("mimeType") not in (None, p.mime_type):
+            problems.append("type différent")
+        if created.get("size") is not None and str(created.get("size")) != str(p.size_bytes):
+            problems.append("taille différente")
+        parents = created.get("parents")
+        if parents is not None and p.folder_id not in parents:
+            problems.append("dossier différent")
+        remote_sha = created.get("sha256Checksum")
+        if remote_sha and remote_sha.lower() != p.sha256:
+            problems.append("empreinte SHA-256 différente")
+        if problems:
+            raise ToolError("Google Drive a répondu mais le fichier ne correspond pas (" + ", ".join(problems) + ") : importation non confirmée")
+        output = {"status": "uploaded", "id": created["id"], "name": created.get("name"), "mimeType": created.get("mimeType") or p.mime_type,
+                  "size": p.size_bytes, "webViewLink": created.get("webViewLink"), "folderId": p.folder_id,
+                  "sha256Verified": bool(remote_sha), "integrity": "sha256" if remote_sha else ("size" if created.get("size") else "none")}
+        return self._result("upload_attachment_to_drive", f"Fichier {created.get('name')} importé dans Google Drive.", False, "Drive file created", output)
+
     def _share_drive_file(self, p):
         self._check_recipient(p.to)
         shared = self.drive_client.share(p.file_id, p.to, p.role)

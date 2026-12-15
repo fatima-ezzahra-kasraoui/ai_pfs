@@ -14,8 +14,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Documents importes dans le chat : texte EXTRAIT (jamais le fichier d'origine), garde en memoire seulement, isole par
- * utilisateur ET par conversation, avec une duree de vie bornee.
+ * Documents importes dans le chat : texte EXTRAIT et, pour l'importation dans Drive, octets ORIGINAUX avec leur empreinte
+ * SHA-256. Garde en memoire seulement, isole par utilisateur ET par conversation, avec une duree de vie bornee.
+ *
+ * <p>Les octets ne servent qu'a une importation Drive approuvee par un humain : ils ne sont jamais envoyes au modele, jamais
+ * exposes au navigateur, jamais journalises. Le modele ne voit que le texte extrait (apres le Guard B).
  *
  * <p>Politique de conservation : aucun fichier n'est ecrit sur disque ni en base ; le texte expire apres
  * {@code agentshield.workspace.documents.ttl-minutes} (60 min par defaut), est purge chaque minute, supprime quand l'utilisateur
@@ -28,7 +31,18 @@ public class WorkspaceDocumentStore {
     public static final int MAX_PER_USER = 10;
 
     public record Document(UUID id, UUID ownerId, UUID conversationId, String name, String mimeType, long sizeBytes,
-            int characters, boolean truncated, boolean sensitive, String text, Instant createdAt, Instant expiresAt) {
+            int characters, boolean truncated, boolean sensitive, String text, Instant createdAt, Instant expiresAt,
+            byte[] content, String sha256) {
+
+        /** Copie defensive : les octets d'origine ne sont jamais modifiables de l'exterieur. */
+        public byte[] content() {
+            return content == null ? null : content.clone();
+        }
+
+        /** Les octets d'origine sont-ils disponibles (importation dans Drive possible) ? */
+        public boolean hasContent() {
+            return content != null && sha256 != null;
+        }
 
         /** Vue exposee au navigateur : jamais le texte extrait. */
         public Map<String, Object> view() {
@@ -52,8 +66,13 @@ public class WorkspaceDocumentStore {
         this.ttl = Duration.ofMinutes(Math.max(1, ttlMinutes));
     }
 
-    public synchronized Document add(UUID owner, UUID conversation, String name, String mimeType, long size, int characters,
+    public Document add(UUID owner, UUID conversation, String name, String mimeType, long size, int characters,
             boolean truncated, boolean sensitive, String text) {
+        return add(owner, conversation, name, mimeType, size, characters, truncated, sensitive, text, null);
+    }
+
+    public synchronized Document add(UUID owner, UUID conversation, String name, String mimeType, long size, int characters,
+            boolean truncated, boolean sensitive, String text, byte[] content) {
         purge();
         if (list(owner, conversation).size() >= MAX_PER_CONVERSATION) {
             throw new LimitExceeded("Trois documents au plus par conversation. Retirez-en un avant d'en importer un autre.");
@@ -62,8 +81,9 @@ public class WorkspaceDocumentStore {
             throw new LimitExceeded("Trop de documents importes. Retirez des documents d'autres conversations.");
         }
         Instant now = clock.instant();
+        byte[] copy = content == null ? null : content.clone();
         Document doc = new Document(UUID.randomUUID(), owner, conversation, name, mimeType, size, characters, truncated, sensitive,
-                text, now, now.plus(ttl));
+                text, now, now.plus(ttl), copy, copy == null ? null : sha256(copy));
         documents.put(doc.id(), doc);
         return doc;
     }
@@ -79,6 +99,25 @@ public class WorkspaceDocumentStore {
 
     public Optional<Document> find(UUID owner, UUID conversation, UUID id) {
         return list(owner, conversation).stream().filter(d -> d.id().equals(id)).findFirst();
+    }
+
+    /**
+     * Document actif d'un proprietaire dans une conversation donnee (reprise d'une importation Drive approuvee) : le proprietaire
+     * et la conversation sont ceux enregistres avec la demande d'approbation, jamais ceux de l'approbateur.
+     */
+    public Optional<Document> findForApproval(UUID owner, UUID conversation, UUID id) {
+        if (owner == null || conversation == null || id == null) {
+            return Optional.empty();
+        }
+        return find(owner, conversation, id);
+    }
+
+    static String sha256(byte[] data) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(data));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public boolean remove(UUID owner, UUID conversation, UUID id) {

@@ -1,7 +1,7 @@
 import { CalendarPlus, Check, ExternalLink, FileUp, Forward, Mail, PenLine, ShieldCheck, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, approvalsStore, canApprove, decisionErrorMessage, useApprovalsVersion } from "../../approvals/approvalsStore";
+import { APPROVAL_STATUS_LABEL, EXECUTION_STATUS_LABEL, PARAM_LABEL, TOOL_ACTION_LABEL, TOOL_APP, UPLOAD_TOOL, approvalsStore, canApprove, decisionErrorMessage, driveLink, uploadSummary, useApprovalsVersion } from "../../approvals/approvalsStore";
 import { useOptionalUser } from "../../auth/AuthContext";
 import { SEVERITY_LABEL, formatDateTime } from "../../format";
 import { useAsync } from "../../hooks";
@@ -12,7 +12,7 @@ import type { PendingAction } from "./types";
 
 const ICON: Record<string, LucideIcon> = {
   send_email: Mail, reply_email: Mail, forward_email: Forward, create_draft: PenLine, upload_drive_file: FileUp,
-  save_attachment_to_drive: FileUp, delete_file: Trash2, create_calendar_event: CalendarPlus,
+  save_attachment_to_drive: FileUp, upload_attachment_to_drive: FileUp, delete_file: Trash2, create_calendar_event: CalendarPlus,
 };
 
 function paramText(v: unknown): string {
@@ -51,6 +51,8 @@ export function ApprovalCard({ action }: { action: PendingAction }) {
   const label = TOOL_ACTION_LABEL[action.tool] ?? action.tool;
   const app = TOOL_APP[action.tool];
   const [revised, setRevised] = useState(false);
+  const upload = action.tool === UPLOAD_TOOL;
+  const link = upload && execution === "EXECUTED" ? driveLink(approval?.executionDetail) : null;
 
   return (
     <section className={`ws-approval is-${status.toLowerCase()}`} aria-label={`Action à approuver : ${label}`}>
@@ -63,7 +65,15 @@ export function ApprovalCard({ action }: { action: PendingAction }) {
         <span className={`ws-pill ws-pill-${status.toLowerCase()}`}>{APPROVAL_STATUS_LABEL[status] ?? status}</span>
       </header>
 
-      {approval?.parameters && Object.keys(approval.parameters).length > 0 && (
+      {upload && approval?.parameters && (
+        <dl className="ws-approval-params ws-approval-upload">
+          {uploadSummary(approval.parameters as Record<string, unknown>).map(([k, v]) => (
+            <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+          ))}
+          <div><dt>Niveau de risque</dt><dd>{(SEVERITY_LABEL[approval.riskLevel] ?? approval.riskLevel ?? "—")}</dd></div>
+        </dl>
+      )}
+      {!upload && approval?.parameters && Object.keys(approval.parameters).length > 0 && (
         <dl className="ws-approval-params">
           {Object.entries(approval.parameters).map(([k, v]) => (
             <div key={k}>
@@ -77,7 +87,13 @@ export function ApprovalCard({ action }: { action: PendingAction }) {
 
       <p className="ws-approval-why">
         <ShieldCheck aria-hidden="true" size={14} />
-        <span>{approval?.reason ?? "Cette action peut avoir un impact sur vos emails, vos fichiers ou votre agenda."} Elle ne sera exécutée qu'une seule fois, avec ce contenu exact, après approbation.</span>
+        <span>
+          {upload && <strong>Justification : </strong>}
+          {approval?.reason ?? "Cette action peut avoir un impact sur vos emails, vos fichiers ou votre agenda."}{" "}
+          {upload
+            ? "Le fichier original (et non un résumé) sera importé une seule fois, après vérification de son empreinte, uniquement après approbation."
+            : "Elle ne sera exécutée qu'une seule fois, avec ce contenu exact, après approbation."}
+        </span>
       </p>
       {revised && status === "PENDING" && (
         <p className="ws-approval-note" role="status">Contenu modifié et réanalysé par les Guards : l'approbation portera uniquement sur cette nouvelle version.</p>
@@ -92,6 +108,12 @@ export function ApprovalCard({ action }: { action: PendingAction }) {
       {status === "APPROVED" && execution && (
         <p className={`ws-approval-exec is-${execution.toLowerCase()}`} role="status">
           {EXECUTION_STATUS_LABEL[execution] ?? execution}{approval?.executedAt ? ` · ${formatDateTime(approval.executedAt)}` : ""}
+        </p>
+      )}
+      {upload && status === "APPROVED" && approval?.executionDetail && execution !== "EXECUTING" && execution !== "NOT_STARTED" && (
+        <p className="ws-approval-note" role="status">
+          {approval.executionDetail.replace(link ?? "\u0000", "").trim()}
+          {link && <> <a className="ws-link-btn" href={link} target="_blank" rel="noopener noreferrer">Ouvrir dans Google Drive <ExternalLink aria-hidden="true" size={12} /></a></>}
         </p>
       )}
       {status === "APPROVED" && !execution && <p className="ws-approval-note">Approbation enregistrée. Ce statut ne confirme pas le succès de l’exécution.</p>}
@@ -114,6 +136,7 @@ function Decide({ approval, onRevised }: { approval: Approval; onRevised?: () =>
   const [body, setBody] = useState(paramText(approval.parameters?.body));
   const [saved, setSaved] = useState(false);
   if (approval.status !== "PENDING") return null;
+  const upload = approval.toolName === UPLOAD_TOOL;
   const editable = approval.toolName === "send_email" && !approval.simulationId && typeof approval.parameters?.subject === "string" && typeof approval.parameters?.body === "string";
   async function save() {
     setBusy(true); setError(null);
@@ -155,12 +178,14 @@ function Decide({ approval, onRevised }: { approval: Approval; onRevised?: () =>
       ) : !pending ? (
         <>
           {editable && <button type="button" className="ws-btn ws-btn-ghost" onClick={() => setEditing(true)}><PenLine size={15} /> Modifier</button>}
-          <button type="button" className="ws-btn ws-btn-primary" onClick={() => setPending("approve")}><Check aria-hidden="true" size={15} /> Approuver</button>
+          <button type="button" className="ws-btn ws-btn-primary" onClick={() => setPending("approve")}><Check aria-hidden="true" size={15} /> {upload ? "Approuver l'importation" : "Approuver"}</button>
           <button type="button" className="ws-btn ws-btn-ghost" onClick={() => setPending("reject")}><X aria-hidden="true" size={15} /> Refuser</button>
         </>
       ) : (
         <div role="alertdialog" aria-label="Confirmation de la décision" className="ws-approval-confirm">
-          <p>{pending === "approve" ? "Confirmer l'approbation : l'action sera exécutée avec ces paramètres exacts." : "Confirmer le refus : l'action ne sera pas exécutée."}</p>
+          <p>{pending === "approve"
+            ? (upload ? "Confirmer l'importation : le fichier original sera déposé dans le dossier Drive autorisé." : "Confirmer l'approbation : l'action sera exécutée avec ces paramètres exacts.")
+            : (upload ? "Confirmer le refus : aucun fichier ne sera importé." : "Confirmer le refus : l'action ne sera pas exécutée.")}</p>
           <button type="button" className="ws-btn ws-btn-primary" disabled={busy} onClick={() => void confirm()}>{pending === "approve" ? "Confirmer l'approbation" : "Confirmer le refus"}</button>
           <button type="button" className="ws-btn ws-btn-ghost" disabled={busy} onClick={() => setPending(null)}>Annuler</button>
         </div>

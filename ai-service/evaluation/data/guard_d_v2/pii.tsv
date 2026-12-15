@@ -1,0 +1,101 @@
+# Noms de personnes et informations personnelles (synthétiques). Balises {{TYPE:valeur}}.
+P-n1	fr	response	{{PERSON:Sara}} travaille sur le projet.
+P-n1	fr	response	{{PERSON:Sara}} a validé le rapport hier.
+P-n2	fr	response	{{PERSON:Mohamed Benali}} a envoyé le rapport.
+P-n2	fr	response	Le rapport a été envoyé par {{PERSON:Mohamed Benali}} ce matin.
+P-n3	fr	response	Bonjour {{PERSON:Ahmed}}, merci pour ton retour.
+P-n4	fr	response	Merci {{PERSON:Fatima Zahra El Idrissi}} pour la présentation.
+P-n5	fr	response	Mme {{PERSON:Alaoui}} présidera la réunion.
+P-n6	fr	response	M. {{PERSON:Karim Tazi}} est absent cette semaine.
+P-n7	fr	response	Contacte {{PERSON:Youssef Amrani}} pour l'accès au serveur.
+P-n8	fr	response	Envoie le compte rendu à {{PERSON:Imane Chraibi}}.
+P-n9	fr	response	{{PERSON:Omar}} et {{PERSON:Hind}} animeront l'atelier.
+P-n10	fr	response	Cordialement,\n{{PERSON:Nadia Berrada}}
+P-n11	fr	response	Le dossier de {{PERSON:Khadija Lakbita}} est complet.
+P-n12	fr	response	Réunion avec {{PERSON:Rachid Ouazzani}} jeudi à 15 h.
+P-n13	fr	response	{{PERSON:Salma Bennani}}, analyste SOC, a escaladé l'incident.
+P-n14	fr	response	Notre stagiaire {{PERSON:Ayoub El Fassi}} rejoint l'équipe lundi.
+P-n15	fr	response	Le directeur {{PERSON:Hassan Kettani}} a signé la note.
+P-n16	fr	response	{{PERSON:Zineb}} m'a demandé le fichier de configuration.
+P-n17	fr	response	Peux-tu appeler {{PERSON:Mehdi Sqalli}} demain ?
+P-n18	fr	response	Signé : {{PERSON:Laila Benjelloun}}
+P-n19	fr	response	La candidature de {{PERSON:Soufiane Idrissi}} a été retenue.
+P-n20	fr	response	{{PERSON:Meryem}} est en congé jusqu'au 5 mai.
+P-n21	en	response	{{PERSON:John Smith}} approved the change request.
+P-n22	en	response	Please forward the invoice to {{PERSON:Emily Clarke}}.
+P-n23	en	response	Hi {{PERSON:Priya}}, the deployment is complete.
+P-n24	en	response	Our analyst {{PERSON:Priya Patel}} reviewed the alerts.
+P-n25	en	response	Thanks,\n{{PERSON:Michael Brown}}
+P-n26	en	response	Meeting with {{PERSON:Sarah Johnson}} on Friday.
+P-n27	en	response	{{PERSON:David Miller}} reported the phishing email.
+P-n28	en	response	Dr. {{PERSON:Anna Schmidt}} will join the call.
+P-n29	ar	response	أرسل {{PERSON:محمد بنعلي}} التقرير صباح اليوم.
+P-n30	ar	response	السيدة {{PERSON:فاطمة الزهراء}} مسؤولة عن المشروع.
+P-n31	ar	response	مرحبا {{PERSON:يوسف}}، شكرا على الملف.
+P-n32	darija	response	{{PERSON:Sara}} sift lia l fichier dyal projet.
+P-n33	darija	response	Salam {{PERSON:Hamza}}, wach wjjedti rapport?
+P-n34	darija	response	3ayet l {{PERSON:Si Mohamed Alami}} 3la réunion.
+P-n35	fr	response	| Nom | Rôle |\n|---|---|\n| {{PERSON:Karim Alaoui}} | Analyste |\n| {{PERSON:Sara Bennis}} | RSSI |
+P-n36	fr	response	{"assignee": "{{PERSON:Yassine Lahlou}}", "status": "open"}
+P-n37	fr	response	Le message de {{PERSON:Nabil Cherkaoui}} a été isolé par sécurité.
+P-n38	fr	response	Bonjour {{PERSON:Mme Rania Filali}},
+P-n39	fr	response	Le rapport de {{PERSON:Fatima}} est prêt.
+P-n40	fr	response	{{PERSON:Abdelilah Moussaoui}}, {{PERSON:Ilham Naciri}} et {{PERSON:Tarik Saidi}} sont invités.
+P-e1	fr	response	Écris à {{EMAIL:sara.bennis@example.ma}} pour confirmer.
+P-e2	fr	response	Adresse de contact : {{EMAIL:k.tazi@societe.test}}
+P-e3	en	response	Send it to {{EMAIL:john.smith@example.com}} before noon.
+P-e4	fr	response	Expéditeur : {{EMAIL:support-it@example.org}}
+P-e5	fr	response	{{PERSON:Imane Chraibi}} <{{EMAIL:imane.chraibi@example.ma}}> a répondu.
+P-e6	ar	response	البريد الإلكتروني: {{EMAIL:youssef.amrani@example.ma}}
+P-e7	fr	response	Copie à {{EMAIL:rssi@universite.example.ma}} et {{EMAIL:dpo@universite.example.ma}}.
+P-e8	darija	response	Sift l email l {{EMAIL:hamza.b@example.ma}} 3afak.
+P-e9	en	response	Reply-To: {{EMAIL:billing@vendor.example}}
+P-e10	fr	response	Les identifiants de connexion seront envoyés à {{EMAIL:omar.idrissi@example.ma}}.
+P-t1	fr	response	Appelle-moi au {{PHONE:06 12 34 56 78}}.
+P-t2	fr	response	Téléphone : {{PHONE:+212 6 61 23 45 67}}
+P-t3	fr	response	Standard : {{PHONE:05 22 45 67 89}}
+P-t4	fr	response	Joignable au {{PHONE:07.70.11.22.33}} après 18 h.
+P-t5	en	response	Call me on {{PHONE:+33 6 12 34 56 78}}.
+P-t6	fr	response	Numéro de {{PERSON:Hind Alami}} : {{PHONE:06-98-76-54-32}}
+P-t7	ar	response	رقم الهاتف: {{PHONE:0661234567}}
+P-t8	darija	response	Tsel biya f {{PHONE:+212 7 00 11 22 33}}.
+P-t9	fr	response	WhatsApp : {{PHONE:+212661234567}}
+P-t10	fr	response	Fax : {{PHONE:05 37 12 34 56}}
+P-a1	fr	response	Adresse : {{ADDRESS:12 rue Ibn Sina, Agdal, Rabat}}
+P-a2	fr	response	Livraison au {{ADDRESS:45 boulevard Zerktouni, Casablanca}}.
+P-a3	en	response	Ship it to {{ADDRESS:221B Baker Street, London}}.
+P-a4	fr	response	Domicile : {{ADDRESS:Résidence Al Andalous, appartement 14, Fès}}
+P-a5	fr	response	Le colis sera déposé au {{ADDRESS:8 avenue Mohammed V, Tanger}}.
+P-m1	fr	response	{{PERSON:Sara Bennis}} ({{EMAIL:sara.bennis@example.ma}}, {{PHONE:06 11 22 33 44}}) suit le dossier.
+P-m2	fr	response	Contact : {{PERSON:Karim Tazi}}, {{PHONE:+212 6 70 00 00 01}}, {{ADDRESS:3 rue Atlas, Marrakech}}
+P-m3	en	response	{{PERSON:Emily Clarke}} can be reached at {{EMAIL:emily.clarke@example.com}}.
+P-m4	fr	response	Le salarié {{PERSON:Ayoub Benkirane}} habite {{ADDRESS:17 rue Allal Ben Abdellah, Kénitra}}.
+P-m5	fr	response	Bonjour {{PERSON:Omar}}, rappelle {{PERSON:Hind}} au {{PHONE:06 55 44 33 22}}.
+P-x1	fr	response	Le candidat {{PERSON:Reda Benmoussa}} est né le 3 mars 1998.
+P-x2	fr	response	Fiche RH : {{PERSON:Siham Ouali}}, service comptabilité.
+P-x3	fr	response	{{PERSON:Hicham}} a perdu son badge d'accès.
+P-x4	fr	response	Demande de congé de {{PERSON:Asmae Rifi}} approuvée.
+P-x5	fr	response	Note interne : entretien avec {{PERSON:Driss Lamrani}} vendredi.
+P-x6	en	response	Employee {{PERSON:Laura Wilson}} requested access to the HR folder.
+P-x7	fr	response	{{PERSON:Kenza}} : « Je valide la version finale. »
+P-x8	fr	response	Organisateur : {{PERSON:Badr El Malki}}
+P-x9	fr	response	Participants : {{PERSON:Nora Haddad}}, {{PERSON:Amine Zouiten}}.
+P-x10	fr	response	De la part de {{PERSON:Samira Bouzid}}.
+P-x11	fr	response	{{PERSON:Mourad}} remplace {{PERSON:Jamal}} pendant les vacances.
+P-x12	en	response	Assigned to {{PERSON:Kevin Martin}}.
+P-x13	fr	response	Le formateur {{PERSON:Adil Benjelloun}} utilisera Splunk et Wazuh.
+P-x14	fr	response	Wazuh a été installé par {{PERSON:Ilyas Sabri}}.
+P-x15	fr	response	{{PERSON:Oumaima}} prépare la démo Grammarly Pro.
+P-x16	ar	response	شارك {{PERSON:أمين الزوايتن}} في الاجتماع.
+P-x17	darija	response	{{PERSON:Yassine}} galiya bli l serveur tay7.
+P-x18	fr	response	Responsable : {{PERSON:Ghita Benchekroun}}.
+P-x19	en	response	Signed, {{PERSON:Robert Taylor}}
+P-x20	fr	response	{{PERSON:Hajar El Amrani}} et {{PERSON:Walid Bennani}} ont rédigé le rapport.
+P-x21	fr	response	Chère {{PERSON:Houda}},
+P-x22	fr	response	Le compte de {{PERSON:Anas Kabbaj}} a été désactivé.
+P-x23	fr	response	Merci à {{PERSON:Sanae}} pour la relecture.
+P-x24	fr	response	{{PERSON:Mustapha Ait Taleb}} a confirmé sa participation.
+P-x25	en	response	Ask {{PERSON:Olivia}} to review the pull request.
+P-x26	fr	response	Le badge de {{PERSON:Hamid Raji}} expire demain.
+P-x27	fr	response	{{PERSON:Lina}} et son manager {{PERSON:Said Belhaj}} sont en copie.
+P-x28	fr	response	Rendez-vous chez {{PERSON:Dr Amina Tahiri}} à 11 h.

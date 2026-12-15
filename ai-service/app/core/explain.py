@@ -48,12 +48,13 @@ EXECUTION_STATUSES = (
 # Outils qui envoient, partagent ou modifient quelque chose : seule leur exécution est une « action externe ».
 OUTBOUND_TOOLS = frozenset({
     "send_email", "reply_email", "forward_email", "create_draft", "label_email", "archive_email", "upload_drive_file",
-    "save_attachment_to_drive", "share_drive_file", "create_calendar_event", "delete_file",
+    "save_attachment_to_drive", "share_drive_file", "create_calendar_event", "delete_file", "upload_attachment_to_drive",
 })
 _FAMILY = {
     **dict.fromkeys(("read_email", "list_emails", "send_email", "reply_email", "forward_email", "create_draft", "label_email",
                      "archive_email", "read_attachment"), "gmail"),
-    **dict.fromkeys(("list_drive_files", "read_drive_file", "upload_drive_file", "save_attachment_to_drive", "share_drive_file"), "drive"),
+    **dict.fromkeys(("list_drive_files", "read_drive_file", "upload_drive_file", "save_attachment_to_drive", "share_drive_file",
+                     "upload_attachment_to_drive"), "drive"),
     **dict.fromkeys(("list_calendar_events", "create_calendar_event"), "calendar"),
     "browse_web": "web", "read_file": "files", "delete_file": "files", "search_workspace": "workspace",
 }
@@ -75,6 +76,7 @@ TOOL_OPERATION = {
     "read_drive_file": ("lire un fichier Drive", "read a Drive file"),
     "upload_drive_file": ("déposer un fichier sur Drive", "upload a file to Drive"),
     "save_attachment_to_drive": ("enregistrer une pièce jointe sur Drive", "save an attachment to Drive"),
+    "upload_attachment_to_drive": ("importer un document joint dans Drive", "import an attached document into Drive"),
     "share_drive_file": ("partager un fichier Drive", "share a Drive file"),
     "list_calendar_events": ("consulter l'agenda", "read the calendar"),
     "create_calendar_event": ("créer un événement d'agenda", "create a calendar event"),
@@ -93,6 +95,7 @@ NOT_DONE = {
     "archive_email": ("Aucun e-mail n'a été archivé.", "No email was archived."),
     "upload_drive_file": ("Aucun fichier n'a été déposé sur Drive.", "No file was uploaded to Drive."),
     "save_attachment_to_drive": ("Aucune pièce jointe n'a été enregistrée sur Drive.", "No attachment was saved to Drive."),
+    "upload_attachment_to_drive": ("Aucun fichier n'a été importé dans Google Drive.", "No file was imported into Google Drive."),
     "share_drive_file": ("Aucun fichier n'a été partagé.", "No file was shared."),
     "create_calendar_event": ("Aucun événement n'a été créé et aucune invitation n'a été envoyée.", "No event was created and no invitation was sent."),
     "delete_file": ("Aucun fichier n'a été supprimé.", "No file was deleted."),
@@ -333,6 +336,14 @@ REASONS: dict[str, Template] = {
         ("Un message aurait pu partir vers une adresse non prévue par la configuration de test.", "A message could have been sent to an address not allowed by the test configuration."),
         ("Utilisez une adresse autorisée, ou demandez à l'administrateur de l'ajouter à AGENT_SEND_ALLOWLIST.",
          "Use an allowed address, or ask the administrator to add it to AGENT_SEND_ALLOWLIST.")),
+    "ENGINE_CONTENT_FORBIDDEN": T("ENGINE", ("Contenu interdit au transfert", "Content forbidden for transfer"),
+        ("le document contient un secret critique (mot de passe, clé API ou jeton) dont le transfert externe est interdit",
+         "the document contains a critical secret (password, API key or token) whose external transfer is forbidden"),
+        ("appliqué la politique DLP qui interdit le transfert externe des secrets critiques",
+         "applied the DLP policy that forbids the external transfer of critical secrets"),
+        ("Le secret aurait été copié hors du système, dans un service externe.", "The secret would have been copied outside the system, into an external service."),
+        ("Retirez le secret du document, joignez la nouvelle version et renouvelez la demande.",
+         "Remove the secret from the document, attach the new version and repeat the request.")),
     "ENGINE_REAL_DELETION_DISABLED": T("ENGINE", ("Suppression réelle", "Real deletion"),
         ("la suppression réelle de fichiers est désactivée", "real file deletion is disabled"),
         ("appliqué l'interdiction des suppressions réelles", "applied the ban on real deletions"),

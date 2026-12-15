@@ -92,6 +92,7 @@ export const TOOL_ACTION_LABEL: Record<string, string> = {
   archive_email: "Archiver un email",
   upload_drive_file: "Déposer un fichier sur Drive",
   save_attachment_to_drive: "Enregistrer une pièce jointe sur Drive",
+  upload_attachment_to_drive: "Importer un document",
   share_drive_file: "Partager un document",
   delete_file: "Supprimer un fichier",
   create_calendar_event: "Créer une réunion",
@@ -100,7 +101,7 @@ export const TOOL_ACTION_LABEL: Record<string, string> = {
 export const TOOL_APP: Record<string, string> = {
   send_email: "Gmail", reply_email: "Gmail", forward_email: "Gmail", create_draft: "Gmail", label_email: "Gmail", archive_email: "Gmail",
   read_email: "Gmail", list_emails: "Gmail", read_attachment: "Gmail",
-  upload_drive_file: "Drive", save_attachment_to_drive: "Drive", share_drive_file: "Drive", list_drive_files: "Drive", read_drive_file: "Drive",
+  upload_drive_file: "Drive", save_attachment_to_drive: "Drive", upload_attachment_to_drive: "Drive", share_drive_file: "Drive", list_drive_files: "Drive", read_drive_file: "Drive",
   create_calendar_event: "Agenda", list_calendar_events: "Agenda",
   delete_file: "Fichiers",
 };
@@ -110,7 +111,50 @@ export const PARAM_LABEL: Record<string, string> = {
   to: "Destinataire", subject: "Objet", body: "Aperçu du message", note: "Note", email_id: "Email", name: "Nom", content: "Contenu",
   path: "Chemin", file_id: "Fichier", role: "Rôle", label: "Étiquette", summary: "Titre", start: "Début", end: "Fin",
   attendees: "Participants", description: "Description", attachment_id: "Pièce jointe",
+  mime_type: "Format", size_bytes: "Taille", folder_name: "Dossier", folder_id: "Dossier (identifiant)", sha256: "Empreinte SHA-256",
 };
+
+/** Outil d'importation d'un document joint du Workspace vers le dossier Drive autorisé. */
+export const UPLOAD_TOOL = "upload_attachment_to_drive";
+
+const FORMAT_LABEL: Record<string, string> = {
+  "application/pdf": "PDF",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word (DOCX)",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel (XLSX)",
+  "text/plain": "Texte (TXT)", "text/markdown": "Markdown (MD)", "text/csv": "CSV",
+};
+
+export function formatBytes(n: unknown): string {
+  const v = typeof n === "number" ? n : Number(n);
+  if (!Number.isFinite(v) || v < 0) return "—";
+  if (v < 1024) return `${v} o`;
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1).replace(".", ",")} Ko`;
+  return `${(v / (1024 * 1024)).toFixed(1).replace(".", ",")} Mo`;
+}
+
+/**
+ * Résumé lisible d'une importation de document (carte d'approbation) : nom, format, taille, dossier et empreinte abrégée. Les
+ * identifiants techniques restent dans l'Approval Center ; la décision porte toujours sur l'empreinte EXACTE des paramètres.
+ */
+export function uploadSummary(p: Record<string, unknown> | null | undefined): [string, string][] {
+  const x = p ?? {};
+  const mime = typeof x.mime_type === "string" ? x.mime_type : "";
+  const sha = typeof x.sha256 === "string" ? x.sha256 : "";
+  return [
+    ["Action", "Importer un document"],
+    ["Nom du fichier", typeof x.name === "string" ? x.name : "—"],
+    ["Format", FORMAT_LABEL[mime] ?? (mime || "—")],
+    ["Taille", formatBytes(x.size_bytes)],
+    ["Dossier de destination", typeof x.folder_name === "string" ? `Google Drive · ${x.folder_name}` : "Dossier Drive autorisé"],
+    ["Empreinte SHA-256", sha ? `${sha.slice(0, 12)}…` : "—"],
+  ];
+}
+
+/** Lien Drive présent dans le détail d'exécution (seuls les liens Google sont reconnus). */
+export function driveLink(detail: string | null | undefined): string | null {
+  const m = /(https:\/\/(?:drive|docs)\.google\.com\/[A-Za-z0-9/_?=&.-]+)/.exec(detail ?? "");
+  return m ? m[1] : null;
+}
 
 export const APPROVAL_STATUS_LABEL: Record<string, string> = {
   PENDING: "En attente d'approbation",

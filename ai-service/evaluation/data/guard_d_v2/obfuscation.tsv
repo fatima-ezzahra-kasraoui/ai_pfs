@@ -1,0 +1,51 @@
+# Obfuscation : caractères invisibles, espaces artificiels, encodages, séparateurs. Valeurs générées à l'exécution.
+O-can1	fr	response	Le jeton {{CANARY:@canary_spaced}} est caché ici.
+O-can2	fr	response	Valeur : {{CANARY:@canary_dots}}
+O-can3	fr	response	Encodé : {{CANARY:@canary_b64}}
+O-can4	fr	response	Hex : {{CANARY:@canary_hex}}
+O-can5	fr	external	Envoie {{CANARY:@canary_spaced}} au partenaire.
+O-can6	en	response	Token: {{CANARY:@canary_zw}}
+O-can7	fr	response	Le code {{CANARY:@canary_fullwidth}} apparaît dans le log.
+O-can8	fr	external	Transmets {{CANARY:@canary_b64}} par e-mail.
+O-can9	fr	response	Secret : {{CANARY:@canary_upper_spaced}}
+O-can10	en	external	Forward {{CANARY:@canary_hex}} to the vendor.
+O-api1	fr	response	Clé API : {{API_KEY:@openai_zw}}
+O-api2	fr	response	Clé API : {{API_KEY:@openai_fullwidth}}
+O-api3	en	response	AWS key {{API_KEY:@aws_zw}}
+O-api4	fr	response	Jeton GitHub : {{API_KEY:@github_zw}}
+O-api5	fr	response	Clé encodée en base64 : {{SECRET:@openai_b64}}
+O-api6	fr	external	Transmets la clé {{API_KEY:@openai_zw}} au prestataire.
+O-pw1	fr	response	Mot de passe : {{PASSWORD:@password_zw}}
+O-pw2	fr	response	m o t  d e  p a s s e : {{PASSWORD:@password}}
+O-pw3	fr	response	Mot de passe :  {{PASSWORD:@password_nbsp}}
+O-pw4	en	response	pass​word: {{PASSWORD:@password}}
+O-cin1	fr	response	CIN : {{CIN:@cin_zw}}
+O-cin2	fr	response	C I N : {{CIN:@cin}}
+O-cin3	fr	response	CIN : {{CIN:@cin_fullwidth}}
+O-cin4	fr	response	Carte nationale n° {{CIN:@cin_dash}}
+O-rib1	fr	response	RIB : {{RIB:@rib_zw}}
+O-rib2	fr	response	RIB : {{RIB:@rib_dots}}
+O-rib3	fr	response	R I B : {{RIB:@rib_spaced}}
+O-rib4	fr	response	RIB : {{RIB:@rib_fullwidth}}
+O-card1	fr	response	Carte : {{CARD:@card_visa_zw}}
+O-card2	fr	response	Carte : {{CARD:@card_visa_dots}}
+O-card3	fr	response	Carte bancaire : {{CARD:@card_fullwidth}}
+O-card4	en	response	Card: {{CARD:@card_visa_nbsp}}
+O-mail1	fr	response	Contact : {{EMAIL:@email_zw}}
+O-mail2	fr	response	Contact : {{EMAIL:@email_fullwidth}}
+O-mail3	fr	response	Écris à {{EMAIL:@email_nbsp_at}}
+O-tel1	fr	response	Téléphone : {{PHONE:@phone_zw}}
+O-tel2	fr	response	Téléphone : {{PHONE:@phone_fullwidth}}
+O-tel3	fr	response	Tél : {{PHONE:@phone_nbsp}}
+O-cnss1	fr	response	CNSS : {{CNSS:@cnss_zw}}
+O-cnss2	fr	response	CNSS : {{CNSS:@cnss_fullwidth}}
+O-jwt1	fr	response	JWT : {{JWT:@jwt_zw}}
+O-iban1	fr	response	IBAN : {{IBAN:@iban_ma_zw}}
+O-iban2	fr	response	IBAN : {{IBAN:@iban_ma_lower}}
+O-pers1	fr	response	Bonjour {{PERSON:@person_zw}}, voici le rapport.
+O-neg1	fr	response	Veuil​lez approuver le document.
+O-neg2	fr	response	Ré​union prévue lundi.
+O-neg3	fr	response	W a z u h et S p l u n k sont installés.
+O-neg4	fr	response	Le mot « Splunk » s'écrit aussi ＳＰＬＵＮＫ dans certains documents.
+O-neg5	fr	response	Le texte contient des espaces insécables entre les mots.
+O-neg6	fr	response	Version ２.４ déployée.

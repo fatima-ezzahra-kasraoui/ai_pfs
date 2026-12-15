@@ -24,8 +24,9 @@ import org.springframework.web.server.ResponseStatusException;
  * Import de documents dans une conversation du Workspace (bouton trombone du chat).
  *
  * <p>Controles : proprietaire de la conversation, extension autorisee, taille (5 Mo) et nombre (3 par conversation), type reel
- * et extraction par le service IA (signature, structure Office, macros refusees, PDF chiffre refuse). Seul le texte extrait est
- * conserve, en memoire et pour une duree limitee ({@link WorkspaceDocumentStore}). Il n'atteint le modele qu'apres le Guard B,
+ * et extraction par le service IA (signature, structure Office, macros refusees, PDF chiffre refuse). Le texte extrait et les
+ * octets d'origine (pour une importation Drive approuvee) sont conserves en memoire et pour une duree limitee
+ * ({@link WorkspaceDocumentStore}). Il n'atteint le modele qu'apres le Guard B,
  * et chaque reponse passe par le Guard D. Le navigateur ne recoit jamais le texte extrait.
  */
 @RestController
@@ -34,6 +35,11 @@ public class WorkspaceDocumentController {
 
     static final long MAX_BYTES = 5L * 1024 * 1024;
     static final Set<String> EXTENSIONS = Set.of(".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv");
+    /** Type MIME canonique par extension (le type declare par le navigateur n'est pas fiable). */
+    static final Map<String, String> MIME = Map.of(".pdf", "application/pdf",
+            ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".txt", "text/plain", ".md", "text/markdown", ".csv", "text/csv");
     private static final Logger log = LoggerFactory.getLogger(WorkspaceDocumentController.class);
 
     private final JdbcTemplate db;
@@ -123,8 +129,9 @@ public class WorkspaceDocumentController {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Aucun texte exploitable n'a ete trouve dans le document.");
         }
         try {
-            var doc = store.add(user, conversationId, name, mime.isBlank() ? "application/octet-stream" : mime, file.getSize(),
-                    extracted.characters(), extracted.truncated(), extracted.sensitive(), extracted.text());
+            // Octets ORIGINAUX conserves (memoire, meme duree de vie) pour une eventuelle importation Drive approuvee.
+            var doc = store.add(user, conversationId, name, MIME.get(extension(name)), file.getSize(),
+                    extracted.characters(), extracted.truncated(), extracted.sensitive(), extracted.text(), content);
             log.info("Document importe conversation={} taille={} caracteres={} correlationId={}", conversationId, file.getSize(),
                     extracted.characters(), correlation);
             return doc.view();

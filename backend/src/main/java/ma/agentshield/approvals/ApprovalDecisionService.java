@@ -50,6 +50,44 @@ public class ApprovalDecisionService {
         this.audit = audit;
     }
 
+    /** Documents joints du Workspace (octets d'origine) : facultatif pour les tests unitaires construits a la main. */
+    private ma.agentshield.workspace.WorkspaceDocumentStore documents;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDocuments(ma.agentshield.workspace.WorkspaceDocumentStore documents) {
+        this.documents = documents;
+    }
+
+    static final String UPLOAD_TOOL = "upload_attachment_to_drive";
+    static final String ATTACHMENT_MISSING = "Piece jointe expiree ou retiree de la conversation : aucun fichier n'a ete importe. "
+            + "Joignez de nouveau le document puis renouvelez la demande.";
+
+    /**
+     * Octets ORIGINAUX de la piece jointe a importer : document du DEMANDEUR, dans la conversation de la demande, encore actif, et
+     * dont le SHA-256 est exactement celui approuve. Sinon {@code null} (rien n'est importe).
+     */
+    byte[] attachmentFor(Approval approval, Map<String, Object> arguments) {
+        if (documents == null || arguments == null) {
+            return null;
+        }
+        UUID id;
+        try {
+            id = UUID.fromString(String.valueOf(arguments.get("attachment_id")));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        var doc = documents.findForApproval(approval.getRequestedBy(), approval.getConversationId(), id).orElse(null);
+        if (doc == null || !doc.hasContent()) {
+            return null;
+        }
+        Object expected = arguments.get("sha256");
+        if (!(expected instanceof String sha) || !MessageDigest.isEqual(sha.getBytes(StandardCharsets.UTF_8),
+                doc.sha256().getBytes(StandardCharsets.UTF_8))) {
+            return null;
+        }
+        return doc.content();
+    }
+
     private void trace(String username, String action, String outcome, UUID id, String detailKey, Object detail) {
         if (audit != null) {
             audit.record(AuditLogService.Entry.of(username, action, outcome).resource("approval", id)
@@ -144,8 +182,22 @@ public class ApprovalDecisionService {
             if (approvals.markExecuting(id, ApprovalStatus.APPROVED, ExecutionStatus.NOT_STARTED, ExecutionStatus.EXECUTING) != 1) {
                 throw conflict("Execution deja en cours ou terminee.");
             }
+            byte[] attachment = null;
+            if (UPLOAD_TOOL.equals(approval.getToolName())) {
+                attachment = attachmentFor(approval, arguments);
+                if (attachment == null) {
+                    // Jamais d'appel au service sans le fichier original : echec visible, rien n'est importe.
+                    approvals.recordExecution(id, ExecutionStatus.FAILED, ATTACHMENT_MISSING, clock.instant(), ExecutionStatus.EXECUTING);
+                    trace(username, "APPROVAL_APPROVED", "SUCCESS", id, "tool", approval.getToolName());
+                    trace(AuditLogService.SYSTEM, "ACTION_FAILED", "FAILURE", id, "reason", "Piece jointe indisponible");
+                    simulations.complete(approval.getSimulationId(), now);
+                    return reads.find(id).orElseThrow(ApprovalController::notFound);
+                }
+            }
             try {
-                var result = ai.resumeApproval(id.toString(), approval.getToolName(), arguments, correlationId);
+                var result = attachment == null
+                        ? ai.resumeApproval(id.toString(), approval.getToolName(), arguments, correlationId)
+                        : ai.resumeApproval(id.toString(), approval.getToolName(), arguments, correlationId, attachment);
                 ExecutionStatus outcome = executionOf(result);
                 approvals.recordExecution(id, outcome, executionDetail(outcome, result), clock.instant(), ExecutionStatus.EXECUTING);
                 trace(username, "APPROVAL_APPROVED", "SUCCESS", id, "tool", approval.getToolName());
@@ -187,14 +239,43 @@ public class ApprovalDecisionService {
     }
 
     static String executionDetail(ExecutionStatus outcome, ma.agentshield.integration.ResumeResponse result) {
+        Object code = result.result() == null ? null : result.result().get("reasonCode");
+        if (outcome == ExecutionStatus.EXECUTED && UPLOAD_TOOL.equals(result.result().get("tool"))) {
+            return uploadDetail(result);
+        }
+        if (outcome == ExecutionStatus.BLOCKED && "ENGINE_CONTENT_FORBIDDEN".equals(code)) {
+            return "Document refuse : il contient un secret critique (mot de passe, cle API ou jeton). Aucun fichier n'a ete importe.";
+        }
+        if (outcome == ExecutionStatus.FAILED && UPLOAD_TOOL.equals(result.result() == null ? null : result.result().get("tool"))) {
+            return "Importation non confirmee par Google Drive (fichier modifie, dossier change, document refuse ou erreur de l'API) : "
+                    + "aucun fichier n'est considere comme importe.";
+        }
         return switch (outcome) {
             case EXECUTED -> Boolean.TRUE.equals(result.result().get("simulated")) ? "Action executee (outil simule)." : "Action executee.";
-            case BLOCKED -> "ENGINE_RECIPIENT_NOT_ALLOWLISTED".equals(result.result() == null ? null : result.result().get("reasonCode"))
+            case BLOCKED -> "ENGINE_RECIPIENT_NOT_ALLOWLISTED".equals(code)
                     // Raison EXACTE (code stable du service IA, jamais un texte libre) : le destinataire n'est pas autorise.
                     ? "Destinataire non autorise : l'adresse ne figure pas dans la liste d'envoi autorisee (AGENT_SEND_ALLOWLIST). Rien n'a ete envoye."
                     : "Action refusee par la politique de securite au moment de l'execution.";
             default -> "Echec technique de l'outil : aucune action confirmee.";
         };
+    }
+
+    /** Resultat REEL de Drive : nom et lien du fichier cree (lien Google uniquement, borne a la colonne de 300 caracteres). */
+    static String uploadDetail(ma.agentshield.integration.ResumeResponse result) {
+        Object out = result.result().get("output");
+        String name = null, link = null;
+        boolean verified = false;
+        if (out instanceof Map<?, ?> m) {
+            name = m.get("name") instanceof String s ? s.replaceAll("[\\p{Cntrl}]", "") : null;
+            link = m.get("webViewLink") instanceof String s && s.matches("https://(drive|docs)\\.google\\.com/[A-Za-z0-9/_?=&.-]{1,160}") ? s : null;
+            verified = Boolean.TRUE.equals(m.get("sha256Verified"));
+        }
+        if (Boolean.TRUE.equals(result.result().get("simulated"))) {
+            return "Document importe (outil simule).";
+        }
+        String text = "Document importe dans Google Drive" + (name == null ? "" : " : " + (name.length() > 80 ? name.substring(0, 80) : name))
+                + (verified ? " (SHA-256 verifie)" : "") + "." + (link == null ? "" : " " + link);
+        return text.length() > 300 ? text.substring(0, 300) : text;
     }
 
     /** Parametres a renvoyer au service : la copie stockee doit redonner EXACTEMENT l'empreinte enregistree. */

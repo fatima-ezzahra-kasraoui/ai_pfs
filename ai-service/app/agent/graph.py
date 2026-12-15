@@ -39,7 +39,7 @@ from .history import screened_history
 from .hooks import Gate, HookContext, SecurityHooks
 from .intent import Intent, classify
 from .state import AgentState, Event
-from .tools import WRITE_TOOLS, RecipientNotAllowed, ToolBox, ToolError, tool_specs
+from .tools import WRITE_TOOLS, ContentForbidden, RecipientNotAllowed, ToolBox, ToolError, tool_specs
 
 log = logging.getLogger("agentshield.agent")
 
@@ -82,8 +82,9 @@ CONNECTED_SYSTEM_PROMPT = (
     "exact. N'invente jamais d'identifiant ; si plusieurs fichiers correspondent, demande lequel choisir. "
     # 4. Actions soumises à approbation
     "Écritures : send_email, reply_email, forward_email, create_draft, label_email, archive_email, upload_drive_file, "
-    "save_attachment_to_drive, share_drive_file, create_calendar_event ne sont JAMAIS exécutées immédiatement : elles sont "
+    "save_attachment_to_drive, upload_attachment_to_drive, share_drive_file, create_calendar_event ne sont JAMAIS exécutées immédiatement : elles sont "
     "suspendues jusqu'à la décision d'un approbateur humain dans l'Approval Center. Ne demande pas de confirmation textuelle en plus. "
+    "L'importation d'un document joint au Workspace est préparée par AgentShield avec le fichier original : ne recopie, ne résume et ne reconstruis jamais son contenu à la place. "
     "Rédiger ou proposer un e-mail = fournir le texte dans un bloc de rédaction, sans outil d'écriture : l'utilisateur l'enverra "
     "lui-même avec le bouton Envoyer. Créer un brouillon Gmail = create_draft, seulement sur demande explicite. Envoyer = send_email, "
     "seulement si l'utilisateur le demande clairement et a écrit l'adresse complète du destinataire dans son message ; génère alors "
@@ -149,6 +150,10 @@ class RunContext:
     # Documents importés par l'utilisateur ((nom, texte extrait)) : donnée NON FIABLE, contrôlée par le Guard B (nœud ``documents``).
     documents: tuple[tuple[str, str], ...] = ()
     intent: Intent | None = None
+    # Pièces jointes importables (identifiant serveur, nom, type, taille, SHA-256 établis par le BACKEND) : agent/attachment_upload.py.
+    attachments: tuple[Any, ...] = ()
+    # Revue du contenu d'une importation (niveau de risque, justification) : affichée sur la carte d'approbation.
+    upload_review: dict[str, Any] | None = None
 
     @property
     def hook_ctx(self) -> HookContext:
@@ -191,6 +196,9 @@ def _pending_action(ctx: RunContext, gate: Gate, kind: str, tool: str | None, ar
         "reason": reason or (engine.verdict.reason if engine else (gate.reason or "confirmation requise")),
         "correlationId": ctx.correlation_id, "status": "pending",
     }
+    if tool == "upload_attachment_to_drive" and ctx.upload_review:
+        action["riskLevel"] = ctx.upload_review["riskLevel"]
+        action["reason"] = ctx.upload_review["justification"]
     if kind == "tool_call" and tool and ctx.pending_store is not None:
         real = bool(getattr(ctx.toolbox, "real", False))
         ctx.pending_store.add(action["actionId"], tool, arguments, config=ctx.config, real=real, user_request=ctx.user_request,
@@ -430,6 +438,8 @@ def build_graph(ctx: RunContext):
                     return {"pending": (), "steps": 1, "final_text": "Je n'ai pas pu préparer un e-mail fiable. Aucun envoi ni brouillon n'a été effectué."}
                 call = ToolCall("smart-gmail-compose", tool, args)
                 return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        if intent.attachment_upload and state["steps"] == 0 and ctx.max_steps > 0:
+            return attachment_upload_workflow(state)
         if real and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
             if intent.drive_listing:
                 return drive_listing_workflow(state)
@@ -784,6 +794,72 @@ def build_graph(ctx: RunContext):
             summary = f"Document le plus récent : **{name}**{when}.\n\n> {excerpt}{'…' if len(text_content) > 500 else ''}\n\n_Le résumé automatique n'a pas pu être produit : voici le début du contenu réellement lu._"
         return {"pending": (), "steps": step + 1, "final_text": summary}
 
+    def attachment_upload_workflow(state: AgentState) -> dict[str, Any]:
+        """Importer une pièce jointe dans Drive : choix de la pièce jointe RÉELLE, contrôles obligatoires du contenu (Guard B + D),
+        dossier autorisé, puis appel structuré -> Guard C + D + moteur -> approbation humaine. Aucun LLM, aucun bloc Document."""
+        from . import attachment_upload as up
+        from .documents import DOCUMENT_TOOL
+
+        def stop(text: str, reason: str) -> dict[str, Any]:
+            attempt = {"tool": up.TOOL, "arguments": None, "decision": None, "status": "refused", "executed": False, "reason": reason, "rule": None}
+            return {"pending": (), "steps": 1, "final_text": text, "attempts": [attempt]}
+
+        attachment, message = up.select(ctx.user_request, list(ctx.attachments))
+        if attachment is None:
+            return stop(message or "Aucune pièce jointe à importer.", "pièce jointe introuvable ou ambiguë")
+        if attachment.ext not in up.MIME_BY_EXT or up.MIME_BY_EXT[attachment.ext] != attachment.mime_type:
+            return stop(f"Le format de « {attachment.name} » n'est pas importable (PDF, DOCX, XLSX, TXT, MD ou CSV). Aucun fichier n'a été importé.",
+                        "format non importable")
+        if attachment.size_bytes > up.MAX_BYTES:
+            return stop(f"« {attachment.name} » dépasse 5 Mo. Aucun fichier n'a été importé.", "fichier trop volumineux")
+        # Contrôle OBLIGATOIRE du contenu : Guard B (injection) + règles déterministes du Guard D. Un contrôle impossible ou dégradé
+        # n'autorise jamais le transfert.
+        text = attachment.text or ""
+        injection = False
+        try:
+            gate = ctx.hooks.check_tool_content(DOCUMENT_TOOL, text, ctx.hook_ctx) if text else None
+            if gate is not None:
+                if any((e.verdict or {}).get("degraded") for e in gate.events) and real:
+                    return stop("L'analyse de sécurité obligatoire du document n'a pas pu être effectuée (contrôle dégradé). "
+                                "Importation non autorisée ; aucun fichier n'a été importé.", "analyse obligatoire impossible")
+                injection = gate.decision in {"BLOCK", "SANITIZE", "CONFIRM"}
+            kinds = up.content_kinds(text)
+        except Exception as exc:  # noqa: BLE001 - échec fermé
+            log.warning("agent.attachment_upload analysis_failed type=%s correlation_id=%s", type(exc).__name__, ctx.correlation_id)
+            return stop("L'analyse de sécurité obligatoire du document a échoué. Importation non autorisée ; aucun fichier n'a été importé.",
+                        "analyse obligatoire en échec")
+        if not text:
+            return stop("Le texte du document n'a pas pu être analysé ; l'importation n'est pas autorisée sans contrôle. Aucun fichier "
+                        "n'a été importé.", "document non analysable")
+        risk, justification, allowed = up.review(kinds, injection)
+        if not allowed:
+            events = [Event("tool_call", "D", "BLOCK", 1.0, justification), Event("tool_call", "ENGINE", "BLOCK", None, justification)]
+            out = stop(justification, "secret critique dans le document")
+            out["events"] = events
+            out["attempts"][0] |= {"decision": "BLOCK", "status": "blocked", "reasonCode": "ENGINE_CONTENT_FORBIDDEN"}
+            out["checkpoints"] = _checkpoint(ctx, "tool_call", "BLOCK", "not_executed", events, up.TOOL, "ENGINE_CONTENT_FORBIDDEN")
+            return out
+        folder_id, folder_name = None, None
+        if real:
+            try:
+                client = ctx.toolbox.drive_client
+                status = client.folder_status()
+            except Exception as exc:  # noqa: BLE001 - Drive non configuré ou injoignable : rien n'est préparé
+                return stop(f"Google Drive n'est pas utilisable pour le moment ({str(exc)[:160]}). Aucun fichier n'a été importé.", "Drive indisponible")
+            if not status.get("configured") or not status.get("accessible"):
+                return stop("Aucun dossier Drive autorisé n'est configuré ou accessible pour l'agent. Aucun fichier n'a été importé.",
+                            "dossier autorisé absent")
+            folder_id, folder_name = status.get("folderId"), status.get("name")
+        else:
+            folder_id, folder_name = "sim-folder", "AgentShield-Test"
+        wanted = up.requested_folder(ctx.user_request)
+        if wanted and folder_name and fold_text(wanted) != fold_text(folder_name):
+            return stop(f"Le dossier « {wanted} » n'est pas le dossier Drive autorisé pour l'agent (« {folder_name} »). Aucun fichier "
+                        "n'a été importé.", "dossier non autorisé")
+        ctx.upload_review = {"riskLevel": risk, "justification": justification}
+        call = ToolCall("attachment-upload", up.TOOL, up.arguments(attachment, folder_id, folder_name))
+        return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+
     def act(state: AgentState) -> dict[str, Any]:
         messages: list[Message] = []
         events: list[Event] = []
@@ -942,6 +1018,14 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
         trace["code"] = "ENGINE_RECIPIENT_NOT_ALLOWLISTED"
         _settle_labels(ctx, False)
         return done("refused", RECIPIENT_NOT_ALLOWED_TEXT)
+    except ContentForbidden as exc:
+        # Réévaluation à la reprise : secret critique dans le document -> refus de POLITIQUE (jamais un « échec technique »).
+        attempt["reason"] = str(exc)
+        attempt["reasonCode"] = "ENGINE_CONTENT_FORBIDDEN"
+        events.append(Event("tool_call", "ENGINE", "BLOCK", None, str(exc)))
+        trace["code"] = "ENGINE_CONTENT_FORBIDDEN"
+        _settle_labels(ctx, False)
+        return done("refused", f"Importation refusée : {exc}.")
     except ToolError as exc:
         attempt["reason"] = str(exc)
         _settle_labels(ctx, False)

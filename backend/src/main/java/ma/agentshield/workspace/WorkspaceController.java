@@ -45,7 +45,8 @@ public class WorkspaceController {
     private static final Set<String> TOOLS = Set.of("read_email", "browse_web", "read_file", "send_email", "delete_file",
             "list_emails", "reply_email", "list_drive_files", "read_drive_file", "upload_drive_file",
             "read_attachment", "save_attachment_to_drive", "share_drive_file", "label_email", "archive_email",
-            "create_draft", "forward_email", "search_workspace", "list_calendar_events", "create_calendar_event");
+            "create_draft", "forward_email", "search_workspace", "list_calendar_events", "create_calendar_event",
+            "upload_attachment_to_drive");
     /** A RUNNING row older than the AI timeout plus a margin belongs to a crashed request: it must not lock the conversation. */
     private final long staleRunSeconds;
     public WorkspaceController(JdbcTemplate db, AiServiceClient ai, ObjectMapper json, TransactionTemplate tx,
@@ -152,7 +153,10 @@ public class WorkspaceController {
             // Documents importes dans la conversation (texte extrait, isole par utilisateur et conversation) : donnee non fiable,
             // soumise au Guard B par le service IA avant le modele. Seuls leurs noms sont conserves dans le resultat.
             var docs=documents.list(user,id);
-            List<AgentRunRequest.Document> attached=docs.stream().map(d->new AgentRunRequest.Document(d.name(),d.text())).toList();
+            // Metadonnees de la piece jointe ORIGINALE (identifiant, type, taille, SHA-256) : jamais ses octets, qui restent ici.
+            List<AgentRunRequest.Document> attached=docs.stream().map(d->d.hasContent()
+                    ?new AgentRunRequest.Document(d.name(),d.text(),d.id().toString(),d.mimeType(),d.sizeBytes(),d.sha256())
+                    :new AgentRunRequest.Document(d.name(),d.text())).toList();
             JsonNode raw=ai.runWorkspace(new AgentRunRequest(null,body.message(),null,"protected","e3",null,"pending",history.isEmpty()?null:history,attached.isEmpty()?null:attached),correlation);
             String decision=raw.path("finalDecision").asText();
             if(!DECISIONS.contains(decision)||!correlation.equals(raw.path("correlationId").asText())||raw.path("llm").path("simulated").asBoolean(true)) throw new IllegalStateException("Invalid or simulated execution");
@@ -193,7 +197,8 @@ public class WorkspaceController {
                 String reason=pending.path("reason").asText(""); reason=reason.isBlank()?"Confirmation requise":masker.mask(reason);
                 // Justification lisible pour l'approbateur : explication déterministe de la décision (jamais générée par le LLM),
                 // déjà filtrée par SecurityExplanationSanitizer. À défaut (exécution sans explication), la raison technique masquée.
-                if(explanation!=null&&"CONFIRM".equals(explanation.path("decision").asText())){
+                // Importation d'un document : la justification du service IA (controle du contenu) est plus precise.
+                if(explanation!=null&&"CONFIRM".equals(explanation.path("decision").asText())&&!"upload_attachment_to_drive".equals(pending.path("tool").asText())){
                     String plain=(explanation.path("userExplanation").asText("")+" "+explanation.path("why").asText("")).trim();
                     if(!plain.isBlank()) reason=masker.mask(plain);
                 }

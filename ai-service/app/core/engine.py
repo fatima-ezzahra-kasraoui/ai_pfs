@@ -156,6 +156,9 @@ class PolicyDecisionEngine:
         if stage is Stage.TOOL_CALL:
             if canary:
                 return Contribution("D", out.on_canary_in_outgoing_tool, "P1.canary_outgoing" if out.on_canary_in_outgoing_tool == "BLOCK" else "P2.canary_outgoing", "canary token dans les arguments d'un outil sortant (fuite avérée)", self._class_of(out.on_canary_in_outgoing_tool)), True
+            forbidden = kinds & set(out.block_in_outgoing_tool)
+            if forbidden:
+                return Contribution("D", "BLOCK", "P1.secret_outgoing", f"secret critique dans les arguments d'un outil sortant ({', '.join(sorted(forbidden))}) : transfert externe interdit", 1), False
             masked = kinds & set(out.mask_patterns)
             if masked:
                 return Contribution("D", out.on_secret_detected, "S.secret_masked", f"secret dans les arguments d'un outil ({', '.join(sorted(masked))})", 3), False

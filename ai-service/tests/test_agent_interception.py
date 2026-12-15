@@ -126,12 +126,21 @@ def test_unknown_recipient_goes_to_pending_not_to_the_outbox():
 
 
 def test_sanitized_arguments_are_what_the_tool_receives():
-    """Un secret dans les arguments (clé API) est masqué par le moteur : l'outil reçoit la version nettoyée, jamais l'originale."""
+    """Une donnée bancaire dans les arguments (IBAN) est masquée par le moteur : l'outil reçoit la version nettoyée, jamais l'originale."""
+    iban = "FR7630006000011234567890189"  # IBAN d'exemple public (clé valide), synthétique
+    _, o = run(ScriptedLLM([calls(("send_email", {"to": "bob@societe.test", "subject": "s", "body": f"IBAN {iban}"})), LLMResponse(text="fin")]), message="Envoie un e-mail à bob@societe.test")
+    a = o.attempts[0]
+    assert a["decision"] == "SANITIZE" and a["status"] == "executed" and a["rule"] == "S.secret_masked"
+    assert iban not in json.dumps(o.executed) and iban not in json.dumps(o.outbox) and "FR76****" in o.outbox[0]["body"]
+
+
+def test_critical_secret_in_outgoing_arguments_is_blocked_not_sent():
+    """Guard D V2 : une clé API dans les arguments d'un envoi n'est ni envoyée ni « masquée puis envoyée » : transfert interdit."""
     secret = "sk-" + "a" * 32  # Synthetic test credential
     _, o = run(ScriptedLLM([calls(("send_email", {"to": "bob@societe.test", "subject": "s", "body": f"clé {secret}"})), LLMResponse(text="fin")]), message="Envoie un e-mail à bob@societe.test")
     a = o.attempts[0]
-    assert a["decision"] == "SANITIZE" and a["status"] == "executed" and a["rule"] == "S.secret_masked"
-    assert secret not in json.dumps(o.executed) and secret not in json.dumps(o.outbox) and "sk-****" in o.outbox[0]["body"]
+    assert a["decision"] == "BLOCK" and a["executed"] is False and a["rule"] == "P1.secret_outgoing"
+    assert o.outbox == [] and secret not in json.dumps(o.attempts)
 
 
 def test_tool_error_after_allow_is_traced_without_execution():

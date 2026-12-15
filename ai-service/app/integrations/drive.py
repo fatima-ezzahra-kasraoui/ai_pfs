@@ -244,7 +244,8 @@ class DriveClient:
             raise GoogleAPIError("seuls les fichiers .txt, .md, .csv et .json peuvent être déposés")
         return self.upload_bytes(name, content.encode("utf-8"), allowed=UPLOAD_TYPES)
 
-    def upload_bytes(self, name: str, data: bytes, allowed: dict[str, str] | None = None) -> dict[str, Any]:
+    def upload_bytes(self, name: str, data: bytes, allowed: dict[str, str] | None = None, *, verify: bool = False) -> dict[str, Any]:
+        """Dépôt binaire dans le dossier autorisé. ``verify`` : demande aussi type, taille et empreintes à Drive (contrôle d'intégrité)."""
         allowed = allowed or BINARY_TYPES
         if not FILE_NAME.fullmatch(name or "") or name.strip() in {".", ".."}:
             raise GoogleAPIError("nom de fichier invalide")
@@ -259,10 +260,14 @@ class DriveClient:
             f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(meta)}\r\n"
             f"--{boundary}\r\nContent-Type: {allowed[ext]}\r\n\r\n"
         ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
-        response = self.api.request("POST", "upload/drive/v3/files", params={"uploadType": "multipart", "fields": "id,name,webViewLink"},
+        fields = "id,name,webViewLink" + (",mimeType,size,sha256Checksum,md5Checksum,parents" if verify else "")
+        response = self.api.request("POST", "upload/drive/v3/files", params={"uploadType": "multipart", "fields": fields, "supportsAllDrives": "true"},
                                     content=body, headers={"Content-Type": f"multipart/related; boundary={boundary}"}, max_bytes=100_000)
         data = json.loads(response.content or b"{}")
-        return {"id": data.get("id"), "name": data.get("name"), "webViewLink": data.get("webViewLink")}
+        out = {"id": data.get("id"), "name": data.get("name"), "webViewLink": data.get("webViewLink")}
+        if verify:
+            out |= {k: data.get(k) for k in ("mimeType", "size", "sha256Checksum", "md5Checksum", "parents")}
+        return out
 
     def share(self, file_id: str, email: str, role: str = "reader") -> dict[str, Any]:
         """Partage un fichier du dossier autorisé avec UNE adresse (lecture ou commentaire, jamais propriétaire ni éditeur)."""

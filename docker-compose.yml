@@ -40,6 +40,10 @@ services:
       DLP_NER: ${DLP_NER:-presidio}
       DLP_GLINER_MODEL: ${DLP_GLINER_MODEL:-}
       DLP_GLINER_THRESHOLD: ${DLP_GLINER_THRESHOLD:-0.5}
+      # Guard D : v2 (défaut, hybride et contextuel) ou v1 (retour arrière immédiat, sans reconstruction).
+      DLP_GUARD_D_VERSION: ${DLP_GUARD_D_VERSION:-v2}
+      # Seuil du score d'évidence « personne » (0,45 : calibré sur le split de calibration ; ne pas régler sur le test).
+      DLP_PERSON_THRESHOLD: ${DLP_PERSON_THRESHOLD:-0.45}
       HF_HOME: /models
     volumes:
       - hf_cache:/models

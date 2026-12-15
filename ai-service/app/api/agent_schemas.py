@@ -73,10 +73,15 @@ class UploadedDocument(BaseModel):
     """Document importé par l'utilisateur (texte déjà extrait par ``/internal/documents/extract``). Donnée NON FIABLE :
     contrôlée par le Guard B avant d'atteindre le modèle, transmise comme résultat d'outil, jamais comme instruction."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
     name: str = Field(min_length=1, max_length=200)
     text: str = Field(min_length=1, max_length=MAX_DOCUMENT_CHARS)
+    # Métadonnées de la pièce jointe ORIGINALE conservée par le backend (importation Drive) : jamais ses octets ici.
+    id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
+    mime_type: str | None = Field(default=None, alias="mimeType", max_length=120)
+    size_bytes: int | None = Field(default=None, alias="sizeBytes", ge=0, le=5 * 1024 * 1024)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class AgentRunRequest(BaseModel):
