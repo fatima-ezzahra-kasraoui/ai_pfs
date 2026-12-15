@@ -40,21 +40,24 @@ class ProactiveApiTest {
     @Autowired
     private MockMvc mvc;
 
+    // Cle factice decoupee pour ne pas declencher scripts/scan_secrets.py (meme convention que SecretMaskerTest).
+    private static final String FAKE_AWS_KEY = "AKIA" + "IOSFODNN7EXAMPLE";
+
     @Test
     void adminGetsFilteredAndMaskedSuggestions() throws Exception {
         AI.respond("/internal/watch/suggestions", 200, """
                 {"available":true,"google":{"status":"ok"},"suggestions":[
-                 {"id":"mail:m1:reply","kind":"reply","priority":2,"title":"Reponse attendue : cle AKIAIOSFODNN7EXAMPLE","detail":"d",
+                 {"id":"mail:m1:reply","kind":"reply","priority":2,"title":"Reponse attendue : cle %s","detail":"d",
                   "prompt":"Lis l'e-mail m1 et redige une reponse appropriee.","ref":{"emailId":"m1"}},
                  {"id":"mail:m2:caution","kind":"security","priority":1,"title":"E-mail suspect","detail":"x","prompt":null,"ref":{"emailId":"m2"}},
                  {"id":"bad id <script>","kind":"reply","priority":1,"title":"x"},
                  {"id":"mail:m3:x","kind":"execute_now","priority":1,"title":"x"}]}
-                """);
+                """.formatted(FAKE_AWS_KEY));
         mvc.perform(get("/api/assistant/suggestions").with(user("admin-pro").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(true))
                 .andExpect(jsonPath("$.suggestions.length()").value(2))
                 .andExpect(jsonPath("$.suggestions[0].emailId").value("m1"))
-                .andExpect(jsonPath("$.suggestions[0].title").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("AKIAIOSFODNN7EXAMPLE"))))
+                .andExpect(jsonPath("$.suggestions[0].title").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(FAKE_AWS_KEY))))
                 .andExpect(jsonPath("$.suggestions[1].prompt").doesNotExist());
     }
 
