@@ -113,3 +113,31 @@ describe("Markdown sûr", () => {
   });
 });
 
+
+describe("Markdown : enveloppes de présentation", () => {
+  it("un tableau dans un bloc ```markdown est rendu comme un VRAI tableau", () => {
+    const { container } = render(<Markdown text={"Résumé :\n\n```markdown\n| Expéditeur | Objet |\n|---|---|\n| prof@ensa.test | **Rapport** |\n```"} />);
+    expect(container.querySelector("pre")).toBeNull();
+    expect(container.querySelectorAll("table tbody td")).toHaveLength(2);
+    expect(container.querySelector("td strong")?.textContent).toBe("Rapport");
+  });
+
+  it("un bloc sans langage ne contenant qu'un tableau est rendu comme tableau", () => {
+    const { container } = render(<Markdown text={"```\n| a | b |\n|---|---|\n| 1 | 2 |\n```"} />);
+    expect(container.querySelector("table")).not.toBeNull();
+    expect(container.querySelector("pre")).toBeNull();
+  });
+
+  it("les vrais blocs de code restent du code (aucune suppression)", () => {
+    const { container } = render(<Markdown text={"```python\n| a | b |\n|---|---|\nprint('x')\n```\n\n```\nnpm run build\n```"} />);
+    expect(container.querySelectorAll("pre")).toHaveLength(2);
+    expect(container.querySelector("table")).toBeNull();
+  });
+
+  it("le HTML dans une enveloppe markdown reste du texte (pas de XSS)", () => {
+    const { container } = render(<Markdown text={"```md\n# Titre\n<img src=x onerror=alert(1)>\n[x](javascript:alert(1))\n```"} />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.textContent).toContain("<img src=x onerror=alert(1)>");
+  });
+});
