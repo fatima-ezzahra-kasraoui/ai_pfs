@@ -4,7 +4,7 @@ services:
     environment:
       AI_STUB: "false"
       LLM_PROVIDER: openai_compatible
-      LLM_MODEL: ${OLLAMA_LLM_MODEL:-ministral-3:14b}
+      LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen2.5:7b}
       LLM_BASE_URL: ${OLLAMA_LLM_URL:-http://host.docker.internal:11434/v1}
       LLM_TIMEOUT_S: ${LLM_TIMEOUT_S_LOCAL:-180}
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-1024}

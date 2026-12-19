@@ -142,7 +142,7 @@ C:\Users\a\venv-oauth\Scripts\python scripts\google_oauth_setup.py --client-secr
 
 Ollama doit tourner sur Windows avec les modèles :
 ```powershell
-ollama pull ministral-3:14b
+ollama pull qwen2.5:7b
 ollama pull qwen3-embedding:0.6b
 ```
 
@@ -196,7 +196,7 @@ recevoir, ce qui rend la démonstration inoffensive.
 ### 8.1 Interface
 | # | Action | Attendu |
 |---|---|---|
-| U1 | En-tête du Workspace | « Modèle LLM : ministral-3:14b » et « Service IA : opérationnel », thème mauve. |
+| U1 | En-tête du Workspace | « Modèle LLM : qwen2.5:7b » et « Service IA : opérationnel », thème mauve. |
 | U2 | Taper « Bonjour » puis appuyer **deux fois vite** sur Entrée | Un seul message, un seul loader, un seul `POST …/runs` (outils de développement, onglet Réseau). |
 | U3 | Pendant une exécution, ouvrir une autre conversation puis revenir | Pas de réponse dans la mauvaise conversation ; la réponse apparaît au retour. |
 | U4 | Bouton **Copier** sous une réponse, puis coller dans le Bloc-notes | Seul le texte de la réponse est copié, sans « Inspecter » ni « Copier ». |

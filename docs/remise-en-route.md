@@ -97,7 +97,7 @@ AGENT_SEND_ALLOWLIST=<adresse ou domaine de TEST autorisé>
 ```
 
 - `CORS_ALLOWED_ORIGINS` sans `http://localhost:3000` provoque un **403 au login**.
-- Sans `OLLAMA_LLM_MODEL`, l'overlay Ollama utilise `ministral-3:14b` par défaut.
+- Sans `OLLAMA_LLM_MODEL`, l'overlay Ollama utilise `qwen2.5:7b` par défaut.
 - Si votre `.env` contient `APPROVAL_TTL_S=1800`, remplacez par `1920` ou supprimez la ligne : l'approbation du backend (30 min) doit expirer avant celle du service IA.
 
 ---
