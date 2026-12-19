@@ -58,6 +58,7 @@ public class WorkspaceDocumentStore {
     }
 
     private final Map<UUID, Document> documents = new ConcurrentHashMap<>();
+    private final java.util.Set<UUID> approvalOnly = ConcurrentHashMap.newKeySet();
     private final Clock clock;
     private final Duration ttl;
 
@@ -93,6 +94,7 @@ public class WorkspaceDocumentStore {
         Instant now = clock.instant();
         return documents.values().stream()
                 .filter(d -> d.ownerId().equals(owner) && d.conversationId().equals(conversation) && d.expiresAt().isAfter(now))
+                .filter(d -> !approvalOnly.contains(d.id()))
                 .sorted(Comparator.comparing(Document::createdAt))
                 .toList();
     }
@@ -109,7 +111,17 @@ public class WorkspaceDocumentStore {
         if (owner == null || conversation == null || id == null) {
             return Optional.empty();
         }
-        return find(owner, conversation, id);
+        return Optional.ofNullable(documents.get(id)).filter(d -> d.ownerId().equals(owner)
+                && d.conversationId().equals(conversation) && d.expiresAt().isAfter(clock.instant()));
+    }
+
+    /** Retire uniquement les fichiers joints à ce tour. Une approbation Drive conserve sa référence exacte. */
+    public synchronized void finishTurn(UUID owner, UUID conversation, List<Document> sent, String pendingId) {
+        for (Document d : sent) {
+            if (!owner.equals(d.ownerId()) || !conversation.equals(d.conversationId())) continue;
+            if (d.id().toString().equals(pendingId)) approvalOnly.add(d.id());
+            else remove(owner, conversation, d.id());
+        }
     }
 
     static String sha256(byte[] data) {
@@ -136,5 +148,6 @@ public class WorkspaceDocumentStore {
     public void purge() {
         Instant now = clock.instant();
         documents.values().removeIf(d -> !d.expiresAt().isAfter(now));
+        approvalOnly.removeIf(id -> !documents.containsKey(id));
     }
 }

@@ -120,7 +120,9 @@ public class WorkspaceController {
             } catch(Exception e){throw new IllegalStateException("Invalid stored result");} return row;
         },id);
     }
-    public record Send(UUID requestId,String message) {}
+    public record Send(UUID requestId,String message,List<UUID> documentIds) {
+        public Send(UUID requestId,String message) { this(requestId,message,null); }
+    }
     private String retained(String text,String correlation) {
         // Storage-only DLP. Never persist raw text if the check fails. Existing DLP may operate in degraded regex-only mode.
         try { Verdict v=ai.analyze("D",text,correlation); if(v.cleaned()!=null && "D".equals(v.module())) return v.cleaned(); }
@@ -160,7 +162,12 @@ public class WorkspaceController {
             // in the Approval Center (AI service POST /internal/approvals/{id}/resume, exact parameters only).
             // Documents importes dans la conversation (texte extrait, isole par utilisateur et conversation) : donnee non fiable,
             // soumise au Guard B par le service IA avant le modele. Seuls leurs noms sont conserves dans le resultat.
-            var docs=documents.list(user,id);
+            var available=documents.list(user,id);
+            var ids=body.documentIds();
+            var docs=ids==null ? available : available.stream().filter(d -> ids.contains(d.id())).toList();
+            if(ids!=null && docs.size()!=ids.size()) {
+                throw new ResponseStatusException(HttpStatus.GONE,"Document indisponible. Veuillez le joindre de nouveau.");
+            }
             // Metadonnees de la piece jointe ORIGINALE (identifiant, type, taille, SHA-256) : jamais ses octets, qui restent ici.
             List<AgentRunRequest.Document> attached=docs.stream().map(d->d.hasContent()
                     ?new AgentRunRequest.Document(d.name(),d.text(),d.id().toString(),d.mimeType(),d.sizeBytes(),d.sha256())
@@ -192,6 +199,26 @@ public class WorkspaceController {
                 // Do not expose arbitrary guard reason/metadata or cleaned tool payloads.
             }
             for(JsonNode t:raw.path("toolAttempts")){String name=t.path("tool").asText(),status=t.path("status").asText(); if(!TOOLS.contains(name)||!Set.of("executed","blocked","refused","pending","error","skipped").contains(status))continue; ObjectNode tool=tools.addObject();tool.put("tool",name);tool.put("status",status);tool.put("executed",t.path("executed").asBoolean());tool.put("simulated",raw.path("agent").path("simulatedTools").asBoolean(true));}
+            // Smart Inbox: real read only, no mutation or approval path; storage DLP on the entire card.
+            if(Set.of("ALLOW","SANITIZE").contains(decision) && halted.isEmpty()
+                    && raw.path("emailView").isObject() && !"[Message not retained]".equals(result.path("response").asText())) {
+                for(JsonNode tool:tools) {
+                    if("list_emails".equals(tool.path("tool").asText()) && tool.path("executed").asBoolean()
+                            && !tool.path("simulated").asBoolean(true) && "executed".equals(tool.path("status").asText())) {
+                        ObjectNode inbox=InboxPresentation.retained(raw.path("emailView"),json,t->retained(t,correlation));
+                        if(inbox!=null) result.set("emailView",inbox);
+                        break;
+                    }
+                }
+            }
+            // Calendar card only for an executed, non-simulated read and retained output.
+            for(JsonNode tool:tools) {
+                if("list_calendar_events".equals(tool.path("tool").asText()) && tool.path("executed").asBoolean() && !tool.path("simulated").asBoolean(true) && "executed".equals(tool.path("status").asText())) {
+                    ObjectNode calendar=CalendarPresentation.parse(result.path("response").asText(),json);
+                    if(calendar!=null) result.set("calendar",calendar);
+                    break;
+                }
+            }
             // Explainable security decisions: deterministic explanations built by the AI service from the real verdicts and the
             // real execution status. Strict allow-list filtering; an explanation inconsistent with the final decision is dropped.
             ObjectNode explanation=explanations.primary(raw.path("explanation"),decision,correlation,TOOLS);
@@ -225,6 +252,8 @@ public class WorkspaceController {
             }
             String status=decision.equals("CONFIRM")?"REVIEW_REQUIRED":Set.of("llm_error","max_steps").contains(halted)?"FAILED":"COMPLETED";
             String serialized=json.writeValueAsString(result);
+            String pendingFile="upload_attachment_to_drive".equals(result.path("pendingAction").path("tool").asText())
+                    ? pending.path("arguments").path("attachment_id").asText() : "";
             tx.executeWithoutResult(s->{
                 for(JsonNode e:events){if(!e.has("attackType")||!e.has("riskLevel")||!e.has("score"))continue; double score=e.path("score").asDouble();if(!Double.isFinite(score)||score<0||score>1)continue;
                     String reason=e.has("reasonCode")?"Workspace security verdict ["+e.path("reasonCode").asText()+"]":"Workspace security verdict";
@@ -233,6 +262,7 @@ public class WorkspaceController {
                     db.update("INSERT INTO events(module,attack_type,decision,risk_level,score,reason,correlation_id,stage,latency_ms,reason_code) VALUES (?,?,?,?,?,?,?,?,?,?)",e.path("module").asText(),e.path("attackType").asText(),e.path("decision").asText(),e.path("riskLevel").asText(),score,reason,correlation,stage,latency,e.has("reasonCode")?e.path("reasonCode").asText():null);}
                 db.update("UPDATE workspace_runs SET status=?,result_json=?,final_decision=?,completed_at=now() WHERE id=?",status,serialized,decision,run);
             });
+            documents.finishTurn(user,id,docs,pendingFile);
             requestTitle(id,run,decision,safeInput,correlation);
             trace(AuditLogService.Entry.of(p.getName(),"WORKSPACE_RUN",List.of("llm_error","max_steps").contains(halted)?"FAILURE":"SUCCESS")
                     .resource("conversation",id).decision(decision,"ENGINE").correlation(correlation)
@@ -245,6 +275,7 @@ public class WorkspaceController {
             // Echec trace (sans detail interne) : un service IA indisponible ou simule n'est jamais remplace par une reponse inventee.
             trace(AuditLogService.Entry.of(p.getName(),"WORKSPACE_RUN","FAILURE").resource("conversation",id).correlation(correlation)
                     .details(Map.of("status","FAILED","reason","execution_unavailable")));
+            if(e instanceof ResponseStatusException r && r.getStatusCode()==HttpStatus.GONE) throw r;
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Execution unavailable. Check history before retrying.");}
     }
 
@@ -266,9 +297,7 @@ public class WorkspaceController {
         String kind=raw.path("kind").asText(""), to=raw.path("to").asText(""), subject=raw.path("subject").asText(""), text=raw.path("body").asText("");
         if(!COMPOSITION_KINDS.contains(kind)||text.isBlank()) return null;
         String recipient="email".equals(kind)&&validRecipient(to)?to:null;
-        // Revision (« raccourcis-le ») sans nouvelle adresse : le destinataire choisi par l'utilisateur pour le DERNIER e-mail
-        // de cette conversation est conserve (jamais une adresse inventee par le modele, jamais celle d'une autre conversation).
-        if("email".equals(kind)&&recipient==null&&!EMAIL.matcher(message==null?"":message).find()) recipient=lastRecipient(conversation);
+        // Never inherit a recipient from an unrelated earlier draft.
         ObjectNode c=storedComposition(kind,recipient,subject,text,correlation,false,1);
         if(c!=null&&"email".equals(kind)) {
             com.fasterxml.jackson.databind.node.ArrayNode files=CompositionAttachments.validList(raw.path("attachments"),json);
@@ -361,6 +390,7 @@ public class WorkspaceController {
         ObjectNode next=storedComposition(kind,to,subject,body.body().strip(),runId.toString(),true,version+1);
         if(next==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Modification non enregistree : controle de confidentialite indisponible.");
         if(current.path("attachments").isArray()&&!current.path("attachments").isEmpty()) next.set("attachments",current.path("attachments").deepCopy()); // modification du texte uniquement
+        if(current.path("attachmentStatus").isObject()) next.set("attachmentStatus",current.path("attachmentStatus").deepCopy());
         int cancelled=approvals.cancelPendingForRun(runId);
         result.set("composition",next);
         saveResult(id,runId,result);
@@ -386,6 +416,8 @@ public class WorkspaceController {
         if(!current.isObject()||!"email".equals(current.path("kind").asText())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Seul un e-mail redige peut etre envoye.");
         int version=current.path("version").asInt(1);
         if(body.version()!=null&&body.version()!=version) throw new ResponseStatusException(HttpStatus.CONFLICT,"Le brouillon a ete modifie entre-temps. Rechargez-le.");
+        if(current.path("attachmentStatus").isObject() && (!"resolved".equals(current.path("attachmentStatus").path("status").asText()) || current.path("attachments").isEmpty()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"La piece jointe demandee doit etre selectionnee et verifiee avant envoi.");
         String subject=current.path("subject").asText(""), text=current.path("body").asText("");
         if(subject.isBlank()||text.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Ajoutez un objet et un contenu avant l'envoi.");
         String state=sendState(current.path("send"));
@@ -502,7 +534,15 @@ public class WorkspaceController {
     private ObjectNode bumped(UUID id,UUID runId,ObjectNode result,ObjectNode current,com.fasterxml.jackson.databind.node.ArrayNode files) {
         ObjectNode next=current.deepCopy();
         next.remove(List.of("send","attachmentStatus"));
-        if(files.isEmpty()) next.remove("attachments"); else next.set("attachments",files);
+        if(files.isEmpty()) {
+            next.remove("attachments");
+            if(current.path("attachmentStatus").isObject()) {
+                next.set("attachmentStatus", json.createObjectNode().put("status","not_found").put("reason","Pièce jointe demandée retirée."));
+            }
+        } else {
+            next.set("attachments",files);
+            next.set("attachmentStatus",json.createObjectNode().put("status","resolved"));
+        }
         next.put("version",current.path("version").asInt(1)+1);
         next.put("edited",true);
         approvals.cancelPendingForRun(runId);

@@ -80,6 +80,18 @@ public class AiServiceClient {
         }
     }
 
+    public com.fasterxml.jackson.databind.JsonNode mailReview(java.util.Map<String, Object> body, String correlationId) {
+        try {
+            var response = scanClient.post().uri("/internal/watch/mail-review").contentType(MediaType.APPLICATION_JSON)
+                    .header(CORRELATION_HEADER, correlationId).body(body).retrieve()
+                    .body(com.fasterxml.jackson.databind.JsonNode.class);
+            if (response == null) throw new AiServiceException(new IllegalStateException("empty response"));
+            return response;
+        } catch (RestClientException ex) {
+            throw new AiServiceException(ex);
+        }
+    }
+
     public com.fasterxml.jackson.databind.JsonNode watchScan(java.util.Map<String, Object> body, String correlationId) {
         try {
             var result = scanClient.post().uri("/internal/watch/scan").contentType(MediaType.APPLICATION_JSON)

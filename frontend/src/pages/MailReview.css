@@ -1,0 +1,24 @@
+.mail-review { border: 1px solid var(--border,#ded8ec); border-radius: 14px; padding: 16px 20px; background: var(--surface,#fff); font-size: 14px; }
+.mail-review h3 { font-size: 16px; margin: 0; font-weight: 650; }
+.mail-review p { margin: 7px 0 10px; line-height: 1.5; }
+.mail-review p:empty { display: none; }
+.mail-review article { border-top: 1px solid var(--border,#ded8ec); margin-top: 15px; padding-top: 15px; }
+.mr-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.mr-controls button { background: #f3eefc; color: #583b88; border: 1px solid #e1d5f5; border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; font-weight: 600; }
+.mr-controls button:hover { background: #e9ddfa; }
+.mr-controls button:disabled { opacity: .6; cursor: wait; }
+.mr-confirm { padding: 14px; background: #fff6eb; border-radius: 10px; color: #743f17; }
+.mr-confirm button:first-child { color: white; background: #654099; }
+
+.ws .ws-mail-open { display: inline-flex; flex: none; align-items: center; gap: 7px; padding: 8px 11px; background: var(--ws-active, #f3eefc); color: var(--primary, #654099); border: 1px solid var(--border, #ded8ec); border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ws .ws-mail-open:hover { border-color: currentColor; }
+.ws .ws-mail-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.ws-assistant-body > .ws-mail-open { margin-top: 10px; }
+.mail-review small { color: var(--muted, #625b70); }
+@media (max-width: 1250px) {
+  .ws .ws-agent:has(.ws-mail-open) .ws-chip:not(.ws-chip-protect) { display: none; }
+}
+@media (max-width: 710px) {
+  .ws .ws-agent .ws-mail-open span { display: none; }
+  .ws .ws-agent .ws-mail-open { padding: 8px; }
+}

@@ -1,4 +1,6 @@
-import { Cpu, History, PanelRight, PanelRightClose, ScanSearch, ShieldCheck } from "lucide-react";
+import { useContext } from "react";
+import { MailProtectionContext } from "./MailProtectionContext";
+import { MailWarning, Cpu, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, ScanSearch, ShieldCheck } from "lucide-react";
 import type { PanelId } from "./panels";
 import { useAsync } from "../../hooks";
 import { systemService } from "../../services/api";
@@ -20,11 +22,17 @@ interface Props {
  * n'est affiché que s'il est publié par cette sonde (LLM réel configuré) ; sinon il est signalé « non exposé », jamais deviné.
  */
 export function WorkspaceHeader({ onToggleList, onToggleInspector, listOpen, inspectorOpen, panel, onTogglePanel }: Props) {
+  const HistoryIcon = listOpen ? PanelLeftClose : PanelLeftOpen;
+  const historyLabel = listOpen ? "Masquer l’historique" : "Afficher l’historique";
+  const openReview = useContext(MailProtectionContext);
   const { state } = useAsync((signal) => systemService.health(signal));
   const ai = state.status === "ready" ? state.data.services.find((s) => s.name === "Service IA") : undefined;
   return (
     <header className="ws-agent">
-      <button type="button" className="ws-toggle ws-toggle-list" aria-label="Afficher les conversations" aria-pressed={listOpen} onClick={onToggleList}><History aria-hidden="true" size={17} /><span>Historique</span></button>
+      <button type="button" className="ws-toggle ws-toggle-list" aria-label={historyLabel}
+        aria-expanded={listOpen} title={historyLabel} onClick={onToggleList}>
+        <HistoryIcon aria-hidden="true" size={18} />
+      </button>
       <div className="ws-agent-id">
         <h1>Assistant AgentShield</h1>
         <p>E-mails, documents et agenda sous contrôle des quatre Guards</p>
@@ -38,6 +46,10 @@ export function WorkspaceHeader({ onToggleList, onToggleInspector, listOpen, ins
           <span className="ws-dot" aria-hidden="true" /> Service IA : {ai ? SERVICE_LABEL[ai.status] : state.status === "loading" ? "vérification…" : "indisponible"}
         </li>
       </ul>
+      {openReview && <button type="button" className="ws-mail-open" aria-label="Protection Gmail"
+        title="Protection Gmail" aria-haspopup="dialog" onClick={openReview}>
+        <MailWarning size={17} aria-hidden="true" /><span>Protection Gmail</span>
+      </button>}
       <button type="button" className="ws-toggle ws-toggle-inspector" aria-label="Afficher le Security Inspector" aria-pressed={inspectorOpen} onClick={onToggleInspector} title="Détails de sécurité"><ScanSearch aria-hidden="true" size={17} /></button>
       <button type="button" className="ws-toggle ws-toggle-panel" aria-label={panel ? "Fermer le panneau Emails, Drive, Agenda" : "Ouvrir le panneau Emails, Drive, Agenda"} aria-pressed={!!panel} onClick={onTogglePanel} title="Emails · Drive · Agenda">
         {panel ? <PanelRightClose aria-hidden="true" size={17} /> : <PanelRight aria-hidden="true" size={17} />}

@@ -97,7 +97,7 @@ export function TimelineChart({ data, bucket, timeZone }: { data: TimelinePoint[
 }
 
 /* ------------------------------------------------------------------------------------------------ répartition des décisions */
-export function DecisionDonut({ counts, centerLabel = "requêtes" }: { counts: Partial<Record<string, number>>; centerLabel?: string }) {
+export function DecisionDonut({ counts, centerLabel = "requêtes", countsOnly = false }: { countsOnly?: boolean; counts: Partial<Record<string, number>>; centerLabel?: string }) {
   const rows = DECISIONS.map((d) => ({ key: d, label: DECISION_LABEL[d], value: counts[d] ?? 0, color: DECISION_COLOR[d] }));
   const total = rows.reduce((s, r) => s + r.value, 0);
   return (
@@ -109,7 +109,7 @@ export function DecisionDonut({ counts, centerLabel = "requêtes" }: { counts: P
               {rows.filter((r) => r.value > 0).map((r) => <Cell key={r.key} fill={r.color} />)}
             </Pie>
             <Tooltip content={({ active, payload }) => active && payload?.length ? (
-              <TooltipBox title={String(payload[0].name)} rows={[{ label: pct(Number(payload[0].value), total), color: String((payload[0].payload as { color: string }).color), value: Number(payload[0].value) }]} />
+              <TooltipBox title={String(payload[0].name)} rows={[{ label: countsOnly ? centerLabel : pct(Number(payload[0].value), total), color: String((payload[0].payload as { color: string }).color), value: Number(payload[0].value) }]} />
             ) : null} />
           </PieChart>
         </ResponsiveContainer>
@@ -117,7 +117,10 @@ export function DecisionDonut({ counts, centerLabel = "requêtes" }: { counts: P
       </div>
       <div className="ds-legend-table">
         {rows.map((r) => (
-          <div key={r.key}><i style={{ background: r.color }} aria-hidden="true" /><span>{r.label}</span><b>{formatCount(r.value)}</b><em>{pct(r.value, total)}</em></div>
+          <div key={r.key} style={countsOnly ? { gridTemplateColumns: "12px minmax(0, 1fr) auto" } : undefined}>
+            <i style={{ background: r.color }} aria-hidden="true" /><span>{r.label}</span>
+            <b>{formatCount(r.value)}</b>{!countsOnly && <em>{pct(r.value, total)}</em>}
+          </div>
         ))}
       </div>
     </div>

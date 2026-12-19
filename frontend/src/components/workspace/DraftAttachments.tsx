@@ -1,4 +1,4 @@
-import { Paperclip, Repeat2, Search, X } from "lucide-react";
+import { ExternalLink, Paperclip, Repeat2, Search, X } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../../services/http";
 import type { AttachmentCandidate, AttachmentChange, AttachmentChangeResult, AttachmentStatus, DraftAttachment } from "./types";
@@ -30,7 +30,7 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 function serverMessage(e: unknown): string {
-  return e instanceof ApiError && e.message && !/^HTTP \d+$/.test(e.message) ? e.message : "La pièce jointe n'a pas pu être modifiée. Réessayez.";
+  return e instanceof ApiError ? (e.detail || (!/^HTTP \d+$/.test(e.message) ? e.message : `Pièce jointe non ajoutée (HTTP ${e.status}).`)) : "La pièce jointe n’a pas pu être modifiée. Réessayez.";
 }
 
 interface Props {
@@ -53,7 +53,7 @@ export function DraftAttachments({ attachments, status, onChange }: Props) {
   const [error, setError] = useState("");
   const [candidates, setCandidates] = useState<AttachmentCandidate[] | null>(null);
 
-  const shownCandidates = candidates ?? (status?.status === "ambiguous" && attachments.length === 0 ? status.candidates ?? [] : []);
+  const shownCandidates = candidates ?? ((status?.status === "ambiguous" || status?.status === "rejected") && attachments.length === 0 ? status.candidates ?? [] : []);
   const statusNote = attachments.length === 0 && status ? (status.status === "ambiguous" ? "" : STATUS_TEXT[status.status] ?? "") : "";
 
   async function run(change: AttachmentChange) {
@@ -86,7 +86,9 @@ export function DraftAttachments({ attachments, status, onChange }: Props) {
   if (!attachments.length && !onChange && !statusNote) return null;
 
   return (
-    <div className="ws-attach" aria-label="Pièces jointes">
+    <div className="ws-draft-attachments" aria-label="Pièces jointes">
+      <div className="ws-attach-heading"><span><Paperclip size={16} aria-hidden="true" /> Pièces jointes</span><small>{attachments.length} fichier(s)</small></div>
+      {!attachments.length && !statusNote && <p className="ws-attach-empty">Aucun document validé pour le moment.</p>}
       {attachments.length > 0 && (
         <ul className="ws-attach-list">
           {attachments.map((a) => (
@@ -117,7 +119,7 @@ export function DraftAttachments({ attachments, status, onChange }: Props) {
           <p className="ws-draft-note">Plusieurs fichiers correspondent. Choisissez celui à joindre :</p>
           {shownCandidates.map((c) => (
             <button key={c.fileId} type="button" disabled={busy} onClick={() => pick(c)}>
-              {c.name} <span className="ws-muted">({formatLabel(c.mimeType)}{c.modifiedTime ? `, modifié le ${new Date(c.modifiedTime).toLocaleDateString("fr-FR")}` : ""})</span>
+              {busy ? "Vérification…" : c.name} <span className="ws-muted">({formatLabel(c.mimeType)}{c.modifiedTime ? `, modifié le ${new Date(c.modifiedTime).toLocaleDateString("fr-FR")}` : ""})</span>
             </button>
           ))}
         </div>
@@ -131,8 +133,9 @@ export function DraftAttachments({ attachments, status, onChange }: Props) {
           <button type="button" className="ws-btn ws-btn-ghost" disabled={busy} onClick={() => { setAdding(false); setReplacing(null); setCandidates(null); setError(""); }}>Annuler</button>
         </form>
       ) : attachments.length < 5 && (
-        <button type="button" className="ws-attach-add" onClick={() => setAdding(true)}><Paperclip aria-hidden="true" size={13} /> Ajouter une pièce jointe</button>
+        <button type="button" className="ws-attach-add" onClick={() => setAdding(true)} aria-label="Ajouter une pièce jointe"><Paperclip aria-hidden="true" size={13} /> Ajouter par nom</button>
       ))}
+      {onChange && <a className="ws-attach-add" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden="true" /> Ouvrir Google Drive</a>}
       {error && <p role="alert" className="ws-draft-error">{error}</p>}
     </div>
   );

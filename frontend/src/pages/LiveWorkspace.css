@@ -153,7 +153,15 @@
 .ws-toggle, .ws-toggle-list { flex: none; }
 .ws-agent-spacer { flex: 1; }
 .ws-toggle { display: grid; width: 34px; height: 34px; border-radius: var(--as-radius-btn); background: var(--surface); }
-.ws-toggle-list { display: none; width: auto; align-items: center; gap: 6px; padding: 0 12px; font-weight: 600; }
+.ws .ws-agent .ws-toggle-list {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; padding: 0; color: var(--primary); border: 1px solid var(--border);
+}
+.ws .ws-toggle-list:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ws.ws-history-hidden { grid-template-columns: minmax(0, 1fr); }
+.ws.ws-history-hidden > .ws-conversations { display: none; }
+.ws.ws-history-hidden .ws-turn { max-width: 1040px; }
+.ws.ws-history-hidden .ws-composer-zone { max-width: 1088px; }
 .ws-toggle:hover { background: var(--as-lavender); color: var(--primary); }
 .ws-icon { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: transparent; color: var(--muted); border-radius: var(--as-radius-btn); }
 .ws-icon:hover:not(:disabled) { background: var(--as-lavender); color: var(--primary); }
@@ -545,7 +553,7 @@
 @media (max-width: 720px) { .ws-autoreply .ws-approval-params { grid-template-columns: 1fr; } }
 
 /* Pièces jointes réelles d'un e-mail rédigé */
-.ws-attach { display: grid; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.ws-draft-attachments { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .ws-attach-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ws-attach-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--ws-soft); font-size: 13.5px; }
 .ws-attach-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -569,3 +577,25 @@
 .ws-proactive-item strong { overflow-wrap: anywhere; }
 .ws-proactive-item.is-security, .ws-proactive-item.is-calendar_conflict { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
 .ws-proactive-note { margin: 0; font-size: 12px; }
+
+/* Email draft: independent attachment panel, not the 36px composer icon. */
+.ws-draft { min-width: 0; }
+.ws-draft-head { flex-wrap: wrap; padding: 12px 16px; }
+.ws-draft-content { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 18px; }
+.ws-draft-meta > div { grid-template-columns: 64px minmax(0, 1fr); align-items: center; }
+.ws-draft-meta dd { min-width: 0; }
+.ws-draft-to { max-width: none; min-height: 40px; box-sizing: border-box; }
+.ws-draft-tools .ws-draft-send { background: var(--primary); color: var(--primary-text); padding-inline: 14px; }
+.ws-draft-tools .ws-draft-send:disabled { background: var(--ws-soft); color: var(--muted); cursor: not-allowed; }
+.ws-attach-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ws-attach-heading > span { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
+.ws-attach-heading small, .ws-attach-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.ws-draft-attachments .ws-attach-add { border: 1px solid var(--border); min-height: 36px; padding: 8px 12px; max-width: 100%; text-align: left; }
+.ws-draft-attachments svg { flex-shrink: 0; }
+.ws-attach-item { min-width: 0; padding: 10px 12px; }
+.ws-attach-name, .ws-attach-meta { min-width: 0; overflow-wrap: anywhere; }
+.ws-attach-meta { flex-basis: 100%; }
+.ws-attach-actions { flex-wrap: wrap; }
+.ws-attach-form input { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.ws-attach-form button { white-space: normal; }
+.ws-draft-content > .ws-draft-error { padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 6%, var(--surface)); }

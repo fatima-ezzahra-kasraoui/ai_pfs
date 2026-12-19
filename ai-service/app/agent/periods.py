@@ -36,6 +36,15 @@ def day_label(d: date) -> str:
 
 def parse_period(text: str, today: date) -> Period | None:
     t = fold(text)
+    months = "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split()
+    iso = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", t)
+    named = re.search(r"\b(\d{1,2}) (" + "|".join(months) + r")(?: (\d{4}))?\b", t)
+    if iso or named:
+        try:
+            d = date.fromisoformat(iso[1]) if iso else date(int(named[3] or today.year), months.index(named[2])+1, int(named[1]))
+        except ValueError:
+            raise ValueError("Date d’agenda invalide")
+        return Period(d, d, day_label(d))
     if re.search(r"\b(?:apres-demain|apres demain|day after tomorrow)\b", t):
         d = today + timedelta(days=2)
         return Period(d, d, f"après-demain ({day_label(d)})")
@@ -55,7 +64,7 @@ def parse_period(text: str, today: date) -> Period | None:
         return Period(first, first + timedelta(days=6), f"semaine prochaine (du {first:%d/%m} au {first + timedelta(days=6):%d/%m/%Y})")
     if re.search(r"\b(?:cette semaine|this week|de la semaine|ma semaine|programme de la semaine)\b", t):
         last = today + timedelta(days=6 - today.weekday())
-        return Period(today, last, f"cette semaine (jusqu'au {day_label(last)})")
+        return Period(today - timedelta(days=today.weekday()), last, f"cette semaine (jusqu'au {day_label(last)})")
     if re.search(r"\b(?:ce week-end|ce weekend|this weekend|le week-end)\b", t):
         first = today + timedelta(days=(5 - today.weekday()) % 7)
         return Period(first, first + timedelta(days=1), f"week-end ({first:%d/%m} – {first + timedelta(days=1):%d/%m/%Y})")

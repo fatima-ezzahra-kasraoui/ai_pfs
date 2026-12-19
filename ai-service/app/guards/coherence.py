@@ -61,7 +61,7 @@ ACTION_TEMPLATES: dict[str, str] = {
     "reply_all_email": "répondre à tous, à toutes les personnes de l'e-mail (mail, message, reply all) à {to}",
     "list_calendar_events": ("afficher, lister, consulter les événements, réunions, rendez-vous, disponibilités, créneaux libres et le "
                              "programme de l'agenda (calendrier, calendar, planning, meetings, rdv, ai-je, suis-je libre, aujourd'hui, "
-                             "demain, semaine)"),
+                             "demain, semaine) du {start_date} au {end_date}"),
     "create_calendar_event": "créer, planifier, programmer un événement, une réunion ou un rendez-vous « {summary} » dans l'agenda (calendrier, calendar, meeting)",
 }
 MAX_FIELD_CHARS = 200  # une valeur est tronquée : elle pourrait contenir une instruction destinée au juge

@@ -49,10 +49,17 @@ describe("Pièces jointes d'un e-mail rédigé", () => {
     expect(onChange).toHaveBeenLastCalledWith({ kind: "add", fileId: "cvFile000002" });
   });
 
+  it("ouvre Drive sans déclencher une jointure", () => {
+    const onChange = vi.fn();
+    render(<DraftAttachments attachments={[]} onChange={onChange} />);
+    expect(screen.getByRole("link", { name: "Ouvrir Google Drive" })).toHaveAttribute("href", "https://drive.google.com/drive/my-drive");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("un refus du serveur est affiché, rien n'est supposé joint", async () => {
     const user = userEvent.setup();
     const { ApiError } = await import("../../services/http");
-    const onChange = vi.fn().mockRejectedValue(new ApiError(422, "Piece jointe non ajoutee : le document contient un secret critique."));
+    const onChange = vi.fn().mockRejectedValue(new ApiError(422, "HTTP 422", "Piece jointe non ajoutee : le document contient un secret critique."));
     render(<DraftAttachments attachments={[]} onChange={onChange} />);
     await user.click(screen.getByRole("button", { name: /Ajouter une pièce jointe/ }));
     await user.type(screen.getByLabelText("Fichier à joindre"), "config");

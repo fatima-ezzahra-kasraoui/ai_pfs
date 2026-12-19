@@ -216,7 +216,7 @@ class Intent:
     @property
     def email_digest(self) -> bool:
         """« Consulte mes N derniers e-mails (non lus) et résume-les » / « analyse mes e-mails (phishing) »."""
-        return (self.kind == "read" and self.email and not self.drive and not self.calendar and (self.plural or self.unread)
+        return (self.kind == "read" and self.email and not self.drive and not self.calendar and (self.plural or self.unread or self.phishing)
                 and (self.summary or self.phishing))
 
     @property
@@ -246,6 +246,10 @@ def _number(token: str | None) -> int | None:
 def classify(text: str) -> Intent:
     from .attachment_upload import strip_negations, wants_upload
 
+    from .incoming_pdf import requested_count
+    pdf_count = requested_count(text)
+    if pdf_count is not None:
+        return Intent("read", workspace=True, email=True, phishing=True, count=pdf_count or None)
     t = fold(text).strip()
     if not t:
         return Intent("general")
@@ -290,6 +294,11 @@ def classify(text: str) -> Intent:
             doc_search = (original.group(0) if original else value)[:80] or None
             if doc_search and fold(doc_search) in {"pdf", "word", "excel", "le plus recent", "recent"}:
                 doc_search = None
+        if not doc_search and LATEST_DOC.search(t):
+            from .mail_attachments import search_terms
+            terms, _, _ = search_terms(text)
+            if len(terms) > 1:
+                doc_search = " ".join(terms)[:80]
         doc_kind = next((v for k, v in DOC_KIND.items() if re.search(rf"\b{k}\b", t)), None)
         if re.search(r"\b(?:ajoute|ajoutes|ajoutee|ajoutees|added|uploade\w*|uploaded|depose|deposes|deposee|cree|crees|created|nouveau|nouveaux)\b", t):
             doc_order = "created"
@@ -300,7 +309,12 @@ def classify(text: str) -> Intent:
                   latest_document=bool(LATEST_DOC.search(t)), word_limit=word_limit, target_language=target,
                   doc_count=doc_count, doc_search=doc_search, doc_kind=doc_kind, doc_order=doc_order,
                   availability=bool(calendar and AVAILABILITY.search(t)))
-    if _is_action(t):
+    from .agenda_reply import is_agenda_reply, calendar_form_args
+    if is_agenda_reply(text) or calendar_form_args(text) is not None:
+        return Intent("action", **common)
+    if calendar and not email and not drive and re.match(r"^(?:affiche|liste|montre|consulte|verifie|show|list|check)\b", t) and not re.search(r"\b(?:ajoute|cree|supprime|annule|deplace|modifie|envoie|invite)\b", t):
+        return Intent("read", **common)
+    if _is_action(t) and not (calendar and not email and not drive and re.match(r"^(?:affiche|liste|montre|consulte|verifie|show|list|check)\b", t) and not re.search(r"\b(?:ajoute|cree|supprime|annule|deplace|modifie|envoie|invite)\b", t)):
         return Intent("action", **common)
     compose = bool(COMPOSE.search(t)) or bool(target and re.search(r"\b(?:tradui|translat)", t))
     if compose:

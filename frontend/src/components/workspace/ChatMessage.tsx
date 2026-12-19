@@ -1,8 +1,12 @@
 import { Check, Copy, FileText, PenLine, RefreshCw, ScanSearch, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { MailProtectionContext } from "./MailProtectionContext";
 import { ApprovalCard } from "./ApprovalCard";
 import { AutoReplyCard } from "./AutoReplyCard";
 import { DraftBlock, compositionText } from "./DraftBlock";
+import { inboxCopy } from "./inboxAdvice";
+import { SmartInbox } from "./SmartInbox";
+import { CalendarAvailabilityCard } from "./CalendarAvailabilityCard";
 import { Markdown } from "./Markdown";
 import { ActionsSummary, BlockNotice, ConfirmNotice, NoResponse, SanitizeHint } from "./RunDetails";
 import type { AttachmentChange, AttachmentChangeResult, AutoReply, Composition, Run } from "./types";
@@ -48,6 +52,7 @@ interface Props {
 export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMessage, onSaveComposition, onSendComposition, onChangeAttachment, onEditAutoReply, busy = false }: Props) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  const openReview = useContext(MailProtectionContext);
   const result = run.result;
   const running = run.pending || run.status === "RUNNING";
   const composition = result?.composition ?? null;
@@ -58,7 +63,7 @@ export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMess
   const retained = run.message !== NOT_RETAINED;
 
   async function copy() {
-    const text = [result?.response ?? "", composition ? compositionText(composition) : ""].filter(Boolean).join("\n\n");
+    const text = [result?.emailView ? inboxCopy(result.emailView) : result?.response ?? "", composition ? compositionText(composition) : ""].filter(Boolean).join("\n\n");
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -95,7 +100,13 @@ export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMess
         <div className="ws-assistant">
           <span className="ws-avatar" aria-hidden="true"><Sparkles size={15} /></span>
           <div className="ws-assistant-body">
-            {result.response && (
+            {result.emailView && <SmartInbox view={result.emailView} />}
+            {openReview && result.emailView?.items.some(m => ["isolated_injection", "phishing_removed", "phishing_warning", "suspicious_content"].includes(m.security)) &&
+              <button type="button" className="ws-mail-open" aria-haspopup="dialog" onClick={openReview}>
+                Ouvrir Protection Gmail
+              </button>}
+            {result.calendar && <CalendarAvailabilityCard calendar={result.calendar} onPrepare={busy ? undefined : onEditMessage} />}
+            {result.response && !result.emailView && (!result.calendar || !result.response.startsWith("**Disponibilités** · Agenda Google principal ·") || /Attention|sécurité|isolé|suspect|incomplet/i.test(result.response)) && (
               <div className="ws-answer">
                 {EMAIL_LIST.test(result.response) ? <p className="ws-plain">{result.response}</p> : <Markdown text={result.response} />}
               </div>
@@ -108,7 +119,10 @@ export function ChatMessage({ run, selected, onInspect, onRegenerate, onEditMess
                 onChangeAttachment={onChangeAttachment ? (c) => onChangeAttachment(run.id, c) : undefined}
               />
             )}
-            {pendingApproval && result.pendingAction && <ApprovalCard action={result.pendingAction} />}
+            {composition?.send?.approvalId && composition.send.status === "PENDING_APPROVAL" && (
+              <ApprovalCard key={composition.send.approvalId} action={{ approvalId: composition.send.approvalId, tool: "send_email" }} />
+            )}
+            {pendingApproval && result.pendingAction && result.pendingAction.approvalId !== composition?.send?.approvalId && <ApprovalCard action={result.pendingAction} />}
             {autoReply && (
               <AutoReplyCard card={autoReply} onEdit={onEditAutoReply ? (b, removed) => onEditAutoReply(run.id, b, removed) : undefined} />
             )}

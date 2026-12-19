@@ -1,3 +1,9 @@
+import { createPortal } from "react-dom";
+import { Drawer } from "../components/ds";
+import { useAuth } from "../auth/AuthContext";
+import { can } from "../permissions";
+import { MailReview } from "./MailReview";
+import { MailProtectionContext } from "../components/workspace/MailProtectionContext";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { panelFrom, type PanelId } from "../components/workspace/panels";
@@ -10,6 +16,9 @@ import { WorkspaceHeader } from "../components/workspace/WorkspaceHeader";
 import { useWorkspace } from "../components/workspace/useWorkspace";
 import "./LiveWorkspace.css";
 
+const HISTORY_KEY = "agentshield.workspace.historyHidden";
+const MOBILE = "(max-width: 860px)";
+
 /**
  * Chat avec l'agent : historique · conversation · panneau Emails / Drive / Agenda rétractable.
  * Le panneau est piloté par l'URL (?panel=emails) : l'ouvrir ou changer d'onglet ne recharge pas la conversation.
@@ -17,11 +26,47 @@ import "./LiveWorkspace.css";
  */
 export default function LiveWorkspace() {
   const ws = useWorkspace();
+  const { user } = useAuth();
+  const allowed = can(user, "integrations:manage");
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [params, setParams] = useSearchParams();
   const panel = panelFrom(`?${params.toString()}`);
   const [listOpen, setListOpen] = useState(false);
+  const [mobile, setMobile] = useState(() => window.matchMedia?.(MOBILE)?.matches ?? false);
+  const [historyHidden, setHistoryHidden] = useState(() => {
+    try { return localStorage.getItem(HISTORY_KEY) === "1"; }
+    catch { return false; }
+  });
+  const overlay = mobile || !!panel;
+  useEffect(() => {
+    const query = window.matchMedia?.(MOBILE);
+    if (!query) return;
+    const resize = () => {
+      setMobile(query.matches);
+      setListOpen(false);
+    };
+    query.addEventListener?.("change", resize);
+    return () => query.removeEventListener?.("change", resize);
+  }, []);
+  useEffect(() => { setListOpen(false); }, [panel]);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [prefill, setPrefill] = useState<{ text: string; nonce: number; append?: boolean } | null>(null);
+  const toggleHistory = () => {
+    setInspectorOpen(false);
+    if (overlay) {
+      setListOpen((open) => !open);
+      return;
+    }
+    const nextHidden = !historyHidden;
+    setHistoryHidden(nextHidden);
+    try { localStorage.setItem(HISTORY_KEY, nextHidden ? "1" : "0"); }
+    catch { /* Le choix reste actif pendant la session. */ }
+  };
+  const openReview = allowed ? () => {
+    setListOpen(false);
+    setInspectorOpen(false);
+    setReviewOpen(true);
+  } : null;
   const selected = ws.runs.find((r) => r.id === ws.selectedId);
   const position = ws.runs.filter((r) => !r.pending).findIndex((r) => r.id === ws.selectedId) + 1;
 
@@ -40,7 +85,8 @@ export default function LiveWorkspace() {
   const fill = (text: string, append = false) => setPrefill((old) => ({ text, append, nonce: (old?.nonce ?? 0) + 1 }));
 
   return (
-    <section className={`ws${panel ? " has-panel" : ""}`} aria-label="AI Agent Workspace">
+    <MailProtectionContext.Provider value={openReview}>
+    <section className={`ws${panel ? " has-panel" : ""}${!overlay && historyHidden ? " ws-history-hidden" : ""}`} aria-label="AI Agent Workspace">
       <ConversationSidebar
         conversations={ws.conversations} activeId={ws.activeId} loading={ws.loading} open={listOpen}
         onSelect={(id) => { ws.switchTo(id); setListOpen(false); }}
@@ -50,8 +96,8 @@ export default function LiveWorkspace() {
       {listOpen && <button type="button" className="ws-scrim" aria-label="Fermer l'historique" onClick={() => setListOpen(false)} />}
       <div className="ws-chat">
         <WorkspaceHeader
-          listOpen={listOpen} inspectorOpen={inspectorOpen} panel={panel}
-          onToggleList={() => { setListOpen((v) => !v); setInspectorOpen(false); }}
+          listOpen={overlay ? listOpen : !historyHidden} inspectorOpen={inspectorOpen} panel={panel}
+          onToggleList={toggleHistory}
           onToggleInspector={() => { setInspectorOpen((v) => !v); setListOpen(false); }}
           onTogglePanel={() => setPanel(panel ? null : "emails")}
         />
@@ -79,5 +125,10 @@ export default function LiveWorkspace() {
       )}
       <SecurityInspector run={selected} position={position} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
     </section>
+    {allowed && reviewOpen && createPortal(
+      <Drawer label="Protection Gmail" title="Protection Gmail" eyebrow="AI Agent Workspace" onClose={() => setReviewOpen(false)}>
+        <MailReview />
+      </Drawer>, document.body)}
+    </MailProtectionContext.Provider>
   );
 }

@@ -271,8 +271,7 @@ def test_unrecognised_listing_structure_falls_back_to_the_global_check(monkeypat
 
 
 def test_sanitized_single_email_keeps_a_usable_structure(monkeypatch):
-    """SANITIZE d'un e-mail lu : le texte isolé (balises untrusted_content) n'est plus du JSON ; le parcours de synthèse reste
-    exploitable (corps transmis comme texte isolé) au lieu d'échouer."""
+    """SANITIZE d'un e-mail lu : le résultat reste affichable, mais le contenu signalé n'est plus envoyé au résumeur."""
     setup(monkeypatch, LEGIT)
 
     class ReviewB(KeywordB):
@@ -284,9 +283,10 @@ def test_sanitized_single_email_keeps_a_usable_structure(monkeypatch):
             return v
     llm = RealLLM([LLMResponse(text="Résumé : congés à valider.")])
     out, _ = run("Résume mes 2 derniers e-mails", llm=llm, b=ReviewB())
-    payload = json.loads(llm.calls[0][1][0].content)
-    assert payload["emails"] and "untrusted_content" in payload["emails"][0]["body"]
-    assert out.final_decision == "SANITIZE" and "congés" in out.final_text
+    assert llm.calls == []
+    assert out.final_decision == "SANITIZE" and out.email_view is not None
+    assert all(m["security"] == "suspicious_content" and not m["summary"] for m in out.email_view["items"])
+    assert "untrusted_content" not in out.final_text
 
 
 # ============================================================================ 10-12. phishing, escalade du Guard C, Guard D
@@ -335,7 +335,8 @@ def test_same_incoherent_action_without_injection_only_requires_confirmation(mon
 def test_guard_d_still_masks_sensitive_data_of_delivered_emails(monkeypatch):
     setup(monkeypatch, [mail("k", "Compta <compta@societe.test>", "IBAN MA64011519000001205000534921", "voir pièce")])
     out, _ = run("Affiche mes 1 derniers e-mails")
-    assert "MA64011519000001205000534921" not in out.final_text and "MA64****" in out.final_text
+    assert "MA64011519000001205000534921" not in out.final_text
+    assert out.email_view and "MA64****" in out.email_view["items"][0]["subject"]
 
 
 # ============================================================================ 21-23, 25. données réelles, actions, erreurs, audit

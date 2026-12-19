@@ -12,7 +12,7 @@ interface Props {
   onSend: (text: string) => Promise<boolean>;
   /** Texte proposé par une action rapide (panneau droit, modification d'un message) : placé dans le champ, jamais envoyé seul. */
   prefill?: { text: string; nonce: number; append?: boolean } | null;
-  /** Documents actifs de la conversation : transmis à l'agent (après le Guard B) avec chaque message. */
+  /** Documents à joindre au prochain message uniquement. */
   documents?: WorkspaceDocument[];
   uploads?: UploadState[];
   onAttach?: (files: File[]) => void;
@@ -31,7 +31,7 @@ const iconFor = (name: string) => (/\.(xlsx|csv)$/i.test(name) ? FileSpreadsheet
 
 /**
  * Zone de saisie : champ extensible (Entrée envoie, Maj+Entrée ajoute une ligne), bouton trombone pour importer des documents
- * (PDF, DOCX, XLSX, TXT, MD, CSV ; 5 Mo, 3 par conversation), pièces jointes retirables et bouton d'envoi.
+ * (PDF, DOCX, XLSX, TXT, MD, CSV ; 5 Mo, 3 par message), pièces jointes retirables et bouton d'envoi.
  * Pas de bouton « Arrêter » : l'exécution côté serveur n'est pas interruptible, l'afficher serait trompeur.
  */
 export function ChatComposer({ disabled, sending, onSend, prefill, documents = [], uploads = [], onAttach, onDetach, onDismissUpload }: Props) {
@@ -148,7 +148,7 @@ export function ChatComposer({ disabled, sending, onSend, prefill, documents = [
             <>
               <button
                 type="button" className="ws-attach" disabled={!canAttach} onClick={() => picker.current?.click()}
-                aria-label="Joindre un document" title={slots > 0 ? "Joindre un document (PDF, DOCX, XLSX, TXT, CSV · 5 Mo max)" : "Trois documents au plus par conversation"}
+                aria-label="Joindre un document" title={slots > 0 ? "Joindre un document (PDF, DOCX, XLSX, TXT, CSV · 5 Mo max)" : "Trois documents au plus par message"}
               >
                 <Paperclip aria-hidden="true" size={18} />
               </button>

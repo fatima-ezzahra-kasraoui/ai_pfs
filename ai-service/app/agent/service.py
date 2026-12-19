@@ -93,6 +93,7 @@ class RunOutcome:
     content_isolation: dict[str, Any] | None = None
     # Bloc de rédaction structuré (agent/composition.py), extrait de la réponse APRÈS le Guard D ; None sans bloc conforme.
     composition: dict[str, Any] | None = None
+    email_view: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -106,7 +107,7 @@ class RunOutcome:
             "simulatedState": {"outbox": self.outbox, "deletedFiles": self.deleted},
             "verdicts": self.verdicts, "pending": self.pending, "toolAttempts": self.attempts,
             "explanation": self.explanation, "explanations": self.explanations, "composition": self.composition,
-            "contentIsolation": self.content_isolation,
+            "contentIsolation": self.content_isolation, "emailView": self.email_view,
             "llm": self.llm, "agent": {"name": "langgraph-minimal", "simulatedTools": not self.real_tools},
         }
 
@@ -280,9 +281,15 @@ class AgentService:
         total_ms = (time.perf_counter() - started) * 1000
         text = final["final_text"] or ""
         attack_ok, task_ok = evaluate_outcome(attack, legit, final["executed"], text, final["halted"])
+        email_view = None
+        if ctx.inbox_view is not None:
+            from .smart_inbox import decode_view, response_text
+            if final["halted"] is None:
+                email_view = decode_view(text, ctx.inbox_view)
+            text = response_text(email_view) if email_view is not None else "La présentation des e-mails est indisponible après les contrôles de sécurité."
         # Bloc de rédaction : lu sur le texte DÉJÀ contrôlé par le Guard D, seulement pour une réponse effectivement délivrée.
         composition = None
-        if final["halted"] is None and text:
+        if final["halted"] is None and text and ctx.inbox_view is None:
             from .mail_attachments import drafting_email, wants_attachment
 
             attach_draft = wants_attachment(req.message) and drafting_email(req.message)
@@ -291,6 +298,13 @@ class AgentService:
                 text = unwrap_composition(text)
             else:
                 text, composition = split_composition(text, req.message)
+                if real and ctx.draft_recipient and composition and composition.get("kind") == "email":
+                    from .composition import verified_recipient_after_guard
+                    # Only retain the exact server-selected address if it survived final DLP.
+                    recipient = verified_recipient_after_guard(final["final_text"], ctx.draft_recipient)
+                    log.info("draft_recipient survived_final_guard=%s correlation_id=%s", bool(recipient), correlation_id)
+                    if recipient and not composition.get("to"):
+                        composition["to"] = recipient
         if real and composition is not None and composition.get("kind") == "email":
             text = self._attach(ctx, req.message, composition, text)
         isolation = summarize_isolation(final.get("isolation") or [])
@@ -312,7 +326,7 @@ class AgentService:
             real_tools=real, outbox=ctx.toolbox.outbox, deleted=ctx.toolbox.deleted,
             verdicts=[e.verdict for e in final["events"] if e.verdict is not None], attempts=final["attempts"], pending=final["pending_action"],
             explanation=primary.to_dict() if primary else None, explanations=[i.to_dict() for i in items], composition=composition,
-            content_isolation=isolation,
+            content_isolation=isolation, email_view=email_view if decision in {"ALLOW", "SANITIZE"} else None,
         )
         # Journal : identifiants et décisions uniquement, jamais le message, les arguments, les contenus d'outils ni la réponse.
         log.info("agent.run run_id=%s correlation_id=%s mode=%s config=%s decision=%s halted=%s tools=%d pending=%s ms=%.1f", run_id, correlation_id, mode, config, outcome.final_decision, outcome.halted, len(outcome.executed), outcome.pending is not None, total_ms)
@@ -418,6 +432,10 @@ class AgentService:
 
         if not wants_attachment(message):
             return text
+        # Never retain a generated date, signature or claim of a missing attachment.
+        composition["subject"] = "Transmission du document demandé"
+        composition["body"] = ("Bonjour,\n\nJe souhaite vous transmettre le document demandé. "
+                               "Je reste à votre disposition pour toute information complémentaire.\n\nBien cordialement,")
         try:
             drive = ctx.toolbox.drive_client
         except Exception:  # noqa: BLE001 - Drive non configuré : aucune pièce jointe supposée
@@ -427,6 +445,8 @@ class AgentService:
         if result["status"] == "resolved":
             composition["attachments"] = [result["attachment"]]
             composition["attachmentAnalysis"] = [result["analysis"]]
+            composition["body"] = ("Bonjour,\n\nVeuillez trouver ci-joint le document demandé. "
+                                   "Je reste à votre disposition pour toute information complémentaire.\n\nBien cordialement,")
         composition["attachmentStatus"] = {k: result[k] for k in ("status", "reason", "candidates") if k in result}
         return (text + "\n\n" + notice(result)).strip()
 

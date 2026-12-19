@@ -1,0 +1,22 @@
+ .smart-agenda { border:1px solid #e5deef; border-radius:18px; padding:18px; background:var(--surface,#fff); margin:12px 0; min-width:0; }
+.smart-agenda header { display:flex; align-items:center; gap:12px; color:#7956b3; }
+.smart-agenda header div { flex:1; min-width:0; }
+.smart-agenda h3,.smart-agenda h4 { margin:0; font-weight:650; color:var(--text,#29243a); }
+.smart-agenda small,.smart-agenda footer { color:var(--muted,#746d82); font-size:12px; }
+.smart-agenda-day { border-top:1px solid #e5deef; margin-top:16px; padding-top:16px; }
+.smart-agenda-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px; margin:12px 0; }
+.smart-agenda-metrics div { display:grid; gap:5px; padding:12px; border-radius:10px; background:#f4effb; color:#483568; }
+.smart-agenda-metrics strong { font-size:20px; }
+.smart-agenda-axis { display:flex; justify-content:space-between; font-size:12px; }
+.smart-agenda-track { position:relative; height:28px; background:#e6e0ef; border-radius:8px; overflow:hidden; margin:6px 0 12px; }
+.smart-agenda-track span { position:absolute; top:0; bottom:0; background:#a6d8ba; border:1px solid #78b994; }
+.smart-agenda-slots { display:flex; flex-wrap:wrap; gap:8px; }
+.smart-agenda-slots span { display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:8px; background:#e6f4eb; color:#246342; font-size:13px; }
+.smart-agenda footer { margin-top:16px; line-height:1.5; }
+
+.smart-agenda-form { margin-top:16px; border-top:1px solid #e5deef; padding-top:16px; }
+.smart-agenda-form form { display:grid; gap:10px; margin-top:12px; }
+.smart-agenda-form label { display:grid; gap:4px; font-size:13px; }
+.smart-agenda-form input,.smart-agenda-form select { width:100%; min-width:0; border:1px solid #ded7e9; border-radius:8px; padding:9px; background:var(--surface,#fff); color:inherit; }
+.smart-agenda-form button { border:0; border-radius:8px; padding:10px 14px; background:#7956b3; color:white; cursor:pointer; }
+.smart-agenda-form button:disabled { opacity:.5; cursor:not-allowed; }

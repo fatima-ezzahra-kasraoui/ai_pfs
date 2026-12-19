@@ -160,3 +160,11 @@ def _has_content(value: str) -> bool:
 
 
 __all__ = ["DRAFT_INSTRUCTION", "explicit_addresses", "split_composition", "unwrap_composition"]
+
+
+def verified_recipient_after_guard(text: str, expected: str) -> str | None:
+    """Never restore a recipient removed or changed by final DLP."""
+    _, parsed = split_composition(text)
+    if parsed and parsed.get("kind") == "email" and parsed.get("to") == expected and EMAIL.fullmatch(expected):
+        return expected
+    return None

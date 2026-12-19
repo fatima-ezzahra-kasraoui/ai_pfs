@@ -58,3 +58,48 @@ def suggestions(body: SuggestionsRequest, request: Request) -> dict:
     except PolicyUnavailableError as exc:
         raise HTTPException(status_code=503, detail="politique indisponible") from exc
     return build(scan_result)
+
+
+class MailReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actor: str = Field(min_length=1, max_length=128)
+    op: str = Field(pattern="^(scan|list|hold|spam|restore)$")
+    ticket: str = Field(default="", max_length=48)
+    correlationId: str = Field(max_length=64)
+
+
+@router.post("/mail-review")
+def admin_mail_review(body: MailReviewRequest, request: Request) -> dict:
+    import os
+    from ..agent.mail_review import review, detect, Stale
+    from ..integrations.gmail import GmailClient
+    from ..integrations.google_auth import shared_credentials
+
+    if os.getenv("AGENT_REAL_TOOLS") != "true" or os.getenv("AGENT_MAIL_PROVIDER") != "gmail":
+        return {"error": "disabled"}
+    try:
+        classifier = None
+        if body.op == "scan":
+            agent = _agent(request)
+            if "phishing" not in agent.guards:
+                return {"error": "guard"}
+            hooks = agent._hooks("e3")
+
+            def classifier(message):
+                return detect(hooks, message, body.correlationId)
+
+        # Pin one OAuth access token for the complete operation, including the account check.
+        token = shared_credentials().access_token()
+
+        class Snapshot:
+            def access_token(self):
+                return token
+
+            def invalidate(self):
+                raise Stale()
+
+        return review(GmailClient(credentials=Snapshot()), body.actor, body.op, body.ticket, classifier)
+    except Stale:
+        return {"error": "stale"}
+    except Exception:
+        return {"error": "unconfirmed"}

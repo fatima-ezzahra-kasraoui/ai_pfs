@@ -65,10 +65,16 @@ class CalendarClient:
                 if not isinstance(e, dict) or e.get("status") == "cancelled":
                     continue
                 s, f = e.get("start") or {}, e.get("end") or {}
+                from ..agent.email_query import local_tz
+                tz = local_tz()
+                def event_time(part):
+                    if part.get("dateTime"):
+                        return parse_time(part["dateTime"]).astimezone(tz).isoformat()
+                    return part.get("date")
                 out.append({
                     "id": e.get("id"), "summary": str(e.get("summary", ""))[:300],
-                    "start": s.get("dateTime") or s.get("date"), "end": f.get("dateTime") or f.get("date"),
-                    "allDay": "date" in s and "dateTime" not in s, "timeZone": s.get("timeZone") or data.get("timeZone") or tz_name(),
+                    "start": event_time(s), "end": event_time(f),
+                    "allDay": "date" in s and "dateTime" not in s, "timeZone": tz_name(),
                     "status": e.get("status") or "confirmed", "recurring": bool(e.get("recurringEventId")),
                     "busy": e.get("transparency") != "transparent",
                     "organizer": (e.get("organizer") or {}).get("email"),

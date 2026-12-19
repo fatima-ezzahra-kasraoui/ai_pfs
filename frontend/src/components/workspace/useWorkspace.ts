@@ -51,6 +51,7 @@ export function useWorkspace() {
   useEffect(() => {
     runsRef.current = runs;
   }, [runs]);
+  const docsRevision = useRef(0);
   const documentsRef = useRef<WorkspaceDocument[]>([]);
   const inFlight = useRef(false);
   const titles = useRef<Record<string, string>>({});
@@ -124,8 +125,9 @@ export function useWorkspace() {
   useEffect(() => {
     if (!activeId) return;
     const controller = new AbortController();
+    const revision = docsRevision.current;
     workspaceDocuments.list(activeId, controller.signal)
-      .then((list) => { if (!controller.signal.aborted && activeRef.current === activeId && Array.isArray(list)) setDocuments(list); })
+      .then((list) => { if (!controller.signal.aborted && activeRef.current === activeId && revision === docsRevision.current && Array.isArray(list)) setDocuments(list); })
       .catch(() => undefined);
     return () => controller.abort();
   }, [activeId]);
@@ -239,9 +241,14 @@ export function useWorkspace() {
     // On relit la liste peu après l'envoi, puis à la fin, tant que la conversation porte le titre par défaut.
     const untitled = isDefaultTitle(titles.current[id]);
     const titleTimer = untitled ? window.setTimeout(() => void refreshList().catch(() => undefined), 1500) : undefined;
+    const documentIds = documentsRef.current.map((doc) => doc.id);
     setPending({ id: requestId, status: "RUNNING", message: text, result: null, pending: true, attachments: documentsRef.current.map((d) => ({ name: d.name })) });
     try {
-      const run = await request<Run>(`${BASE}/${id}/runs`, { method: "POST", json: { requestId, message: text } });
+      const run = await request<Run>(`${BASE}/${id}/runs`, { method: "POST", json: { requestId, message: text, documentIds } });
+      if (activeRef.current === id && documentIds.length) {
+        docsRevision.current++;
+        setDocuments((current) => current.filter((doc) => !documentIds.includes(doc.id)));
+      }
       invalidate("events"); // nouveaux verdicts : tableaux de bord et moniteur se rechargent
       if (run.result && "pendingAction" in run.result && run.result.pendingAction) approvalsStore.changed();
       if (activeRef.current !== id) return true; // l'utilisateur a changé de conversation : l'historique sera rechargé à son retour
@@ -253,7 +260,9 @@ export function useWorkspace() {
     } catch (e) {
       if (activeRef.current === id) {
         setError(
-          e instanceof ApiError && e.status === 409
+          e instanceof ApiError && e.status === 410
+            ? "Document indisponible. Retirez-le et joignez-le à nouveau."
+            : e instanceof ApiError && e.status === 409
             ? "Une exécution est déjà en cours dans cette conversation. Attendez sa fin avant d'envoyer un nouveau message."
             : "L'exécution a échoué ou son résultat est inconnu. Consultez l'historique avant de renvoyer le message.",
         );
@@ -309,6 +318,6 @@ export function useWorkspace() {
   return {
     conversations: withDecisions, activeId, runs: shownRuns, selectedId, setSelectedId, sending, loading, error,
     clearError: () => setError(""), switchTo, create, send, rename, archive,
-    documents, uploads, attach, detach, dismissUpload, editComposition, sendComposition, changeAttachment, editAutoReply,
+    documents: pending ? [] : documents, uploads, attach, detach, dismissUpload, editComposition, sendComposition, changeAttachment, editAutoReply,
   };
 }

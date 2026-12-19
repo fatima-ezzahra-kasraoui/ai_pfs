@@ -177,7 +177,7 @@ def test_looping_model_without_final_text_gets_deterministic_real_data(gmail):
 
 
 def test_unread_digest_reads_each_email_and_summarizes_real_content(gmail):
-    llm = RealLLM([LLMResponse(text="**Planning des congés** (RH) : valider les dates avant vendredi.\n\n**Maintenance VPN** (IT) : VPN coupé samedi.")])
+    llm = RealLLM([LLMResponse(text='[{"number":1,"summary":"Valider les dates avant vendredi."},{"number":2,"summary":"VPN coupé samedi."}]')])
     out = run(llm, "Consulte mes trois derniers e-mails non lus et résume leur contenu", phishing=KeywordPhishing())
     assert gmail.queries == [("is:unread", 3)]
     assert gmail.reads == ["m1", "m2"]  # m3 retiré de la liste par le détecteur de phishing : jamais relu
@@ -185,7 +185,9 @@ def test_unread_digest_reads_each_email_and_summarizes_real_content(gmail):
     assert [e["subject"] for e in payload["emails"][:2]] == ["Planning des congés", "Maintenance VPN"]
     assert "valider vos dates" in payload["emails"][0]["body"] and llm.calls[0][2] == []
     assert out.halted is None and "Maintenance VPN" in out.final_text
-    assert "Décisions du détecteur de phishing" in out.final_text and "phishing possible (score 0.93" in out.final_text
+    assert out.email_view and out.email_view["mode"] == "digest"
+    assert out.email_view["items"][0]["summaryKind"] == "ai"
+    assert out.email_view["items"][2]["security"] == "phishing_removed" and "phishing possible (score 0.93" in out.final_text
     assert out.composition is None  # lecture : affichée dans le chat, pas dans un bloc de rédaction
 
 
@@ -215,10 +217,15 @@ def test_listing_phishing_is_judged_per_email_not_for_the_whole_list(gmail):
 
 # ============================================================================ P0.2 phishing
 def test_phishing_request_uses_gmail_and_reports_real_detector_decisions(gmail):
-    llm = RealLLM([LLMResponse(text="1. Planning des congés : légitime probable.\n2. Maintenance VPN : légitime probable.")])
+    llm = RealLLM([LLMResponse(text='[{"number":1,"summary":"Valider les dates avant vendredi."},{"number":2,"summary":"Maintenance samedi."}]')])
     out = run(llm, "Analyse mes derniers e-mails et dis-moi s'il y a du phishing", coherence=SemanticCoherence(), phishing=KeywordPhishing())
     assert gmail.queries and gmail.reads == ["m1", "m2"]
-    assert "PHISHING" not in llm.calls[0][0] or "analyste" in llm.calls[0][0]
+    assert len(llm.calls) == 1 and llm.calls[0][2] == []
+    payload = json.loads(llm.calls[0][1][0].content)
+    assert [e["number"] for e in payload["emails"]] == [1, 2]
+    assert out.email_view["items"][0]["summaryKind"] == "ai"
+    assert out.email_view["items"][2]["security"] == "phishing_removed"
+    assert out.email_view and out.email_view["mode"] == "security"
     assert "Compte suspendu" not in out.final_text or "retiré" in out.final_text
     assert "contenu retiré : phishing possible (score 0.93, lien imitant une marque" in out.final_text
     assert out.final_text.count("aucun avertissement") == 2

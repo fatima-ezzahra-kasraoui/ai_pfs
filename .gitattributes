@@ -1,3 +1,10 @@
-# Scripts Windows : fins de ligne CRLF pour PowerShell 5.1 ; scripts shell : LF.
+# Scripts Windows : fins de ligne CRLF pour PowerShell 5.1.
+# Scripts shell : LF.
 *.ps1 text eol=crlf
 *.sh text eol=lf
+
+# AgentShield AI - Guard B - Phishing V4
+# Preservation de l'integrite SHA-256 des artefacts LoRA.
+ai-service/pretrained/phishing_v4/lora_adapter/adapter_config.json text eol=lf
+ai-service/pretrained/phishing_v4/lora_adapter/adapter_model.safetensors -text
+ai-service/pretrained/phishing_v4/phishing_v1.joblib -text

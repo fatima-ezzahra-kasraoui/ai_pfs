@@ -174,7 +174,7 @@ def _parse(value: str | None, tz) -> datetime | None:
             d = date.fromisoformat(value)
             return datetime(d.year, d.month, d.day, tzinfo=tz)
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=tz)
+        return parsed.astimezone(tz) if parsed.tzinfo else None
     except ValueError:
         return None
 

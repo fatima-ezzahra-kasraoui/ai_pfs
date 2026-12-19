@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { Async, Badge, Button, Card, DecisionBadge, EmptyState, ErrorState, Kpi, LoadingBlock, PageHeader, Segmented } from "../components/ds";
 import { BarList, DECISION_COLOR, DecisionDonut, GuardStack, TimelineChart } from "../components/ds/charts";
-import { ATTACK_LABEL, ATTACK_LABEL_EN, GUARD_LABEL, GUARD_SHORT, formatDateTime, formatRelative, shortId, variation } from "../format";
+import { ATTACK_LABEL, ATTACK_LABEL_EN, GUARD_LABEL, GUARD_SHORT, formatDateTime, formatRelative, shortId, formatCount } from "../format";
 import { useAsync } from "../hooks";
 import { useDataVersion } from "../lib/dataVersion";
 import { can } from "../permissions";
@@ -29,7 +29,7 @@ const isoToLocal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6
 /**
  * Vue d'ensemble : chiffres agrégés côté serveur (GET /api/dashboard/summary) pour la période choisie.
  * Une requête = un message ou une action analysés (identifiant de corrélation), décision finale = la plus sévère des Guards.
- * Les simulations sont exclues par défaut. Une variation n'est affichée que si la période précédente est comparable.
+ * Les simulations sont exclues par défaut. La comparaison affiche le volume précédent lorsqu’il est disponible.
  */
 export default function Overview() {
   const { user } = useAuth();
@@ -100,7 +100,7 @@ export default function Overview() {
           {data ? <TimelineChart data={data.timeline} bucket={data.period.bucket} timeZone={data.period.timezone} /> : <ChartPlaceholder state={summary.state.status} />}
         </Card>
         <Card className="span-4" title="Décisions finales" subtitle="Décision la plus sévère par requête">
-          {data ? <DecisionDonut counts={data.decisions} /> : <ChartPlaceholder state={summary.state.status} />}
+          {data ? <DecisionDonut counts={data.decisions} countsOnly /> : <ChartPlaceholder state={summary.state.status} />}
         </Card>
 
         <Card className="span-6" title="Décisions par Guard" subtitle="Verdicts émis par chaque Guard sur la période">
@@ -165,20 +165,26 @@ export default function Overview() {
 function KpiRow({ data, loading, canApprovals }: { data: DashboardSummary | null; loading: boolean; canApprovals: boolean }) {
   const k = data?.kpis;
   const prev = data?.previous.available ? data.previous : null;
-  const d = (cur: number | undefined, key: keyof DashboardSummary["kpis"]) => (!k || cur === undefined ? undefined : prev ? variation(cur, prev[key] as number | undefined) : null);
+  const period = data?.period.range;
+  const previousLabel = period === "24h" ? "24 h précédentes" : period === "7d" ? "7 jours précédents" :
+    period === "30d" ? "30 jours précédents" : "Période précédente";
+  const comparison = (value?: number | null) => value == null ? null :
+    <span title={prev ? `Du ${formatDateTime(prev.from)} au ${formatDateTime(prev.to)}` : undefined}>
+      {previousLabel} · {formatCount(value)}
+    </span>;
   if (loading && !data) {
     return <div className="ds-grid kpis">{Array.from({ length: 6 }, (_, i) => <div key={i} className="ds-card ds-kpi"><LoadingBlock rows={2} /></div>)}</div>;
   }
   if (!k) return null;
   return (
     <div className="ds-grid kpis">
-      <Kpi label="Requêtes analysées" value={k.analyzedRequests} icon={Activity} delta={d(k.analyzedRequests, "analyzedRequests")} />
-      <Kpi label="Menaces bloquées" value={k.blocked} icon={ShieldX} tone="block" delta={d(k.blocked, "blocked")} upIsBad to="/threats" />
-      <Kpi label="Contenus nettoyés" value={k.sanitized} icon={Eraser} tone="sanitize" delta={d(k.sanitized, "sanitized")} />
+      <Kpi label="Requêtes analysées" value={k.analyzedRequests} icon={Activity} foot={comparison(prev?.analyzedRequests)} />
+      <Kpi label="Menaces bloquées" value={k.blocked} icon={ShieldX} tone="block" foot={comparison(prev?.blocked)} to="/threats" />
+      <Kpi label="Contenus nettoyés" value={k.sanitized} icon={Eraser} tone="sanitize" foot={comparison(prev?.sanitized)} />
       <Kpi label="Approbations en attente" value={k.pendingApprovals ?? null} icon={ClipboardCheck} tone="confirm" to={canApprovals ? "/approvals" : undefined}
         foot={<span>état actuel</span>} hint="Demandes PENDING non expirées, toutes périodes confondues" />
-      <Kpi label="Requêtes autorisées" value={k.allowed} icon={CheckCircle2} tone="allow" delta={d(k.allowed, "allowed")} />
-      <Kpi label="Emails suspects" value={k.suspiciousEmails} icon={MailWarning} tone="sanitize" delta={d(k.suspiciousEmails, "suspiciousEmails")} upIsBad />
+      <Kpi label="Requêtes autorisées" value={k.allowed} icon={CheckCircle2} tone="allow" foot={comparison(prev?.allowed)} />
+      <Kpi label="Emails suspects" value={k.suspiciousEmails} icon={MailWarning} tone="sanitize" foot={comparison(prev?.suspiciousEmails)} />
     </div>
   );
 }

@@ -71,12 +71,16 @@ def availability(calendar: Any, start: datetime, end: datetime, *, now: datetime
         raise ToolError("Google Agenda indisponible : disponibilité non vérifiée") from exc
     from .autoreply import _parse as parse_event_time
 
+    if len(events) >= MAX_EVENTS:
+        raise ToolError("Agenda potentiellement incomplet : disponibilité non vérifiée")
     conflicts = []
     for e in events:
         if e.get("busy") is False or e.get("status") == "cancelled":
             continue
         s, f = parse_event_time(e.get("start"), tz), parse_event_time(e.get("end"), tz)
-        if s and f and s < end and start < f:
+        if not s or not f or f <= s:
+            raise ToolError("Horaires d’un événement invalides : disponibilité non vérifiée")
+        if s < end and start < f:
             conflicts.append({"start": e.get("start"), "end": e.get("end"), "allDay": bool(e.get("allDay")),
                               "recurring": bool(e.get("recurring"))})
     out: dict[str, Any] = {"status": "conflict" if conflicts else "free", "conflicts": conflicts, "alternatives": [],
@@ -86,6 +90,8 @@ def availability(calendar: Any, start: datetime, end: datetime, *, now: datetime
         horizon_start = max(now, start.replace(hour=0, minute=0, second=0, microsecond=0))
         try:
             window = calendar.list_events(time_min=horizon_start, time_max=horizon_start + timedelta(days=7), max_results=MAX_EVENTS)
+            if len(window) >= MAX_EVENTS:
+                raise ToolError("Agenda potentiellement incomplet")
             slots = free_slots(busy_periods(window, tz), horizon_start, tz, count=alternatives, days=7, minutes=minutes, hours=work_hours())
             out["alternatives"] = [{"start": s.isoformat(), "end": f.isoformat(), "label": label_slot(s, f, "fr")} for s, f in slots]
         except Exception:  # noqa: BLE001 - alternatives facultatives : le conflit reste signalé

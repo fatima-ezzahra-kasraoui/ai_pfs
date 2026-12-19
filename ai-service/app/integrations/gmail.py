@@ -163,6 +163,8 @@ class GmailClient:
     def __init__(self, credentials: GoogleCredentials | None = None, transport: httpx.BaseTransport | None = None, sender: str | None = None) -> None:
         self.api = GoogleAPI(GMAIL_BASE, credentials, transport)
         self.sender = sender
+        # Client scoped to the current agent run. Never cache bodies or file bytes.
+        self._parts: dict[str, dict[str, dict[str, Any]]] = {}
 
     def list_messages(self, query: str | None = None, max_results: int = 5) -> list[dict[str, Any]]:
         params: dict[str, Any] = {"maxResults": max(1, min(int(max_results), MAX_LIST)), "labelIds": "INBOX"}
@@ -211,7 +213,15 @@ class GmailClient:
         return str(messages[0]["id"]) if messages else None
 
     def get_message(self, ident: str) -> dict[str, Any]:
-        return parse_message(self.api.get_json("messages/" + check_id(ident), params={"format": "full"}, max_bytes=2_000_000))
+        message = parse_message(self.api.get_json("messages/" + check_id(ident), params={"format": "full"}, max_bytes=2_000_000))
+        if message.get("id") != ident:
+            raise GoogleAPIError("identifiant de message incohérent")
+        # Bind only the exact Gmail IDs from the same response used by read_email.
+        if ident not in self._parts and len(self._parts) >= MAX_LIST:
+            self._parts.pop(next(iter(self._parts)))
+        self._parts[ident] = {a["attachmentId"]: dict(a) for a in message["attachments"]
+                              if isinstance(a.get("attachmentId"), str)}
+        return message
 
     def send(self, to: str, subject: str, body: str, *, thread_id: str | None = None, in_reply_to: str | None = None, references: str | None = None,
              attachments: list[tuple[str, str, bytes]] | None = None, auto: bool = False, cc: list[str] | None = None) -> dict[str, Any]:
@@ -248,14 +258,27 @@ class GmailClient:
         """Contenu d'une pièce jointe et ses métadonnées (nom, type). L'identifiant doit appartenir au message."""
         if not ATTACHMENT_ID.fullmatch(attachment_id or ""):
             raise GoogleAPIError("identifiant de pièce jointe invalide")
-        meta = next((a for a in self.get_message(ident)["attachments"] if a["attachmentId"] == attachment_id), None)
+        check_id(ident)
+        if ident not in self._parts:
+            self.get_message(ident)
+        meta = self._parts[ident].get(attachment_id)
         if meta is None:
             raise GoogleAPIError("pièce jointe introuvable dans ce message")
         if isinstance(meta.get("size"), int) and meta["size"] > MAX_ATTACHMENT_BYTES:
             raise GoogleAPIError("pièce jointe trop volumineuse")
         data = self.api.get_json(f"messages/{check_id(ident)}/attachments/{attachment_id}", max_bytes=MAX_ATTACHMENT_BYTES * 2)
         raw = data.get("data") or ""
-        return base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), meta
+        if not isinstance(raw, str) or not raw:
+            raise GoogleAPIError("données de pièce jointe absentes")
+        try:
+            content = base64.b64decode(raw + "=" * (-len(raw) % 4), altchars=b"-_", validate=True)
+        except ValueError as exc:
+            raise GoogleAPIError("données de pièce jointe illisibles") from exc
+        if len(content) > MAX_ATTACHMENT_BYTES:
+            raise GoogleAPIError("pièce jointe trop volumineuse")
+        if isinstance(data.get("size"), int) and data["size"] != len(content):
+            raise GoogleAPIError("taille de pièce jointe incohérente")
+        return content, dict(meta)
 
     # -- tri de la boîte -------------------------------------------------------------------------------
     def _label_id(self, name: str) -> str:

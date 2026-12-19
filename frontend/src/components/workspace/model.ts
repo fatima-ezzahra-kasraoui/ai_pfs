@@ -199,5 +199,5 @@ export function visibleRuns(runs: Run[], pending: Run | null): Run[] {
   if (!runs.some((r) => r.id === pending.id)) return [...runs, pending];
   // Tant que la ligne backend est RUNNING, son texte peut valoir « [Message not retained] » (DLP pas encore passé) :
   // on garde le texte saisi localement pour ne pas afficher deux messages différents pour le même envoi.
-  return runs.map((r) => (r.id === pending.id && r.status === "RUNNING" && !r.result ? { ...r, message: pending.message, pending: true } : r));
+  return runs.map((r) => (r.id === pending.id && r.status === "RUNNING" && !r.result ? { ...r, message: pending.message, pending: true, attachments: pending.attachments } : r));
 }

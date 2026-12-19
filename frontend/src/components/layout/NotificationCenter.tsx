@@ -1,5 +1,6 @@
 import { AlertTriangle, Bell, CalendarClock, CheckCheck, CheckCircle2, Mail, RefreshCw, ShieldAlert, Wifi, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { notificationsService, type AppNotification, type NotificationGroup } from "../../services/api";
 
@@ -129,7 +130,11 @@ export function NotificationCenter({ canScan = false }: { canScan?: boolean }) {
   const markRead = (n: AppNotification) => {
     if (n.readAt) return Promise.resolve();
     setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)));
-    return notificationsService.markRead(n.id).then((r) => setCount(r.unread), () => refresh());
+    return notificationsService.markRead(n.id).then((r) => setCount(r.unread), () => {
+      setItems((prev) => prev.map((x) => x.id === n.id ? { ...x, readAt: n.readAt } : x));
+      refresh();
+      reload();
+    });
   };
 
   const openItem = (n: AppNotification) => {
@@ -161,7 +166,7 @@ export function NotificationCenter({ canScan = false }: { canScan?: boolean }) {
         <Bell size={18} aria-hidden="true" />
         {badge && <span className="ds-notif-badge" aria-hidden="true">{badge}</span>}
       </button>
-      {open && (
+      {open && createPortal(
         <>
           <div className="ds-notif-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />
           <aside className="ds-notif-panel" role="dialog" aria-modal="false" aria-label="Centre de notifications" tabIndex={-1} ref={panelRef}>
@@ -210,7 +215,8 @@ export function NotificationCenter({ canScan = false }: { canScan?: boolean }) {
               )}
             </div>
           </aside>
-        </>
+        </>,
+        document.body
       )}
     </div>
   );

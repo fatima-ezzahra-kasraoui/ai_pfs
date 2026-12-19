@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from ..agent.tools import ALL_TOOL_NAMES
+from ..agent.tools import ALL_TOOL_NAMES, DriveAttachmentRef
 from .schemas import VerdictModel
 
 MAX_MESSAGE_CHARS = 8_000
@@ -253,6 +253,19 @@ CompositionKind = Literal["email", "message", "lettre", "compte_rendu", "rapport
 COMPOSITION_KINDS: frozenset[str] = frozenset(CompositionKind.__args__)
 
 
+class CompositionAttachmentCandidate(BaseModel):
+    fileId: str = Field(min_length=1, max_length=128)
+    name: str = Field(max_length=1024)
+    mimeType: str = Field(max_length=200)
+    modifiedTime: str | None = None
+
+
+class CompositionAttachmentStatus(BaseModel):
+    status: Literal["resolved", "ambiguous", "not_found", "unavailable", "rejected"]
+    reason: str | None = None
+    candidates: list[CompositionAttachmentCandidate] = Field(default_factory=list, max_length=10)
+
+
 class Composition(BaseModel):
     """Bloc de rédaction (``agent/composition.py``) : contenu rédigé, séparé du texte conversationnel. N'autorise aucune action."""
 
@@ -262,6 +275,8 @@ class Composition(BaseModel):
     to: str | None = Field(default=None, max_length=254)
     subject: str | None = Field(default=None, max_length=300)
     body: str = Field(max_length=20_000)
+    attachments: list[DriveAttachmentRef] = Field(default_factory=list, max_length=5)
+    attachmentStatus: CompositionAttachmentStatus | None = None
 
     @field_validator("kind", mode="before")
     @classmethod
@@ -283,6 +298,28 @@ class ContentIsolation(BaseModel):
     phishing_flagged: int = Field(ge=0, alias="phishingFlagged")
     tools: list[ToolName] = Field(default_factory=list)
     partial: bool
+
+
+class InboxMessage(BaseModel):
+    number: int = Field(ge=1, le=10)
+    sender: str = Field(max_length=260)
+    subject: str = Field(max_length=300)
+    received: str = Field(max_length=120)
+    readState: Literal["read", "unread", "unknown"]
+    security: Literal["checked", "isolated_injection", "phishing_removed", "phishing_warning", "suspicious_content", "context_warning", "unavailable", "withheld"]
+    reason: str = Field(max_length=300)
+    priority: Literal["reply", "information", "review", "unknown"]
+    summary: str = Field(max_length=400)
+    summaryKind: Literal["ai", "excerpt", "none"]
+    threadId: str = Field(max_length=144)
+
+
+class EmailView(BaseModel):
+    mode: Literal["list", "digest", "security"]
+    requested: int = Field(ge=1, le=10)
+    scope: str = Field(max_length=240)
+    contextWarning: str = Field(default="", max_length=300)
+    items: list[InboxMessage] = Field(max_length=10)
 
 
 class AgentRunResponse(BaseModel):
@@ -314,5 +351,6 @@ class AgentRunResponse(BaseModel):
     composition: Composition | None = Field(default=None, description="Bloc de rédaction extrait de la réponse contrôlée ; null sans bloc.")
     content_isolation: ContentIsolation | None = Field(default=None, alias="contentIsolation",
                                                        description="Isolation par élément (listes Gmail, Drive, Agenda) ; null si aucune liste analysée.")
+    email_view: EmailView | None = Field(default=None, alias="emailView")
     llm: LLMInfo
     agent: AgentInfo

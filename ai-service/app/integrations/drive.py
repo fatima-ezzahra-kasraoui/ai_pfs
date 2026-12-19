@@ -358,4 +358,4 @@ class DriveClient:
              f"(name contains '{_quote(query[:100])}' or fullText contains '{_quote(query[:100])}')"]
         if self.folder_id:
             q.append(f"'{self.folder_id}' in parents")
-        return [{k: v for k, v in self._row(f).items() if k in ("id", "name", "mimeType", "kind", "modifiedTime")} for f in self._paged(q, max_results, None)]
+        return [{k: v for k, v in self._row(f).items() if k in ("id", "name", "mimeType", "kind", "modifiedTime")} for f in self._paged(q, max_results, ORDERS["modified"])]

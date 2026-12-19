@@ -31,18 +31,19 @@ describe("Vue d'ensemble", () => {
     expect(within(card).queryByText("42")).not.toBeInTheDocument();
   });
 
-  it("variation calculée uniquement si la période précédente est comparable", async () => {
-    renderApp("/", routes());
-    // 42 vs 21 : +100 % ; sanitized 3 vs 0 : non calculable (pas de division par zéro inventée)
-    expect(within(await kpi("Requêtes analysées")).getByText("+100 %")).toBeInTheDocument();
-    expect(within(await kpi("Contenus nettoyés")).getByText("Variation non calculable")).toBeInTheDocument();
+  it("compare les volumes, y compris les zéros, sans pourcentage", async () => {
+    const { container } = renderApp("/", routes());
+    expect(within(await kpi("Requêtes analysées")).getByText("24 h précédentes · 21")).toBeInTheDocument();
+    expect(within(await kpi("Contenus nettoyés")).getByText("24 h précédentes · 0")).toBeInTheDocument();
+    expect(container.querySelector(".ds-legend-table")).toBeInTheDocument();
+    expect(container.querySelector(".ds-legend-table em")).toBeNull();
+    expect(container.querySelector(".ds-grid.kpis")).not.toHaveTextContent(/%|Variation non calculable/);
   });
 
-  it("sans période précédente, aucune variation n'est affichée", async () => {
+  it("omet les comparaisons si la période précédente manque", async () => {
     const s = summary();
     renderApp("/", routes({ ...s, previous: { available: false, from: s.previous.from, to: s.previous.to } }));
-    expect(within(await kpi("Requêtes analysées")).getByText("Variation non calculable")).toBeInTheDocument();
-    expect(screen.queryByText("+100 %")).not.toBeInTheDocument();
+    expect(await kpi("Requêtes analysées")).not.toHaveTextContent(/précédente|Variation|%/);
   });
 
   it("le sélecteur de période interroge le serveur avec la période et le fuseau", async () => {

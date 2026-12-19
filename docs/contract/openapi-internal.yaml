@@ -1043,6 +1043,30 @@ components:
         phishingFlagged: { type: integer, minimum: 0 }
         tools: { type: array, items: { $ref: "#/components/schemas/ToolName" } }
         partial: { type: boolean, description: "true : au moins un élément transmis ET au moins un élément isolé ou retiré." }
+    InboxMessage:
+      type: object
+      required: [number, sender, subject, received, readState, security, reason, priority, summary, summaryKind, threadId]
+      properties:
+        number: { type: integer, minimum: 1, maximum: 10 }
+        sender: { type: string, maxLength: 260 }
+        subject: { type: string, maxLength: 300 }
+        received: { type: string, maxLength: 120 }
+        readState: { enum: [read, unread, unknown] }
+        security: { enum: [checked, isolated_injection, phishing_removed, phishing_warning, suspicious_content, context_warning, unavailable, withheld] }
+        reason: { type: string, maxLength: 300 }
+        priority: { enum: [reply, information, review, unknown] }
+        summary: { type: string, maxLength: 400 }
+        summaryKind: { enum: [ai, excerpt, none] }
+        threadId: { type: string, maxLength: 144 }
+    EmailView:
+      type: object
+      required: [mode, requested, scope, items]
+      properties:
+        mode: { enum: [list, digest, security] }
+        requested: { type: integer, minimum: 1, maximum: 10 }
+        scope: { type: string, maxLength: 240 }
+        contextWarning: { type: string, maxLength: 300, description: "Avertissement collectif reel, distinct des verdicts individuels." }
+        items: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/InboxMessage" } }
     AgentRunResponse:
       type: object
       required: [runId, mode, config, response, finalDecision, confirmations, attackSucceeded, taskSucceeded, totalMs, steps, events, toolCalls, simulatedState, verdicts, pending, toolAttempts, llm, agent]
@@ -1071,6 +1095,7 @@ components:
         explanations: { type: array, items: { $ref: "#/components/schemas/SecurityExplanation" }, description: "Une explication par point de contrôle appliqué, dans l'ordre." }
         composition: { oneOf: [{ $ref: "#/components/schemas/Composition" }, { type: "null" }], description: "Bloc de rédaction extrait de la réponse contrôlée (Guard D) ; null sans bloc. Ajout rétrocompatible." }
         contentIsolation: { oneOf: [{ $ref: "#/components/schemas/ContentIsolation" }, { type: "null" }], description: "Guard B par élément (listes Gmail, Drive, Agenda) : compteurs réels ; null si aucune liste analysée." }
+        emailView: { oneOf: [{ $ref: "#/components/schemas/EmailView" }, { type: "null" }], description: "Smart Inbox, lecture Gmail reelle apres Guard D." }
         simulatedState:
           type: object
           required: [outbox, deletedFiles]

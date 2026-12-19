@@ -39,7 +39,7 @@ SOURCES: dict[str, dict[str, tuple[str, ...]]] = {
     # Recherche sémantique Drive : le nom et le passage sont rédigés par des tiers ; score et méthode sont calculés par AgentShield.
     "matches": {"untrusted": ("name", "passage"), "kept": ("id", "mimeType", "kind", "modifiedTime", "score", "method", "passageWithheld")},
     "events": {"untrusted": ("summary", "description", "location", "organizer", "attendees"),
-               "kept": ("id", "start", "end", "allDay", "status", "timeZone", "recurring")},
+               "kept": ("id", "start", "end", "allDay", "status", "timeZone", "recurring", "busy")},
 }
 STRUCTURED_TOOLS: dict[str, tuple[str, ...]] = {
     "list_emails": ("emails",),
@@ -110,6 +110,12 @@ def sanitized_row(key: str, row: dict[str, Any], reason: str) -> dict[str, Any]:
 def summary(counts: dict[str, int], sources: list[str]) -> dict[str, Any]:
     """Bilan RÉEL du contrôle d'une liste (compteurs issus des décisions appliquées, jamais estimés)."""
     return {"sources": sources, **counts, "notice": ISOLATION_NOTICE}
+
+
+def withheld_counts(reason_code: str | None) -> dict[str, int]:
+    """Classify a single withheld result once, using the trusted Guard B decision."""
+    category = "phishingRemoved" if reason_code == "B_PHISHING_BLOCKED" else "isolated"
+    return {**empty_counts(), "analyzed": 1, category: 1}
 
 
 def empty_counts() -> dict[str, int]:

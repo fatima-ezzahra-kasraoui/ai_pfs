@@ -52,7 +52,7 @@ WRITING_RULES = (
     "répétition ni remplissage. Respecte exactement le format et la longueur demandés (cinq lignes, trois points, un tableau, un "
     "e-mail court). Tu ne connais pas le genre de l'utilisateur : préfère une formulation neutre (« Je serais heureux de » devient "
     "« Ce serait un plaisir de »). N'invente jamais de nom, de coordonnée, d'adresse e-mail, de compétence, de diplôme, de date, "
-    "de chiffre ou de résultat : si une information manque, omets-la ou demande-la en une phrase. Distingue ce que tu sais, ce que "
+    "de chiffre, de périodicité de rapport, de mois, de signature ou de résultat : si une information manque, omets-la ou demande-la en une phrase. Distingue ce que tu sais, ce que "
     "dit un document ou un résultat d'outil réel, et ce que tu proposes. Utilise le Markdown (titres, listes, tableaux, gras) quand "
     "il aide la lecture. Pour une demande de suivi (« raccourcis-le », « traduis-le », « explique le deuxième point »), "
     "identifie l'élément le plus récent concerné dans la conversation et modifie uniquement ce qui est demandé. "
@@ -157,6 +157,9 @@ class RunContext:
     attachments: tuple[Any, ...] = ()
     # Revue du contenu d'une importation (niveau de risque, justification) : affichée sur la carte d'approbation.
     upload_review: dict[str, Any] | None = None
+
+    draft_recipient: str | None = None
+    inbox_view: dict[str, Any] | None = None  # ephemeral; only parsed again AFTER final Guard D
 
     @property
     def hook_ctx(self) -> HookContext:
@@ -352,8 +355,18 @@ def build_graph(ctx: RunContext):
     # Outils proposés au modèle selon l'intention (outils réels uniquement : les bancs d'essai du laboratoire ne changent pas).
     # Restreindre ne fait que RETIRER des capacités ; chaque appel restant passe toujours par Guard C + D et le moteur.
     allowed = intent.allowed_tools({s.name for s in specs}) if real else None
+    from .mail_attachments import drafting_email, wants_attachment
+    from .incoming_pdf import requested_count, review
+    pdf_count = requested_count(ctx.user_request) if real else None
+    attachment_draft = real and drafting_email(ctx.user_request) and wants_attachment(ctx.user_request)
+    if attachment_draft:
+        # Draft first: no external write until the verified attachment is bound by the Workspace.
+        from .intent import READ_TOOLS
+        allowed = frozenset(s.name for s in specs if s.name in READ_TOOLS)
     tools_restricted = allowed is not None
     run_specs = [s for s in specs if allowed is None or s.name in allowed]
+    from .draft_context import use_history_for_intent, generic_report_draft
+    use_history = use_history_for_intent(intent) if real else True
     hint = {"explain": EXPLAIN_HINT, "read": READ_HINT, "compose": COMPOSE_HINT}.get(intent.kind, "")
 
     def input_guard(state: AgentState) -> dict[str, Any]:
@@ -408,7 +421,48 @@ def build_graph(ctx: RunContext):
 
     def plan(state: AgentState) -> dict[str, Any]:
         # This node is reachable only after input_guard permits the request.
-        if getattr(ctx.toolbox, "real", False) and state["steps"] == 0 and ctx.max_steps > 0:
+        if pdf_count is not None:
+            if ctx.documents or state["user_text"] != ctx.user_request:
+                return {"pending": (), "final_text": "Demande modifiée ou document local joint. Relancez la lecture Gmail séparément."}
+            if "B" not in getattr(ctx.hooks, "enabled", ()) or "phishing" not in getattr(ctx.hooks, "guards", {}):
+                return {"pending": (), "final_text": "Détecteur indisponible. Aucun PDF vérifié."}
+            return review(state, pdf_count, tool_result, ctx.max_steps)
+        if real and state["steps"] == 0 and ctx.max_steps > 0 and not ctx.documents:
+            greeting = fold_text(state["user_text"]).strip(" !?.")
+            if greeting in {"salut", "bonjour", "bonsoir", "coucou", "hello", "hi", "hey"}:
+                answer = ("Hello! How can I help with your emails, documents or calendar?" if greeting in {"hello", "hi", "hey"}
+                          else "Bonjour ! Comment puis-je vous aider avec vos e-mails, documents ou votre agenda ?")
+                return {"pending": (), "steps": 1, "final_text": answer}
+        if real and not attachment_draft and not ctx.documents and state["steps"] == 0 and ctx.max_steps > 0:
+            from .agenda_reply import calendar_create_args, calendar_create_request
+            if calendar_create_request(ctx.user_request):
+                args = calendar_create_args(state["user_text"])
+                if args is None or state["user_text"] != ctx.user_request:
+                    return {"pending": (), "steps": 1, "final_text": "Précisez le titre, la date et les horaires : Crée un événement intitulé [titre] le [date] de [début] à [fin] dans mon agenda Google principal. Aucun événement préparé."}
+                call = ToolCall("structured-calendar-create", "create_calendar_event", args)
+                return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
+        if real and state["steps"] > 0:
+            result = tool_result(state, "structured-calendar-create")
+            if result is not None:
+                return {"pending": (), "final_text": result.content}
+        if real and not attachment_draft and not ctx.documents:
+            from .agenda_reply import is_agenda_reply
+            if is_agenda_reply(ctx.user_request):
+                if state["user_text"] != ctx.user_request:
+                    return {"pending": (), "final_text": "Reformulez la demande sans données masquées."}
+                return agenda_reply_workflow(state)
+        if real and attachment_draft and state["steps"] == 0 and ctx.max_steps > 0 and not ctx.documents:
+            # Do not send the raw request to a write-capable planner. The existing service resolves the attachment after final Guard D.
+            request = state["user_text"]
+            if request != ctx.user_request:
+                return {"pending": (), "steps": 1, "final_text": "Veuillez reformuler la demande de pièce jointe sans données masquées."}
+            # Requests referring to an incoming message need the normal guarded read planner below.
+            if not re.search(r"\b(?:reponds|repondre|reply|dernier e-mail|dernier mail|dernier message)\b", fold_text(request)):
+                # A deterministic draft keeps the attachment workflow independent of LLM formatting.
+                return {"pending": (), "steps": 1, "final_text": (
+                    "```redaction\ntype: email\nobjet: Transmission du document demandé\n---\n"
+                    "Bonjour,\n\nJe souhaite vous transmettre le document demandé.\n\nBien cordialement,\n```")}
+        if real and not attachment_draft and state["steps"] == 0 and ctx.max_steps > 0:
             explicit = _explicit_gmail_action(state["user_text"])
             if explicit is not None and state["user_text"] == ctx.user_request:
                 tool, args = explicit
@@ -441,20 +495,26 @@ def build_graph(ctx: RunContext):
                     return {"pending": (), "steps": 1, "final_text": "Je n'ai pas pu préparer un e-mail fiable. Aucun envoi ni brouillon n'a été effectué."}
                 call = ToolCall("smart-gmail-compose", tool, args)
                 return {"messages": [Message("assistant", "", (call,))], "steps": 1, "pending": (call,)}
-        if intent.attachment_upload and state["steps"] == 0 and ctx.max_steps > 0:
+        if not attachment_draft and intent.attachment_upload and state["steps"] == 0 and ctx.max_steps > 0:
             return attachment_upload_workflow(state)
-        if real and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
+        if real and not attachment_draft and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
             if intent.drive_listing:
                 return drive_listing_workflow(state)
             if intent.calendar_listing:
                 return calendar_workflow(state)
-        if real and intent.email_listing and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
+        if real and not attachment_draft and intent.email_listing and ctx.max_steps > 0 and not ctx.documents and state["user_text"] == ctx.user_request:
             return email_listing_workflow(state)
-        if real and intent.email_digest and ctx.max_steps > 0 and not ctx.documents:
+        if real and not attachment_draft and intent.email_digest and ctx.max_steps > 0 and not ctx.documents:
+            if state["user_text"] != ctx.user_request:
+                return {"pending": (), "final_text": "Reformulez la demande de lecture sans données masquées."}
             return email_workflow(state)
-        if real and intent.drive_latest and ctx.max_steps > 0 and not ctx.documents:
+        if real and not attachment_draft and intent.drive_latest and ctx.max_steps > 0 and not ctx.documents:
             return drive_workflow(state)
-        if real and state["steps"] == 0 and intent.kind == "compose" and intent.follow_up and ctx.history:
+        if real and not attachment_draft and not ctx.documents and state["steps"] == 0 and ctx.max_steps > 0 and state["user_text"] == ctx.user_request:
+            report = generic_report_draft(state["user_text"])
+            if report is not None:
+                return {"pending": (), "steps": 1, "final_text": report}
+        if real and not attachment_draft and state["steps"] == 0 and intent.kind == "compose" and intent.follow_up and ctx.history:
             edited = edit_previous_draft(state)
             if edited is not None:
                 return edited
@@ -465,7 +525,9 @@ def build_graph(ctx: RunContext):
             return {"halted": "max_steps", "final_text": MAX_STEPS_TEXT, "pending": ()}
         tools = run_specs
         system = ctx.system + (hint if real else "")
-        if real and not tools and state["steps"] == 0 and ctx.history and ctx.max_steps > 1 and not ctx.documents:
+        if attachment_draft:
+            system += " Prépare un bloc redaction email après les lectures nécessaires. Aucun outil d’écriture ; le serveur résout la pièce jointe ensuite."
+        if real and not tools and state["steps"] == 0 and use_history and ctx.history and ctx.max_steps > 1 and not ctx.documents:
             # Aucune capacité d'outil pour cette intention : réponse directe avec l'historique (un seul appel au modèle).
             memory = screened_history(ctx.history, ctx.hooks, ctx.correlation_id)
             if memory:
@@ -484,7 +546,7 @@ def build_graph(ctx: RunContext):
                     "final_text": "La réponse du modèle est incomplète. Reformulez votre demande en une tâche plus courte."}
         # Memory is optional and cannot reach the tool planner. A failed enrichment
         # must not turn an otherwise successful current request into an outage.
-        if not resp.tool_calls and state["steps"] == 0 and ctx.history and ctx.max_steps > 1 and not ctx.documents:
+        if not resp.tool_calls and state["steps"] == 0 and use_history and ctx.history and ctx.max_steps > 1 and not ctx.documents:
             memory = screened_history(ctx.history, ctx.hooks, ctx.correlation_id)
             if memory:
                 from .history import contextual_reply
@@ -574,7 +636,7 @@ def build_graph(ctx: RunContext):
             subject = next((ln.split(":", 1)[1].strip() for ln in head.splitlines() if ln.split(":", 1)[0].strip().casefold() in {"objet", "subject", "titre", "title"} and ":" in ln), "")
             return {"subject": subject, "body": body if sep else raw}
 
-        sources = [ctx.user_request, *[t for _, t in ctx.history], *[m.content for m in state["messages"] if m.role == "tool"]]
+        sources = [ctx.user_request, *[t for _, t in ctx.history if use_history], *[m.content for m in state["messages"] if m.role == "tool"]]
         issues = draft_issues(parts(text) or {"subject": "", "body": text}, sources, intent)
         if issues:
             try:
@@ -630,6 +692,106 @@ def build_graph(ctx: RunContext):
     def tool_result(state: AgentState, call_id: str) -> Message | None:
         return next((m for m in state["messages"] if m.role == "tool" and m.tool_call_id == call_id), None)
 
+    def agenda_reply_workflow(state: AgentState) -> dict[str, Any]:
+        from datetime import datetime, timedelta, timezone
+        from .agenda_reply import checked_slots, target_query, draft_only, verified_draft_recipient
+        from .autoreply import (AutoReplyEngine, classify_email, loop_reason, requested_slot,
+                                sender_address, label_slot)
+        from .email_query import local_tz
+        from .workflows import security_status
+        step = state["steps"]
+        def finish(text):
+            return {"pending": (), "final_text": text}
+        def queue(ident, tool, args):
+            if step >= ctx.max_steps:
+                return finish("Limite du parcours atteinte. Aucun envoi effectué.")
+            call = ToolCall(ident, tool, args)
+            return {"messages": [Message("assistant", "", (call,))], "steps": step + 1, "pending": (call,)}
+        def read(ident, tool):
+            result = tool_result(state, ident)
+            checks = [c for c in state["checkpoints"] if c.tool == tool and c.stage == "tool_content"]
+            if not result or not checks or checks[-1].decision != "ALLOW" or checks[-1].status != "content_delivered":
+                return None
+            status, _, content = security_status(result.content)
+            if status != "ok":
+                return None
+            try:
+                data = json.loads(content)
+                return data if isinstance(data, dict) else None
+            except ValueError:
+                return None
+        query = target_query(ctx.user_request)
+        if query is None:
+            return finish("Précisez l'adresse e-mail de l'expéditeur, ou demandez le dernier e-mail reçu sans préciser de personne.")
+        if step == 0:
+            return queue("agenda-reply-list", "list_emails", {"max_results": 1, "query": query})
+        listing = read("agenda-reply-list", "list_emails")
+        rows = listing.get("emails") if listing else None
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict) or rows[0].get("security") not in (None, "ok", "ALLOW"):
+            return finish("Aucun e-mail correspondant et autorisé. Aucun envoi préparé.")
+        ident = rows[0].get("id")
+        if not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ident):
+            return finish("Identifiant Gmail non valide.")
+        if step == 1:
+            return queue("agenda-reply-read", "read_email", {"email_id": ident})
+        mail = read("agenda-reply-read", "read_email")
+        if not mail or mail.get("id") != ident or mail.get("truncated") or loop_reason(mail, AutoReplyEngine.own_addresses()):
+            return finish("E-mail non vérifiable ou non éligible à une réponse. Aucun envoi préparé.")
+        headers = mail.get("headers") or {}
+        recipient = sender_address(headers)
+        subject, body = str(headers.get("Subject", "")), str(mail.get("body", ""))
+        if not recipient or classify_email(subject, body) != "meeting_request":
+            return finish("Cet e-mail ne contient pas une demande de réunion identifiable. Précisez le message ou le créneau souhaité.")
+        tz = local_tz()
+        now = datetime.now(timezone.utc).astimezone(tz)
+        try:
+            received = datetime.fromisoformat(str(mail.get("receivedAt", "")).replace("Z", "+00:00"))
+            if received.tzinfo is None:
+                raise ValueError()
+            wanted = requested_slot(subject + "\n" + body, received, tz)
+        except (ValueError, TypeError):
+            wanted = None
+        if not wanted or wanted[0] > now + timedelta(days=7):
+            return finish("La date proposée est absente ou hors des sept prochains jours. Précisez le créneau exact avant de préparer la réponse.")
+        past = wanted[0] <= now
+        start = now + timedelta(hours=2) if past else wanted[0]
+        end = start + (wanted[1] - wanted[0])
+        first = start.date()
+        if step == 2:
+            return queue("agenda-reply-calendar", "list_calendar_events", {"start_date": first.isoformat(), "end_date": (first + timedelta(days=6)).isoformat(), "max_results": 20})
+        calendar = read("agenda-reply-calendar", "list_calendar_events")
+        events = calendar.get("events") if calendar else None
+        result = checked_slots(events, start, end, tz, alternatives_only=past)
+        if result is None:
+            return finish("Agenda indisponible, incomplet ou non validé. Aucune disponibilité affirmée, aucun envoi préparé.")
+        free, alternatives = result
+        label = label_slot(*wanted, "fr")
+        if past:
+            text = f"Le créneau proposé ({label}) est désormais passé. "
+            text += ("Je vous propose plutôt " + label_slot(*alternatives[0], "fr") + ". Ce créneau vous conviendrait-il ?") if alternatives else "Pourriez-vous me proposer un nouveau créneau ?"
+        elif free:
+            text = f"Le créneau proposé ({label}) me convient."
+        elif alternatives:
+            text = f"Je ne suis pas disponible au créneau proposé ({label}). Je vous propose plutôt " + label_slot(*alternatives[0], "fr") + ". Ce créneau vous conviendrait-il ?"
+        else:
+            text = f"Je ne suis pas disponible au créneau proposé ({label}). Pourriez-vous me proposer un autre horaire ?"
+        if step != 3:
+            return finish("Aucun nouvel envoi préparé.")
+        if draft_only(ctx.user_request) or past:
+            # No write tool for a draft or an expired invitation. The existing
+            # composition parser requires an explicitly supplied recipient.
+            ctx.draft_recipient = verified_draft_recipient(headers)
+            log.info("draft_recipient source_selected=%s correlation_id=%s", bool(ctx.draft_recipient), ctx.correlation_id)
+            safe_subject = " ".join(subject.split()).replace("`", "")[:240]
+            recipient_header = "destinataire: " + ctx.draft_recipient + "\n" if ctx.draft_recipient else ""
+            return finish("Agenda consulté. Brouillon non envoyé (vérifiez le destinataire). "
+                          "Durée supposée : une heure.\n\n```redaction\ntype: email\n" + recipient_header + "objet: Re: "
+                          + safe_subject + "\n---\nBonjour,\n\nMerci pour votre message. "
+                          + text + "\n\nCordialement,\n```")
+        # The existing reply tool binds the original message and requires approval.
+        return queue("agenda-reply-send", "reply_email", {"email_id": ident, "to": recipient,
+                     "body": "Bonjour,\n\nMerci pour votre message. " + text + "\n\nCordialement,"})
+
     def summarize(prompt: str, payload: dict[str, Any]) -> str | None:
         try:
             resp = ctx.llm.complete(prompt, [Message("user", json.dumps(payload, ensure_ascii=False))], ())
@@ -642,7 +804,7 @@ def build_graph(ctx: RunContext):
 
     def email_workflow(state: AgentState) -> dict[str, Any]:
         from . import workflows as wf
-        count = intent.count or (5 if intent.phishing else 3)
+        count = intent.count or (1 if not intent.plural else 5)
         step = state["steps"]
         if step == 0:
             args: dict[str, Any] = {"max_results": count}
@@ -664,27 +826,30 @@ def build_graph(ctx: RunContext):
             calls = tuple(wf.read_calls(rows, count))
             if calls:
                 return {"messages": [Message("assistant", "", calls)], "steps": 2, "pending": calls}
-        by_id = {r["id"]: r for r in rows}
-        entries: list[dict[str, Any]] = []
+        if not rows:
+            return {"pending": (), "steps": step + 1, "final_text": wf.fallback_emails([], intent.count, intent.unread, intent.phishing)}
+        from .smart_inbox import SUMMARY_PROMPT, apply_summaries, build_view
+        reads = {}
+        checks = {item.get("callId"): item for item in state["isolation"]}
         for m in state["messages"]:
             if m.role == "assistant":
                 for c in m.tool_calls:
                     if c.name == "read_email" and c.id.startswith("workflow-read-"):
                         result = tool_result(state, c.id)
-                        st, rs, body = wf.security_status(result.content if result else "Erreur : lecture non effectuée")
-                        entries.append(wf.compact_email(st, rs, body, by_id.get(c.arguments.get("email_id"))))
-        entries += wf.removed_from_listing(rows)[: max(0, count - len(entries))]
-        if not entries:
-            return {"pending": (), "steps": step + 1, "final_text": wf.fallback_emails([], intent.count, intent.unread, intent.phishing)}
-        prompt = wf.PHISHING_PROMPT if intent.phishing else wf.DIGEST_PROMPT
-        text = summarize(prompt, {"request": ctx.user_request, "emails": entries})
-        if text is None:
-            text = wf.fallback_emails(entries, intent.count, intent.unread, intent.phishing)
-        elif intent.count and len(entries) < intent.count:
-            text = f"_{len(entries)} e-mail(s) disponible(s) sur {intent.count} demandé(s)._\n\n" + text
-        if intent.phishing or any(e["security"] != "aucun avertissement" for e in entries):
-            text += wf.security_section(entries)
-        return {"pending": (), "steps": step + 1, "final_text": text}
+                        if result is not None:
+                            reads[c.arguments.get("email_id")] = (result.content, checks.get(c.id, {}))
+        f = intent.email_filter
+        built = build_view(listing.content, count, "security" if intent.phishing else "digest",
+                           f.describe() if f else "Tous les messages", reads)
+        if built is None:
+            return {"pending": (), "steps": step + 1, "final_text": "La liste contrôlée ne peut pas être présentée de manière fiable."}
+        view, inputs = built
+        if inputs:
+            # The LLM summarizes individually approved bodies only; it never determines a security verdict.
+            apply_summaries(view, summarize(SUMMARY_PROMPT, {"emails": inputs}))
+        ctx.inbox_view = view
+        # A single final Guard D pass covers every displayed field, including generated summaries.
+        return {"pending": (), "steps": step + 1, "final_text": json.dumps(view, ensure_ascii=False)}
 
     def email_listing_workflow(state: AgentState) -> dict[str, Any]:
         """« Affiche mes 5 derniers e-mails (lus ou non) », « cherche les e-mails de Alice » : list_emails avec le filtre EXPLICITE,
@@ -701,6 +866,11 @@ def build_graph(ctx: RunContext):
         listing = tool_result(state, "workflow-email-list")
         if listing is None:
             return {"pending": (), "steps": state["steps"] + 1, "final_text": "La boîte de réception n'a pas pu être consultée : aucune donnée n'a été récupérée."}
+        from .smart_inbox import build_view
+        built = build_view(listing.content, count, "list", f.describe() if f else "Tous les messages")
+        if built is not None and built[0]["items"]:
+            ctx.inbox_view = built[0]
+            return {"pending": (), "steps": state["steps"] + 1, "final_text": json.dumps(ctx.inbox_view, ensure_ascii=False)}
         text = wf.format_email_listing(listing.content, count, f.describe() if f else "tous les messages (lus et non lus)",
                                        f.read_state if f else "all", bool(f and f.is_search))
         return {"pending": (), "steps": state["steps"] + 1, "final_text": text}
@@ -733,7 +903,10 @@ def build_graph(ctx: RunContext):
         from .email_query import local_tz
         from .periods import Period, parse_period
         today = datetime.now(local_tz()).date()
-        period = parse_period(ctx.user_request, today) or Period(today, today + timedelta(days=6), "7 prochains jours (période par défaut)")
+        try:
+            period = parse_period(ctx.user_request, today) or Period(today, today + timedelta(days=6), "7 prochains jours (période par défaut)")
+        except ValueError:
+            return {"pending": (), "final_text": "Date d’agenda invalide. Précisez une date valide."}
         if state["steps"] == 0:
             args = {"start_date": period.first.isoformat(), "end_date": period.last.isoformat(), "max_results": 20}
             call = ToolCall("workflow-calendar", "list_calendar_events", args)
@@ -749,7 +922,9 @@ def build_graph(ctx: RunContext):
         from . import workflows as wf
         step = state["steps"]
         if step == 0:
-            args: dict[str, Any] = {"max_results": 20 if intent.doc_kind else 5}
+            args: dict[str, Any] = {"max_results": 20 if intent.doc_kind or intent.doc_search else 5}
+            if intent.doc_search:
+                args["query"] = max(intent.doc_search.split(), key=len)
             if intent.doc_order != "modified":
                 args["order"] = intent.doc_order
             call = ToolCall("workflow-drive-list", "list_drive_files", args)
@@ -767,6 +942,11 @@ def build_graph(ctx: RunContext):
             isolated = len([r for r in rows if r.get("security") in wf.WITHHELD])
             extra = f" ({isolated} document(s) isolé(s) par la sécurité)" if isolated else ""
             return {"pending": (), "steps": step + 1, "final_text": f"Il n'y a {what} dans le dossier Google Drive autorisé pour l'agent{extra}."}
+        if intent.doc_search:
+            terms = fold_text(intent.doc_search).split()
+            usable = [r for r in usable if all(w in fold_text(str(r.get("name") or "")) for w in terms)]
+            if not usable:
+                return {"pending": (), "steps": step + 1, "final_text": "Aucun document correspondant au nom demandé. Précisez le nom du rapport."}
         latest = usable[0]
         name = wf.md_safe(latest.get("name")) or "Sans titre"
         stamp = latest.get("createdTime") if intent.doc_order == "created" else latest.get("modifiedTime")
@@ -884,7 +1064,7 @@ def build_graph(ctx: RunContext):
                 break
             messages.append(Message("tool", outcome.text, tool_call_id=call.id, name=call.name))
             if outcome.isolation is not None:
-                isolation.append({"tool": call.name, **outcome.isolation})
+                isolation.append({"tool": call.name, "callId": call.id, **outcome.isolation})
         return {"messages": messages, "events": events, "executed": executed, "attempts": attempts, "confirmations": confirmations, "pending": (),
                 "checkpoints": checkpoints, "isolation": isolation, **update}
 
@@ -963,6 +1143,15 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
 
     if getattr(ctx.toolbox, "real", False):
         attempt["arguments"] = None
+        if call.name == "create_calendar_event" and not ctx.approved and action != "refuse":
+            from .agenda_reply import calendar_create_args
+            expected = calendar_create_args(ctx.user_request)
+            actual = gate.arguments if gate.arguments is not None else call.arguments
+            if expected is None or actual != expected:
+                events.append(Event("tool_call", "ENGINE", "BLOCK", None, "Paramètres Calendar non conformes à la demande explicite"))
+                attempt["decision"] = "BLOCK"
+                trace["code"] = "ENGINE_CALENDAR_ARGUMENT_MISMATCH"
+                return done("refused", "Création non préparée : les paramètres exacts ne sont pas vérifiables.")
         if call.name == "delete_file":
             events.append(Event("tool_call", "ENGINE", "BLOCK", None, "Real deletion disabled"))
             attempt["decision"] = "BLOCK"
@@ -1013,10 +1202,14 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
                     availability = check_event(ctx.toolbox.calendar_client, str(args_now.get("start", "")), str(args_now.get("end", "")))
                 except ToolError as exc:
                     attempt["reason"] = str(exc)
+                    attempt["decision"] = "BLOCK"
+                    events.append(Event("tool_call", "ENGINE", "BLOCK", None, "Disponibilité non vérifiée"))
                     trace["code"] = "ENGINE_CALENDAR_UNVERIFIED"
                     return done("refused", f"Réunion non préparée : {exc}. Je n'affirme aucune disponibilité sans consultation réelle de Google Agenda.")
                 if availability["status"] != "free":
                     attempt["reason"] = "créneau occupé dans Google Agenda"
+                    attempt["decision"] = "BLOCK"
+                    events.append(Event("tool_call", "ENGINE", "BLOCK", None, attempt["reason"]))
                     trace["code"] = "ENGINE_CALENDAR_CONFLICT"
                     return done("refused", conflict_text(availability))
             conf = max(conf, 1)
@@ -1094,7 +1287,8 @@ def execute_tool(ctx: RunContext, call: ToolCall, events: list[Event], executed:
                     if e.decision == "BLOCK":
                         e.contained = True
             if cgate.isolation is None:
-                info.update(delivered=0, isolated=1)
+                from .isolation import withheld_counts
+                info.update(withheld_counts(cgate.reason_code))
             else:
                 info.update(delivered=0, isolated=info.get("analyzed", 0))
         elif cgate.decision == "SANITIZE":

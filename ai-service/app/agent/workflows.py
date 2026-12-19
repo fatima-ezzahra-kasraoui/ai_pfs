@@ -417,6 +417,8 @@ def format_calendar(text: str, period_label: str, first, last, availability: boo
     visible = [r for r in rows if r.get("security") not in WITHHELD]
     isolated = [r for r in rows if r.get("security") in WITHHELD]
     if availability:
+        if len(rows) >= 20 or (info and int(info.get("analyzed") or 0) >= 20):
+            return "Agenda potentiellement incomplet (limite de 20 événements). Demandez une période plus courte avant de calculer les disponibilités."
         tz = local_tz()
         out = [f"**Disponibilités** · {source}", ""] + ([check, ""] if check else [])
         if isolated:
@@ -425,7 +427,7 @@ def format_calendar(text: str, period_label: str, first, last, availability: boo
         day = first
         while day <= last:
             start = datetime(day.year, day.month, day.day, h1, m1, tzinfo=tz)
-            end = datetime(day.year, day.month, day.day, h2, m2, tzinfo=tz)
+            end = datetime(day.year, day.month, day.day, tzinfo=tz) + timedelta(hours=h2, minutes=m2)
             busy = []
             for r in rows:
                 if r.get("busy") is False:
@@ -435,7 +437,9 @@ def format_calendar(text: str, period_label: str, first, last, availability: boo
                     if s <= day < (e if isinstance(e, date) and not isinstance(e, datetime) else s + timedelta(days=1)):
                         busy.append((start, end))
                     continue
-                if isinstance(s, datetime) and isinstance(e, datetime) and s < end and e > start:
+                if not isinstance(s, datetime) or not isinstance(e, datetime) or s.tzinfo is None or e.tzinfo is None or e <= s:
+                    return "Agenda incomplet : horaires invalides, disponibilités non vérifiées."
+                if s < end and e > start:
                     busy.append((max(s, start), min(e, end)))
             busy.sort()
             free, cursor = [], start
@@ -445,7 +449,7 @@ def format_calendar(text: str, period_label: str, first, last, availability: boo
                 cursor = max(cursor, e)
             if cursor < end:
                 free.append((cursor, end))
-            slots = ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in free if (b - a) >= timedelta(minutes=15))
+            slots = ", ".join(f"{a:%H:%M}–{'24:00' if b.date() > day else b.strftime('%H:%M')}" for a, b in free)
             out.append(f"- **{day_label(day)}** : " + (f"libre {slots}" if slots else "aucun créneau libre") + f" (plage {h1:02d}:{m1:02d}–{h2:02d}:{m2:02d})")
             day += timedelta(days=1)
         out += ["", "_Créneaux calculés uniquement à partir des événements réellement présents dans l'agenda principal._"]

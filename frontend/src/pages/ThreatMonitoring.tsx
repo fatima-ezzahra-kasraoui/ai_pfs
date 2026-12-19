@@ -8,7 +8,7 @@ import {
 } from "../components/ds";
 import { BarList, TimelineChart } from "../components/ds/charts";
 import { EventDrawer } from "../components/security/EventDrawer";
-import { ATTACK_LABEL, ATTACK_LABEL_EN, GUARD_SHORT, STAGE_LABEL, formatDateTime, formatRelative, shortId, variation } from "../format";
+import { ATTACK_LABEL, ATTACK_LABEL_EN, GUARD_SHORT, STAGE_LABEL, formatDateTime, formatRelative, shortId, formatCount } from "../format";
 import { useAsync } from "../hooks";
 import { invalidate, useDataVersion } from "../lib/dataVersion";
 import { can } from "../permissions";
@@ -51,6 +51,9 @@ export default function ThreatMonitoring() {
   const counts = useAsync((s) => incidentsService.list({ status: "", page: 0, size: 1 }, s), [version]);
   const data = summary.state.status === "ready" ? summary.state.data : null;
   const prev = data?.previous.available ? data.previous : null;
+  const period = { "24h": "les 24 h précédentes", "7d": "les 7 jours précédents", "30d": "les 30 jours précédents", custom: "la période précédente" }[range];
+  const comparison = (count?: number | null) =>
+    count == null ? null : <span>{formatCount(count)} sur {period}</span>;
   // undefined = chargement (squelette), null = indisponible (erreur) : jamais de zéro par défaut.
   const kv = (v: number | undefined) => (summary.state.status === "error" ? null : v);
 
@@ -64,8 +67,8 @@ export default function ThreatMonitoring() {
       />
 
       <div className="ds-grid kpis-4">
-        <Kpi label="Menaces détectées" value={kv(data?.kpis.threats)} icon={ShieldAlert} tone="sanitize" upIsBad delta={data ? (prev ? variation(data.kpis.threats, prev.threats) : null) : undefined} />
-        <Kpi label="Menaces bloquées" value={kv(data?.kpis.blocked)} icon={ShieldX} tone="block" upIsBad delta={data ? (prev ? variation(data.kpis.blocked, prev.blocked) : null) : undefined} />
+        <Kpi label="Menaces détectées" value={kv(data?.kpis.threats)} icon={ShieldAlert} tone="sanitize" foot={comparison(prev?.threats)} />
+        <Kpi label="Menaces bloquées" value={kv(data?.kpis.blocked)} icon={ShieldX} tone="block" foot={comparison(prev?.blocked)} />
         <Kpi label="Criticité élevée" value={kv(data ? data.byRisk.high ?? 0 : undefined)} icon={AlertOctagon} tone="block" foot={<span>menaces de risque élevé</span>} />
         <Kpi label="Incidents ouverts" value={counts.state.status === "error" ? null : counts.state.status === "ready" ? (counts.state.data.counts.OPEN ?? 0) + (counts.state.data.counts.INVESTIGATING ?? 0) : undefined}
           icon={FolderOpen} tone="confirm" foot={<span>ouverts ou en investigation</span>} />

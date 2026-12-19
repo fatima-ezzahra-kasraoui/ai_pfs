@@ -94,7 +94,8 @@ export function DraftBlock({ composition, onSave, onRequestSend, sendDisabled, o
   const stateInfo = SEND_STATE[state];
   const locked = LOCKED.has(state);
   const recipientOk = isValidRecipient(recipient);
-  const missing = !recipient.trim() ? "Renseignez l'adresse du destinataire." : !recipientOk ? "Adresse e-mail invalide." : !composition.subject?.trim() ? "Ajoutez un objet (Modifier)." : "";
+  const attachmentMissing = !!composition.attachmentStatus && (composition.attachmentStatus.status !== "resolved" || !composition.attachments?.length);
+  const missing = attachmentMissing ? "Sélectionnez la pièce jointe demandée avant envoi." : !recipient.trim() ? "Renseignez l'adresse du destinataire." : !recipientOk ? "Adresse e-mail invalide." : !composition.subject?.trim() ? "Ajoutez un objet (Modifier)." : "";
   const canSend = isEmail && !!onRequestSend;
 
   async function save() {
@@ -146,7 +147,8 @@ export function DraftBlock({ composition, onSave, onRequestSend, sendDisabled, o
   return (
     <section className={`ws-draft${editing ? " is-editing" : ""}`} aria-label={`Contenu rédigé : ${meta.label}`}>
       <header className="ws-draft-head">
-        <span className="ws-draft-kind"><Icon aria-hidden="true" size={15} /> {meta.label}</span>
+        <span className="ws-draft-kind"><Icon aria-hidden="true" size={15} /> {isEmail ? "Brouillon d’e-mail" : meta.label}</span>
+        {isEmail && !stateInfo && <span className="ws-draft-state">Non envoyé</span>}
         {composition.edited && !editing && <span className="ws-draft-edited">Modifié</span>}
         {stateInfo && !editing && <span className={`ws-draft-state is-${stateInfo.tone}`} role="status">{stateInfo.label}</span>}
         {!editing && (
@@ -225,7 +227,7 @@ export function DraftBlock({ composition, onSave, onRequestSend, sendDisabled, o
             />
           )}
           {error && <p role="alert" className="ws-draft-error">{error}</p>}
-          {canSend && !locked && missing && recipient.trim() !== "" && <p id="draft-missing" className="ws-draft-error">{missing}</p>}
+          {canSend && !locked && missing && <p id="draft-missing" className="ws-draft-error">{missing}</p>}
           {stateInfo && (
             <p className={`ws-draft-note is-${stateInfo.tone}`} role="status">
               {state === "BLOCKED" && composition.send?.explanation?.userExplanation ? composition.send.explanation.userExplanation : stateInfo.note}

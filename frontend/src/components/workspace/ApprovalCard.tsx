@@ -127,7 +127,7 @@ export function ApprovalCard({ action }: { action: PendingAction }) {
       {approval?.decidedBy && (
         <p className="ws-muted ws-approval-note">Décidée par {approval.decidedBy}{approval.decidedAt ? ` le ${formatDateTime(approval.decidedAt)}` : ""}.</p>
       )}
-      {approver && (
+      {approver && !["send_email", "reply_email", "reply_all_email", "forward_email"].includes(action.tool) && (
         <Link className="ws-link-btn" to="/approvals">Ouvrir l'Approval Center <ExternalLink aria-hidden="true" size={12} /></Link>
       )}
     </section>
@@ -185,7 +185,7 @@ function Decide({ approval, onRevised }: { approval: Approval; onRevised?: () =>
       ) : !pending ? (
         <>
           {editable && <button type="button" className="ws-btn ws-btn-ghost" onClick={() => setEditing(true)}><PenLine size={15} /> Modifier</button>}
-          <button type="button" className="ws-btn ws-btn-primary" onClick={() => setPending("approve")}><Check aria-hidden="true" size={15} /> {upload ? "Approuver l'importation" : "Approuver"}</button>
+          <button type="button" className="ws-btn ws-btn-primary" onClick={() => setPending("approve")}><Check aria-hidden="true" size={15} /> {upload ? "Approuver l'importation" : ["send_email", "reply_email", "reply_all_email", "forward_email"].includes(approval.toolName) ? "Approuver et envoyer" : "Approuver"}</button>
           <button type="button" className="ws-btn ws-btn-ghost" onClick={() => setPending("reject")}><X aria-hidden="true" size={15} /> Refuser</button>
         </>
       ) : (

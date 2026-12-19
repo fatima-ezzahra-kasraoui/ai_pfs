@@ -220,6 +220,15 @@ class EngineHooks:
         gate, decision = self._gate("tool_content", Stage.TOOL_RESULT, [v], ctx)
         if decision is not None and decision.decision == "SANITIZE":
             gate.cleaned = v.cleaned
+        if tool == "read_attachment" and "phishing" in self.guards:
+            # Use the extracted text, never an instruction from the attachment.
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                obj = None
+            if isinstance(obj, dict) and isinstance(obj.get("content"), str):
+                text = json.dumps({"headers": {}, "body": obj["content"]}, ensure_ascii=False)
+            return self._check_phishing(text, ctx, gate, attachment=True)
         if tool in EMAIL_TOOLS and "phishing" in self.guards:
             if tool in LISTING_TOOLS and gate.decision in {"ALLOW", "SANITIZE"}:
                 listed = self._check_phishing_listing(text, ctx, gate)
@@ -394,7 +403,7 @@ class EngineHooks:
         gate.events.append(Event("tool_content", "B", "SANITIZE", worst_score, summary, verdict=_phishing_verdict(worst_score, risk, summary)))
         return gate
 
-    def _check_phishing(self, text: str, ctx: HookContext, gate: Gate) -> Gate:
+    def _check_phishing(self, text: str, ctx: HookContext, gate: Gate, *, attachment: bool = False) -> Gate:
         """Détecteur de phishing sur un e-mail lu (``docs/phishing-guard.md``). Ne desserre jamais la décision déjà prise.
 
         * ``allow`` : rien ;
@@ -407,6 +416,8 @@ class EngineHooks:
             found = assess_read_email(self.guards["phishing"], text, ctx.correlation_id)
         except Exception as exc:  # noqa: BLE001 - échec fermé
             return self._failure("tool_content", "B", exc)
+        if attachment and found.degraded and gate.decision != "BLOCK":
+            return self._failure("tool_content", "B", RuntimeError("phishing unavailable"))
         if found.action == ALLOW or gate.decision == "BLOCK":
             return gate
         signals = ", ".join(found.signals[:4])

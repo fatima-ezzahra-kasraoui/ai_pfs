@@ -27,7 +27,7 @@ _NOUNS = (r"cv|curriculum(?: vitae)?|rapport|report|presentation|powerpoint|slid
           r"planning|compte[- ]rendu|contrat|devis|facture|memoire|these|cahier des charges|attestation|releve|note|proposition|offre|"
           r"lettre de motivation|portfolio|bilan|synthese|annexe")
 ATTACH_REQUEST = re.compile(
-    r"\b(?:en )?pieces? jointes?\b|\bp\.?j\.?\b|\bjoin(?:s|dre|t|te|tes|ez|gnez)\b|\bjoignant\b|\battach\w*|\bci-joint\w*|"
+    r"\b(?:insere|inserer|inserer-le|inserez)\b[^.?!\n]{0,60}\b(?:email|mail|courriel)\b|\b(?:en )?pieces? jointes?\b|\bp\.?j\.?\b|\bjoin(?:s|dre|t|te|tes|ez|gnez)\b|\bjoignant\b|\battach\w*|\bci-joint\w*|"
     rf"\b(?:ajoute|ajouter|ajoutez|mets|mettre|inclus|inclure)\b[^.?!\n]{{0,40}}\b(?:{_NOUNS})\b|"
     rf"\bavec (?:mon|ma|mes|le|la|les|ce|cette|ces|notre|nos|l')\s?(?:dernier |derniere |nouvelle |nouveau )?(?:{_NOUNS})\b")
 NEGATION = re.compile(r"\bsans (?:la |les |aucune |de )?pieces? jointes?\b|\bsans (?:joindre|attacher)\b|"
@@ -38,7 +38,7 @@ _STOP = {"de", "du", "des", "d", "la", "le", "les", "l", "mon", "ma", "mes", "to
          "a", "au", "aux", "et", "avec", "piece", "pieces", "jointe", "jointes", "pj", "email", "e-mail", "mail", "message", "dans",
          "sur", "ce", "cette", "ces", "un", "une", "qui", "que", "est", "sont", "the", "my", "to", "and", "with", "as", "in", "of",
          "dernier", "derniere", "latest", "final", "finale", "version", "drive", "google", "envoie", "envoyer", "prepare", "joins",
-         "joindre", "ajoute", "par", "puis", "ensuite", "aussi", "egalement", "moi", "lui", "leur", "professeur", "prof"}
+         "joindre", "ajoute", "par", "puis", "ensuite", "aussi", "egalement", "moi", "lui", "leur", "professeur", "prof", "encadrant", "encadrante", "redige", "rediger", "prepare", "preparez"}
 _TYPE_HINTS = {
     "pptx": re.compile(r"\b(?:powerpoint|pptx|presentation|slides?|diaporama)\b"),
     "pdf": re.compile(r"\bpdf\b"),
@@ -64,12 +64,18 @@ _DRAFT_EMAIL = re.compile(r"\b(?:prepare|preparer|redige|rediger|ecris|ecrire|co
 
 def drafting_email(message: str) -> bool:
     """La demande porte sur la rédaction d'un e-mail (même si elle commence par « Recherche … dans Drive »)."""
-    return bool(_DRAFT_EMAIL.search(fold(message)))
+    t = fold(message)
+    from .incoming_pdf import requested_count
+    if requested_count(message) is not None:
+        return False
+    return bool(_DRAFT_EMAIL.search(t) or (wants_attachment(message) and re.search(r"\b(?:e-?mails?|mails?|courriels?|brouillon)\b", t)) or re.search(
+        rf"\b(?:envoie|envoyer|transmets|transmettre|send)\b[^.?!\n]{{0,80}}\b(?:{_NOUNS})\b", t))
 
 
 def wants_attachment(message: str) -> bool:
     t = fold(message)
-    return bool(ATTACH_REQUEST.search(t)) and not NEGATION.search(t)
+    implicit = re.search(rf"\b(?:envoie|envoyer|transmets|transmettre|send)\b\s+(?:(?:mon|ma|mes|le|la|les|notre|nos|my|the)\s+)?(?:(?:dernier|derniere|derniers|latest|last)\s+)?(?:{_NOUNS})\b", t)
+    return bool(ATTACH_REQUEST.search(t) or implicit) and not NEGATION.search(t)
 
 
 def search_terms(message: str) -> tuple[list[str], str | None, bool]:
@@ -84,6 +90,8 @@ def search_terms(message: str) -> tuple[list[str], str | None, bool]:
         noun = m.group(1)
         words = []
         for w in re.findall(r"[\w.-]+", m.group(2).replace("'", " ")):
+            if w in {"a", "au", "aux", "encadrant", "encadrante", "destinataire"}:
+                break
             if w in _STOP or len(w) < 2:
                 if words:
                     break
@@ -150,10 +158,18 @@ def select_file(drive: Any, message: str) -> Selection:
         if semantic:
             return Selection("ambiguous", candidates=semantic, reason="aucun nom ne correspond ; documents dont le contenu correspond")
         return Selection("not_found", reason="aucun fichier joignable correspondant dans le dossier Drive autorisé")
-    rows = list(found.values())
+    # Full-text hits alone are not proof that a file is the requested report.
+    rows = [r for r in found.values() if all(w in fold(str(r.get("name") or "")) for w in terms)]
+    if not rows:
+        semantic = _semantic_candidates(drive, " ".join(terms))
+        candidates = semantic or [{"fileId": r["id"], "name": r.get("name"), "mimeType": r.get("mimeType"),
+                                   "modifiedTime": r.get("modifiedTime")} for r in list(found.values())[:MAX_CANDIDATES]]
+        return Selection("ambiguous", candidates=candidates, reason="aucun nom ne correspond exactement ; sélection manuelle requise")
     if kind:
         typed = [r for r in rows if _KIND_OF_MIME.get(str(r.get("mimeType"))) == kind]
-        rows = typed or rows
+        if not typed:
+            return Selection("not_found", reason="aucun fichier du format demandé")
+        rows = typed
 
     def score(r: dict[str, Any]) -> int:
         name = fold(str(r.get("name") or ""))
@@ -163,7 +179,7 @@ def select_file(drive: Any, message: str) -> Selection:
     best = score(rows[0])
     top = [r for r in rows if score(r) == best]
     public = [{"fileId": r["id"], "name": r.get("name"), "mimeType": r.get("mimeType"), "modifiedTime": r.get("modifiedTime")} for r in top[:MAX_CANDIDATES]]
-    if len(top) == 1 or latest:
+    if len(top) == 1 or (latest and top[0].get("modifiedTime") and top[0].get("modifiedTime") != top[1].get("modifiedTime")):
         return Selection("resolved", file=top[0], candidates=public)
     return Selection("ambiguous", candidates=public, reason=f"{len(top)} fichiers correspondent")
 
@@ -200,7 +216,7 @@ def resolve_file(drive: Any, file_id: str, hooks: Any = None, ctx: Any = None, *
     if hooks is not None and ctx is not None:
         gate = hooks.check_tool_content("read_drive_file", text, ctx)
         decision = gate.decision
-        if gate.decision != "ALLOW":
+        if gate.decision != "ALLOW" or any((getattr(e, "verdict", None) or {}).get("degraded") for e in getattr(gate, "events", ())):
             # Pas de « version assainie » silencieuse : un document porteur d'instructions n'est pas transmis.
             raise AttachmentRejected("le Guard B a détecté un contenu suspect (injection possible) dans le document : il n'est pas joint")
     sensitive = sorted(kinds & SENSITIVE_KINDS)

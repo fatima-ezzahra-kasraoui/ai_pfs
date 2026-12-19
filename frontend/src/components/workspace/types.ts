@@ -217,12 +217,35 @@ export interface AutoReply {
   explanation?: SecurityExplanation | null;
 }
 
+export interface InboxMessage {
+  number: number;
+  sender: string;
+  subject: string;
+  received: string;
+  readState: "unread" | "read" | "unknown";
+  security: "checked" | "isolated_injection" | "phishing_removed" | "phishing_warning" | "suspicious_content" | "context_warning" | "unavailable" | "withheld";
+  reason: string;
+  priority: "reply" | "information" | "review" | "unknown";
+  summary: string;
+  summaryKind: "ai" | "excerpt" | "none";
+  threadId: string;
+}
+export interface EmailView {
+  mode: "list" | "digest" | "security";
+  requested: number;
+  scope: string;
+  contextWarning?: string;
+  items: InboxMessage[];
+}
+
 export interface RunResult {
+  emailView?: EmailView | null;
   correlationId: string;
   finalDecision: Decision | string;
   totalMs: number;
   halted: string;
   response: string;
+  calendar?: { timezone?: string; days: { date: string; start: number; end: number; free: { start: number; end: number }[] }[] };
   events: GuardEvent[];
   tools: ToolAttempt[];
   /** Action suspendue en attente de validation humaine (Approval Center) ; absente si rien n'attend. */
