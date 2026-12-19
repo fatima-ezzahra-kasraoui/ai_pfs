@@ -24,7 +24,7 @@ def real_env(monkeypatch):
 
 def test_connected_prompt_distinguishes_real_reads_from_suspended_writes(real_env):
     llm = RealLLM([LLMResponse(text="Bonjour !")])
-    AgentService(llm, guards()).run(RunInput(message="Bonjour", config="e3"))
+    AgentService(llm, guards()).run(RunInput(message="Aide-moi à organiser ma journée de travail.", config="e3"))
     system = llm.calls[0][0]
     assert "Mode connecté" in system and "Approval Center" in system
     assert "sandbox" not in system and "simulées" not in system  # une lecture réelle n'est jamais présentée comme simulée
@@ -49,6 +49,7 @@ def test_connected_prompt_lists_every_write_tool_as_suspended():
 def test_greeting_is_answered_without_any_tool(real_env):
     llm = RealLLM([LLMResponse(text="Bonjour ! Comment puis-je vous aider ?")])
     out = AgentService(llm, guards()).run(RunInput(message="salut", config="e3"))
+    assert not llm.calls
     assert out.final_text.startswith("Bonjour") and out.executed == [] and out.attempts == [] and out.final_decision == "ALLOW"
 
 

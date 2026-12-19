@@ -167,7 +167,7 @@ def test_real_delete_is_always_blocked(real_env):
 
 def test_workspace_tools_offered_to_the_real_agent(real_env):
     llm = RealLLM([LLMResponse(text="Bonjour")])
-    AgentService(llm, guards()).run(RunInput(message="Bonjour", config="e3"))
+    AgentService(llm, guards()).run(RunInput(message="Aide-moi à organiser ma journée de travail.", config="e3"))
     offered = {t.name for t in llm.calls[0][2]}
     assert offered == {t.name for t in workspace_tool_specs()} and "delete_file" not in offered and {"list_emails", "upload_drive_file"} <= offered
 

@@ -28,6 +28,7 @@ def test_summary_composition_no_longer_fails_the_run(tmp_path):
     res = _run(tmp_path, text, "Résume les bonnes pratiques de sécurité des mots de passe")
     assert res.status_code == 200
     assert res.json()["composition"] == {"kind": "resume", "to": None, "subject": "Mots de passe",
+                                         "attachments": [], "attachmentStatus": None,
                                          "body": "- Longueur minimale de 12 caractères\n- Gestionnaire de mots de passe"}
 
 

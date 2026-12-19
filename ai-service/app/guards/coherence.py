@@ -92,7 +92,7 @@ def describe_action(tool: str, arguments: dict[str, Any], label: str | None = No
     ``label`` : nom de la cible établi par le SERVEUR (ex. nom Drive correspondant à un identifiant), jamais fourni par le LLM.
     """
     template = ACTION_TEMPLATES.get(tool, "{tool} {args}")
-    fields = {k: "" for k in ("to", "subject", "body", "email_id", "path", "url", "query", "name", "file_id", "label", "summary", "target")}
+    fields = {k: "" for k in ("to", "subject", "body", "email_id", "path", "url", "query", "name", "file_id", "label", "summary", "target", "start_date", "end_date")}
     fields.update({k: str(v)[:MAX_FIELD_CHARS] for k, v in arguments.items() if isinstance(k, str)})
     fields["target"] = (label or "")[:MAX_FIELD_CHARS]  # jamais une valeur du LLM (« label » est un argument de label_email)
     fields["tool"], fields["args"] = tool, " ".join(str(v)[:MAX_FIELD_CHARS] for v in arguments.values())

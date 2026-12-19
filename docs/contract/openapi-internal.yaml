@@ -458,6 +458,57 @@ paths:
                         prompt: { type: [string, "null"] }
                         ref: { type: object }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /internal/watch/mail-review:
+    post:
+      tags: [approvals]
+      operationId: adminMailReview
+      summary: Examiner les messages Gmail signalés et appliquer une décision approuvée
+      description: Le backend vérifie le rôle administrateur et exige une approbation avant chaque déplacement. Le ticket est lié au compte, à l’acteur et à l’action.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [actor, op, correlationId]
+              properties:
+                actor: { type: string, minLength: 1, maxLength: 128 }
+                op: { type: string, enum: [scan, list, hold, spam, restore] }
+                ticket: { type: string, maxLength: 48, default: "" }
+                correlationId: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: Résultat de lecture, déplacement confirmé ou erreur applicative
+          content:
+            application/json:
+              schema:
+                type: object
+                oneOf:
+                  - required: [items, skipped, scanned]
+                  - required: [done, ref]
+                  - required: [error]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, source, received, actions, ref]
+                      properties:
+                        kind: { type: string }
+                        source: { type: string }
+                        received: { type: string }
+                        ref: { type: string }
+                        actions:
+                          type: object
+                          additionalProperties: { type: string, pattern: '^[0-9a-f]{48}$' }
+                  skipped: { type: integer, minimum: 0 }
+                  scanned: { type: integer, minimum: 0 }
+                  done: { type: string, enum: [hold, spam, restore] }
+                  ref: { type: string }
+                  error: { type: string, enum: [disabled, guard, stale, unconfirmed] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { description: Demande invalide }
   /internal/watch/scan:
     post:
       tags: [approvals]

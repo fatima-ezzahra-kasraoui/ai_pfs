@@ -266,17 +266,25 @@ def test_resume_never_bypasses_the_allowlist(env, monkeypatch):
 
 
 # --------------------------------------------------------------------------- agenda imposé par le workflow (chat réel)
-def _chat_create(monkeypatch, cal):
+def _chat_create(monkeypatch, cal, *, day=None, message=None):
     from app.agent.service import RunInput
     from app.llm import LLMResponse
-    from app.llm.types import ToolCall
-
     monkeypatch.setenv("AGENT_REAL_TOOLS", "true")
     monkeypatch.setenv("AGENT_CALENDAR_PROVIDER", "gcal")
+    monkeypatch.setenv("AGENT_TIMEZONE", "UTC")
     monkeypatch.setattr(real_tools, "CalendarClient", lambda **kw: cal)
-    args = {"summary": "Réunion équipe", "start": _future(0), "end": _future(1), "attendees": []}
-    llm = RealLLM([LLMResponse(tool_calls=(ToolCall("t0", "create_calendar_event", args),)), LLMResponse(text="ok")])
-    return AgentService(llm, guards()).run(RunInput(message="Planifie une réunion d'équipe dans mon agenda après-demain", config="e3"))
+    day = day or (datetime.now(UTC) + timedelta(days=2)).date()
+    message = message or f"Crée un événement intitulé Réunion équipe le {day} de 10h à 11h dans mon agenda Google principal."
+    llm = RealLLM([LLMResponse(text="ok")])
+    return AgentService(llm, guards()).run(RunInput(message=message, config="e3"))
+
+
+def test_chat_meeting_without_times_requests_clarification(monkeypatch):
+    cal = Cal()
+    out = _chat_create(monkeypatch, cal, message="Planifie une réunion d'équipe dans mon agenda après-demain")
+    assert not out.pending and not cal.created
+    assert "horaires" in out.final_text
+    assert not any(a.get("tool") == "create_calendar_event" for a in out.attempts)
 
 
 def test_chat_meeting_is_prepared_only_after_a_real_free_check(monkeypatch):
@@ -287,8 +295,9 @@ def test_chat_meeting_is_prepared_only_after_a_real_free_check(monkeypatch):
 
 
 def test_chat_meeting_conflict_proposes_alternatives_and_creates_no_approval(monkeypatch):
-    cal = Cal([ev(_future(0), _future(1))])
-    out = _chat_create(monkeypatch, cal)
+    start = (datetime.now(UTC) + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    cal = Cal([ev(start.isoformat(), (start + timedelta(hours=1)).isoformat())])
+    out = _chat_create(monkeypatch, cal, day=start.date())
     assert not out.pending and cal.created == []
     assert any(a.get("tool") == "create_calendar_event" and a["status"] == "refused" for a in out.attempts)
 
