@@ -28,7 +28,7 @@ def health_body(app: FastAPI) -> dict:
 def internal_health(request: Request) -> dict:
     """État du service pour le backend (appel authentifié : sans clé, 401).
 
-    Ajoute le nom du modèle LLM configuré (ex. « ministral-3:14b ») : ni clé, ni URL, ni prompt. Il n'est pas
+    Ajoute le nom du modèle LLM configuré (ex. « qwen2.5:7b ») : ni clé, ni URL, ni prompt. Il n'est pas
     publié par le healthcheck public du conteneur.
     """
     body = health_body(request.app)
