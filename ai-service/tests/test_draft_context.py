@@ -1,7 +1,9 @@
 import unittest
-from app.agent.intent import classify
-from app.agent.draft_context import use_history_for_intent, generic_report_draft
+
 from app.agent.composition import split_composition
+from app.agent.draft_context import generic_report_draft, use_history_for_intent
+from app.agent.intent import classify
+
 
 class DraftContextTests(unittest.TestCase):
     def test_new(self):

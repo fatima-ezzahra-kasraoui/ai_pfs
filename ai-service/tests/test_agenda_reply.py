@@ -1,6 +1,8 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+
 from app.agent.agenda_reply import checked_slots, is_agenda_reply, target_query
+
 
 class AgendaReplyTests(unittest.TestCase):
     def setUp(self):
@@ -28,8 +30,8 @@ class AgendaReplyTests(unittest.TestCase):
         self.assertEqual(target_query("Réponds au dernier e-mail de a@example.com en vérifiant mon agenda"), "from:a@example.com")
 
     def test_reported_requests(self):
-        from app.agent.intent import classify
         from app.agent.agenda_reply import calendar_form_args
+        from app.agent.intent import classify
         read = "Affiche tous mes événements Google Calendar de cette semaine."
         self.assertTrue(classify(read).calendar_listing)
         reply = "Recherche mon dernier e-mail concernant une réunion, vérifie mes disponibilités et prépare une réponse."
@@ -69,7 +71,7 @@ class VerifiedRecipientTests(unittest.TestCase):
             self.assertIsNone(verified_draft_recipient(headers))
 
     def test_guard_retention(self):
-        from app.agent.composition import verified_recipient_after_guard, split_composition
+        from app.agent.composition import split_composition, verified_recipient_after_guard
         draft = '```redaction\ntype: email\ndestinataire: a@example.org\nobjet: Réunion\n---\nBonjour, merci.\n```'
         self.assertEqual(verified_recipient_after_guard(draft, 'a@example.org'), 'a@example.org')
         self.assertIsNone(verified_recipient_after_guard(draft.replace('a@example.org', '[EMAIL]'), 'a@example.org'))

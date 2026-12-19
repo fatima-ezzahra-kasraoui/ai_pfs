@@ -10,9 +10,9 @@ import re
 import unicodedata
 from typing import Any
 
+from . import workflows as wf
 from .email_query import fold
 from .isolation import ISOLATED, PHISHING_REMOVED, PHISHING_WARNING, SUSPICIOUS, WITHHELD
-from . import workflows as wf
 
 MODES = {"list", "digest", "security"}
 SECURITY = {"checked", ISOLATED, PHISHING_REMOVED, PHISHING_WARNING, SUSPICIOUS, "context_warning", "unavailable", "withheld"}
@@ -196,7 +196,7 @@ def decode_view(text: str, expected: dict[str, Any]) -> dict[str, Any] | None:
     rows = result.get("items")
     if not isinstance(rows, list) or len(rows) != len(expected["items"]):
         return None
-    for row, original in zip(rows, expected["items"]):
+    for row, original in zip(rows, expected["items"], strict=True):
         if not isinstance(row, dict) or set(row) != set(original):
             return None
         for key in ("number", "readState", "security", "priority", "summaryKind"):

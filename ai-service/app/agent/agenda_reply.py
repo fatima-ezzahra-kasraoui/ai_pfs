@@ -1,7 +1,7 @@
 """Deterministic helpers for a guarded Gmail + Calendar reply."""
 import re
 import unicodedata
-from datetime import datetime, timedelta, time
+from datetime import datetime, time, timedelta
 
 
 def fold(text):
@@ -127,6 +127,7 @@ def calendar_create_args(text):
 def verified_draft_recipient(headers):
     """Conservative single From address; differing Reply-To requires manual review."""
     from email.utils import getaddresses
+
     from .composition import EMAIL
     if not isinstance(headers, dict):
         return None

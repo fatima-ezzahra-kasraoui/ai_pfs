@@ -43,7 +43,7 @@ def parse_period(text: str, today: date) -> Period | None:
         try:
             d = date.fromisoformat(iso[1]) if iso else date(int(named[3] or today.year), months.index(named[2])+1, int(named[1]))
         except ValueError:
-            raise ValueError("Date d’agenda invalide")
+            raise ValueError("Date d’agenda invalide") from None
         return Period(d, d, day_label(d))
     if re.search(r"\b(?:apres-demain|apres demain|day after tomorrow)\b", t):
         d = today + timedelta(days=2)

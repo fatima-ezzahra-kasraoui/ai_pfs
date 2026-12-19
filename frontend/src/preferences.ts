@@ -45,3 +45,22 @@ export function saveSidebarCollapsed(collapsed: boolean): void {
     /* préférence non mémorisée */
   }
 }
+
+const HISTORY_KEY = "agentshield.workspace.historyHidden";
+
+/** Historique du Workspace masqué (préférence d'affichage). */
+export function loadHistoryHidden(): boolean {
+  try {
+    return window.localStorage.getItem(HISTORY_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveHistoryHidden(hidden: boolean): void {
+  try {
+    window.localStorage.setItem(HISTORY_KEY, hidden ? "1" : "0");
+  } catch {
+    /* préférence non mémorisée */
+  }
+}

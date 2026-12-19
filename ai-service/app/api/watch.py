@@ -71,7 +71,8 @@ class MailReviewRequest(BaseModel):
 @router.post("/mail-review")
 def admin_mail_review(body: MailReviewRequest, request: Request) -> dict:
     import os
-    from ..agent.mail_review import review, detect, Stale
+
+    from ..agent.mail_review import Stale, detect, review
     from ..integrations.gmail import GmailClient
     from ..integrations.google_auth import shared_credentials
 

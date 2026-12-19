@@ -1,7 +1,8 @@
 import tempfile
 import unittest
 from types import SimpleNamespace
-from app.agent.mail_review import review, detect, Stale
+
+from app.agent.mail_review import Stale, detect, review
 
 
 class Gmail:

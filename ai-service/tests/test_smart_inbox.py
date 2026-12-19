@@ -5,8 +5,8 @@ import copy
 import json
 import unittest
 
-from app.agent.smart_inbox import build_view, apply_summaries, decode_view, response_text, reply_priority
 from app.agent.intent import classify
+from app.agent.smart_inbox import apply_summaries, build_view, decode_view, reply_priority, response_text
 from app.guards.output_guard import OutputGuard
 
 
@@ -120,12 +120,12 @@ class SmartInboxTest(unittest.TestCase):
             self.assertEqual(view, original)
 
     def test_dlp_masking_and_no_fallback_to_original(self):
-        secret = "MA64011519000001205000534921"
-        view, _ = build_view(listing(row("a", "IBAN " + secret)), 1, "list", "Tous")
+        example_iban = "MA64011519000001205000534921"
+        view, _ = build_view(listing(row("a", "IBAN " + example_iban)), 1, "list", "Tous")
         guarded = OutputGuard().check({"text": json.dumps(view, ensure_ascii=False), "channel": "final_response"})
         result = decode_view(guarded.cleaned, view)
         self.assertIsNotNone(result)
-        self.assertNotIn(secret, json.dumps(result))
+        self.assertNotIn(example_iban, json.dumps(result))
         self.assertIn("MA64****", result["items"][0]["subject"])
         self.assertIsNone(decode_view("not retained", view))
         tampered = copy.deepcopy(view)

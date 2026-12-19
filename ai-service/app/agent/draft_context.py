@@ -1,5 +1,6 @@
 """Keep independent compositions separate from conversational enrichment."""
 import re
+
 from .intent import fold
 
 

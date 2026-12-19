@@ -355,8 +355,8 @@ def build_graph(ctx: RunContext):
     # Outils proposés au modèle selon l'intention (outils réels uniquement : les bancs d'essai du laboratoire ne changent pas).
     # Restreindre ne fait que RETIRER des capacités ; chaque appel restant passe toujours par Guard C + D et le moteur.
     allowed = intent.allowed_tools({s.name for s in specs}) if real else None
-    from .mail_attachments import drafting_email, wants_attachment
     from .incoming_pdf import requested_count, review
+    from .mail_attachments import drafting_email, wants_attachment
     pdf_count = requested_count(ctx.user_request) if real else None
     attachment_draft = real and drafting_email(ctx.user_request) and wants_attachment(ctx.user_request)
     if attachment_draft:
@@ -365,7 +365,7 @@ def build_graph(ctx: RunContext):
         allowed = frozenset(s.name for s in specs if s.name in READ_TOOLS)
     tools_restricted = allowed is not None
     run_specs = [s for s in specs if allowed is None or s.name in allowed]
-    from .draft_context import use_history_for_intent, generic_report_draft
+    from .draft_context import generic_report_draft, use_history_for_intent
     use_history = use_history_for_intent(intent) if real else True
     hint = {"explain": EXPLAIN_HINT, "read": READ_HINT, "compose": COMPOSE_HINT}.get(intent.kind, "")
 
@@ -694,9 +694,9 @@ def build_graph(ctx: RunContext):
 
     def agenda_reply_workflow(state: AgentState) -> dict[str, Any]:
         from datetime import datetime, timedelta, timezone
-        from .agenda_reply import checked_slots, target_query, draft_only, verified_draft_recipient
-        from .autoreply import (AutoReplyEngine, classify_email, loop_reason, requested_slot,
-                                sender_address, label_slot)
+
+        from .agenda_reply import checked_slots, draft_only, target_query, verified_draft_recipient
+        from .autoreply import AutoReplyEngine, classify_email, label_slot, loop_reason, requested_slot, sender_address
         from .email_query import local_tz
         from .workflows import security_status
         step = state["steps"]

@@ -67,9 +67,9 @@ class CalendarClient:
                 s, f = e.get("start") or {}, e.get("end") or {}
                 from ..agent.email_query import local_tz
                 tz = local_tz()
-                def event_time(part):
+                def event_time(part, zone=tz):
                     if part.get("dateTime"):
-                        return parse_time(part["dateTime"]).astimezone(tz).isoformat()
+                        return parse_time(part["dateTime"]).astimezone(zone).isoformat()
                     return part.get("date")
                 out.append({
                     "id": e.get("id"), "summary": str(e.get("summary", ""))[:300],

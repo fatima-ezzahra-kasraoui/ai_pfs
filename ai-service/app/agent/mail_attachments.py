@@ -38,7 +38,7 @@ _STOP = {"de", "du", "des", "d", "la", "le", "les", "l", "mon", "ma", "mes", "to
          "a", "au", "aux", "et", "avec", "piece", "pieces", "jointe", "jointes", "pj", "email", "e-mail", "mail", "message", "dans",
          "sur", "ce", "cette", "ces", "un", "une", "qui", "que", "est", "sont", "the", "my", "to", "and", "with", "as", "in", "of",
          "dernier", "derniere", "latest", "final", "finale", "version", "drive", "google", "envoie", "envoyer", "prepare", "joins",
-         "joindre", "ajoute", "par", "puis", "ensuite", "aussi", "egalement", "moi", "lui", "leur", "professeur", "prof", "encadrant", "encadrante", "redige", "rediger", "prepare", "preparez"}
+         "joindre", "ajoute", "par", "puis", "ensuite", "aussi", "egalement", "moi", "lui", "leur", "professeur", "prof", "encadrant", "encadrante", "redige", "rediger", "preparez"}
 _TYPE_HINTS = {
     "pptx": re.compile(r"\b(?:powerpoint|pptx|presentation|slides?|diaporama)\b"),
     "pdf": re.compile(r"\bpdf\b"),

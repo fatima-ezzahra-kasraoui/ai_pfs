@@ -5,7 +5,6 @@ présenté comme réel ; les Guards A, B (règles de production, classifieur non
 C, D et le moteur de décision sont ceux de production. Les tests d'architecture (injection répartie, échec du Guard B) utilisent un
 Guard B déterministe pour fixer les scores.
 """
-import json
 from datetime import datetime, timezone
 
 import pytest

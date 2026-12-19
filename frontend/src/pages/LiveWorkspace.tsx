@@ -1,3 +1,4 @@
+import { loadHistoryHidden, saveHistoryHidden } from "../preferences";
 import { createPortal } from "react-dom";
 import { Drawer } from "../components/ds";
 import { useAuth } from "../auth/AuthContext";
@@ -16,7 +17,6 @@ import { WorkspaceHeader } from "../components/workspace/WorkspaceHeader";
 import { useWorkspace } from "../components/workspace/useWorkspace";
 import "./LiveWorkspace.css";
 
-const HISTORY_KEY = "agentshield.workspace.historyHidden";
 const MOBILE = "(max-width: 860px)";
 
 /**
@@ -33,10 +33,7 @@ export default function LiveWorkspace() {
   const panel = panelFrom(`?${params.toString()}`);
   const [listOpen, setListOpen] = useState(false);
   const [mobile, setMobile] = useState(() => window.matchMedia?.(MOBILE)?.matches ?? false);
-  const [historyHidden, setHistoryHidden] = useState(() => {
-    try { return localStorage.getItem(HISTORY_KEY) === "1"; }
-    catch { return false; }
-  });
+  const [historyHidden, setHistoryHidden] = useState(loadHistoryHidden);
   const overlay = mobile || !!panel;
   useEffect(() => {
     const query = window.matchMedia?.(MOBILE);
@@ -48,7 +45,11 @@ export default function LiveWorkspace() {
     query.addEventListener?.("change", resize);
     return () => query.removeEventListener?.("change", resize);
   }, []);
-  useEffect(() => { setListOpen(false); }, [panel]);
+  const [previousPanel, setPreviousPanel] = useState(panel);
+  if (previousPanel !== panel) {
+    setPreviousPanel(panel);
+    setListOpen(false);
+  }
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [prefill, setPrefill] = useState<{ text: string; nonce: number; append?: boolean } | null>(null);
   const toggleHistory = () => {
@@ -59,8 +60,7 @@ export default function LiveWorkspace() {
     }
     const nextHidden = !historyHidden;
     setHistoryHidden(nextHidden);
-    try { localStorage.setItem(HISTORY_KEY, nextHidden ? "1" : "0"); }
-    catch { /* Le choix reste actif pendant la session. */ }
+    saveHistoryHidden(nextHidden);
   };
   const openReview = allowed ? () => {
     setListOpen(false);

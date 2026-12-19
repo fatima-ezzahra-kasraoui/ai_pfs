@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 import ma.agentshield.auditlog.AuditLogService;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,6 +26,7 @@ public class MailReviewController {
     public record Command(String op, String ticket, boolean approved) {}
 
     @PostMapping("/api/system/integrations/google/mail-review")
+    @PreAuthorize("hasRole('ADMIN')")
     public JsonNode review(@RequestBody Command cmd, Authentication auth) {
         if (auth == null || auth.getAuthorities().stream().noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);

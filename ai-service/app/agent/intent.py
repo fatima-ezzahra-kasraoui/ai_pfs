@@ -245,7 +245,6 @@ def _number(token: str | None) -> int | None:
 
 def classify(text: str) -> Intent:
     from .attachment_upload import strip_negations, wants_upload
-
     from .incoming_pdf import requested_count
     pdf_count = requested_count(text)
     if pdf_count is not None:
@@ -309,7 +308,7 @@ def classify(text: str) -> Intent:
                   latest_document=bool(LATEST_DOC.search(t)), word_limit=word_limit, target_language=target,
                   doc_count=doc_count, doc_search=doc_search, doc_kind=doc_kind, doc_order=doc_order,
                   availability=bool(calendar and AVAILABILITY.search(t)))
-    from .agenda_reply import is_agenda_reply, calendar_form_args
+    from .agenda_reply import calendar_form_args, is_agenda_reply
     if is_agenda_reply(text) or calendar_form_args(text) is not None:
         return Intent("action", **common)
     if calendar and not email and not drive and re.match(r"^(?:affiche|liste|montre|consulte|verifie|show|list|check)\b", t) and not re.search(r"\b(?:ajoute|cree|supprime|annule|deplace|modifie|envoie|invite)\b", t):
